@@ -1,0 +1,157 @@
+# Contributing
+
+How we work on Harvest Tracker. For setup, see the [README](README.md).
+
+## Workflow
+
+1. **Pick up a ticket in Jira** (project key `D6HT`) and move it to In Progress.
+2. **Branch off the latest `main`:**
+   ```bash
+   git switch main
+   git pull
+   git switch -c feat/D6HT-12-login-screen
+   ```
+3. **Commit as you go** using [Conventional Commits](#commit-messages).
+4. **Run the checks locally** before pushing (see [Before you push](#before-you-push)).
+5. **Push and open a pull request** into `main`. Fill in the description and link the ticket.
+6. **Get one approval and green CI**, resolve all review comments, then merge.
+7. Move the ticket to Done and delete the branch.
+
+**One branch per ticket by default.** Small, focused PRs are faster to review and easier to revert. Closely related tickets (e.g. a story's backend and database tasks that can't be tested apart) can share a branch — see [Branch names](#branch-names). The goal is one PR = one reviewable unit of work.
+
+## Branch names
+
+```
+<type>/D6HT-<ticket>-<short-description>
+```
+
+| Example | |
+| --- | --- |
+| `feat/D6HT-12-login-screen` | new feature |
+| `fix/D6HT-31-harvest-unit-validation` | bug fix |
+| `chore/D6HT-5-setup-drizzle` | setup / maintenance |
+| `docs/D6HT-8-api-spec` | documentation |
+
+Use the same types as commit messages, lowercase, words separated by hyphens. Including the Jira key links the branch, its commits, and its PR to the ticket automatically (via the GitHub for Atlassian app).
+
+**Several tickets on one branch:** if they belong to the same story, use the **story's key**; otherwise use the main ticket's key. Put every other key in the PR title and commit messages so they link too.
+
+```
+branch:    feat/D6HT-20-organization-creation    (story D6HT-20, tasks D6HT-21 and D6HT-22)
+PR title:  feat(backend): add organization creation (D6HT-21, D6HT-22)
+```
+
+**Small chores with no ticket** (typo fixes, CI tweaks) can skip the key: `chore/update-readme`.
+
+## Commit messages
+
+We follow [Conventional Commits](https://www.conventionalcommits.org):
+
+```
+<type>(<optional scope>): <short description>
+```
+
+```
+feat(mobile): add login screen
+fix(backend): reject expired invite codes
+docs: add data model spec
+```
+
+| Type | Use for |
+| --- | --- |
+| `feat` | a new feature |
+| `fix` | a bug fix |
+| `docs` | documentation only |
+| `style` | formatting, no code change |
+| `refactor` | code change that isn't a fix or feature |
+| `perf` | performance improvement |
+| `test` | adding or fixing tests |
+| `build` | dependencies, build config, tsconfig |
+| `ci` | GitHub Actions / CI config |
+| `chore` | other maintenance |
+| `revert` | reverting a previous commit |
+
+**Scopes:** `mobile`, `backend`, or leave it off when a change spans the repo.
+
+**Rules:** imperative mood ("add", not "added"), lowercase, no trailing period, keep the first line under ~72 characters. Mark breaking changes with `!` (e.g. `feat(backend)!: change auth header`) and explain in the body.
+
+### Pull request titles
+
+Write PR titles as Conventional Commits and include the ticket key, so they read consistently and link to Jira:
+
+```
+feat(mobile): add login screen (D6HT-12)
+```
+
+## Before you push
+
+Run the checks for the app(s) you changed — CI runs the same ones and will block the merge if they fail.
+
+**Backend**
+
+```bash
+cd backend
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+**Mobile**
+
+```bash
+cd mobile
+npx tsc --noEmit
+```
+
+## Branch protection on `main`
+
+`main` is protected by a GitHub ruleset:
+
+- No direct pushes — every change goes through a pull request.
+- At least **1 approving review** from another team member.
+- All review conversations must be resolved.
+- CI (`backend` and `mobile` jobs) must pass.
+- No force pushes and no deleting `main`.
+
+Never rewrite history on a shared branch. If you need to update your branch with `main`, merging `main` in is always safe; rebasing is fine only on branches nobody else has pulled.
+
+## Code conventions
+
+### General
+
+- TypeScript `strict` everywhere. Avoid `any`; prefer types inferred from schemas (e.g. `zod`).
+- Formatting is handled by Prettier — don't hand-format or argue style in review.
+- Don't mix unrelated changes (refactors, formatting, dependency bumps) into a feature PR.
+
+### Backend
+
+- ES modules: relative imports end in `.js` (e.g. `import app from "./app.js"`), even in `.ts` files.
+- `src/app.ts` builds the Express app; `src/server.ts` only starts it. Tests import `app` directly.
+- Keep route files thin; put shared middleware in `src/middleware/`.
+- Tests live in `tests/`, mirroring `src/` (e.g. `src/routes/health.ts` → `tests/routes/health.test.ts`).
+- TypeScript is pinned to `~6.0` because `typescript-eslint` doesn't support TypeScript 7 yet. Don't upgrade it until it does.
+
+### Mobile
+
+- Screens live in `mobile/src/app/` (Expo Router file-based routing). Components, hooks, and utilities go outside `src/app/`.
+- Add dependencies with `npx expo install <package>` so versions match the Expo SDK.
+- Never create or edit `ios/` or `android/` by hand — they're generated. Configure native behavior in `app.json`.
+
+## Dependencies
+
+- Discuss new dependencies in the PR description — say what it's for and why an existing one doesn't work.
+- Commit `package-lock.json` changes alongside `package.json`. Never hand-edit lockfiles.
+- Use `npm ci` in CI and when you want an exact reproduction of the lockfile.
+
+## Secrets and environment variables
+
+- Never commit `.env` files. Update the matching `.env.example` when you add a variable.
+- `EXPO_PUBLIC_*` variables are bundled into the app and **public**. Only the Supabase URL and **publishable** key belong there.
+- The Supabase **secret / service-role key** bypasses Row Level Security. It lives only in `backend/.env` and deployed backend config — never in the mobile app or the repo.
+- If a secret is ever committed, rotate it in its dashboard immediately. Deleting it from the repo isn't enough — it stays in git history.
+
+## Using AI coding agents
+
+AI agents (Claude Code, Codex, Cursor, etc.) read [AGENTS.md](AGENTS.md). You're responsible for anything an agent writes: review its changes like a teammate's PR before committing.
