@@ -1,0 +1,103 @@
+# API and Component Interfaces
+
+## Contract
+
+The mobile app communicates with the Express backend over HTTPS using UTF-8 JSON. Application endpoints are rooted at `/api/v1` and, when protected, require `Authorization: Bearer <Supabase access token>`. File bytes never pass through the API as JSON; they transfer through signed Storage URLs (see [File interface](#file-interface)).
+
+The health check, `GET /health`, is intentionally outside `/api/v1` and unauthenticated so hosting platforms can probe it. It returns `{ "status": "ok" }`.
+
+### Responses
+
+Single resources are returned directly. Collections return an envelope so pagination has somewhere to live:
+
+```json
+{
+  "items": [],
+  "nextCursor": "opaque-string-or-null"
+}
+```
+
+Clients page with `?limit=` and `?cursor=` (the previous response's `nextCursor`); `nextCursor` is `null` on the last page. Each endpoint enforces a maximum `limit`.
+
+### Errors
+
+Errors use standard HTTP status codes and a single body shape:
+
+```json
+{ "error": "You do not have permission to update this garden bed." }
+```
+
+| Status | When |
+| --- | --- |
+| `400` | Malformed JSON, or input that fails validation (wrong types, missing or unknown fields) |
+| `401` | Missing, invalid, or expired access token |
+| `403` | The caller can see the resource but isn't allowed to perform this action |
+| `404` | The resource doesn't exist, **or** the caller isn't allowed to see it |
+| `409` | The request conflicts with current state (duplicate membership, member limit reached, removing the last manager) |
+| `500` | Unexpected server error — the message is always the generic `"Internal server error"` and details are only logged |
+
+Returning `404` for resources the caller can't see avoids revealing that private records exist. Messages may name invalid fields but must never reveal private data.
+
+Requests are validated with `zod`. Mutations reject unknown fields.
+
+## Route organization
+
+Routes are RESTful and resource-oriented: plural nouns and standard HTTP methods — `GET` reads, `POST` creates or starts an operation, `PATCH` updates selected fields, and `DELETE` removes or archives a resource. Nest paths only for a real parent-child relationship (e.g. a bed's plantings), not to mirror the whole data model.
+
+Expected route groups:
+
+- `/me` — the authenticated user's profile and dashboard
+- `/organizations` — organizations, membership, roles, and invites
+- `/classrooms` — classrooms, activities, and submissions
+- `/gardens` and `/garden-beds` — gardens, beds, plantings, observations, milestones, and harvests
+- `/files` — signed file transfers
+- `/reports` — imports and exports
+
+Example routes:
+
+```text
+GET   /api/v1/me
+GET   /api/v1/garden-beds/:gardenBedId
+POST  /api/v1/garden-beds/:gardenBedId/plantings
+POST  /api/v1/classrooms/:classroomId/activities
+PATCH /api/v1/activities/:activityId
+```
+
+Code is layered in `backend/src/`:
+
+| Layer | Folder | Responsibility |
+| --- | --- | --- |
+| Routes | `routes/` | HTTP concerns: parse and validate input, call a service, shape the response |
+| Services | `services/` | Business rules and authorization checks |
+| Repositories | `repositories/` | Database access through Drizzle |
+| Middleware | `middleware/` | Cross-cutting concerns: authentication, 404 and error handling |
+
+Every route needs input validation, authorization, and tests.
+
+## Authentication and authorization
+
+1. The client signs in through Supabase Auth and persists the returned session securely.
+2. Protected requests send only the short-lived access token as a bearer token. Refresh tokens stay in the client's session store.
+3. Backend middleware verifies the token with Supabase and attaches the user's identity to the request. Services then check ownership, active membership, roles, and permissions.
+4. Database constraints (foreign keys, unique constraints) back up these checks.
+
+Authentication answers _who_ the caller is; ownership, organization, and classroom checks answer _what_ they may do. A valid token alone never grants access to a record.
+
+The backend connects to PostgreSQL through Drizzle with database credentials, which **bypass Row Level Security** — so the API's authorization checks are the real enforcement for application data. RLS should still be enabled on every table, with no client-facing policies, so the public Supabase key can't read or write application data directly.
+
+## File interface
+
+1. The client sends the file's metadata, purpose, and parent record to the API.
+2. The API validates and authorizes the request, creates a pending file record, and returns a short-lived signed upload URL.
+3. The client uploads the file directly to Storage.
+4. The API verifies the upload completed before linking the file to its record.
+
+Downloads go through the same authorization check and return a fresh short-lived signed URL. Buckets are private, and signed URLs are never stored.
+
+Initial allowed formats: JPEG and PNG for photos and evidence, PDF for classroom materials. Size limits are set in backend configuration.
+
+## Import and export
+
+- **Formats:** CSV and XLSX for both import and export.
+- **Imports** are previewed with row- and field-level errors before anything is written. They're all-or-nothing: if any row is invalid, nothing is imported and the errors are reported. Rows that duplicate existing records are skipped and reported.
+- **Exports** apply normal access rules and include an explicit date range and units.

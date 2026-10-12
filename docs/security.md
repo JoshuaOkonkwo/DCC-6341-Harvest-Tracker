@@ -1,0 +1,58 @@
+# Security & Privacy
+
+How Harvest Tracker authenticates users, authorizes access, and handles data. The architecture this builds on is in [architecture.md](architecture.md); the request and error contract is in [api.md](api.md).
+
+## 1. Authentication
+
+- **Provider:** Supabase Auth handles sign-up, sign-in, sign-out, password hashing, and sessions.
+- **Client keys:** the mobile app holds only the Supabase URL and **publishable** key. Both are public by design — anything prefixed `EXPO_PUBLIC_` ships inside the app.
+- **Secret keys:** the Supabase secret (service-role) key and database credentials bypass Row Level Security. They exist only in backend configuration — never in `mobile/`, the repo, or an API response.
+- **Token verification:** every protected API request carries the user's access token as a bearer token. Backend middleware verifies it with Supabase before any handler runs; requests without a valid token get `401`.
+- **Failed sign-in:** errors are generic ("Invalid email or password") and never reveal whether the email exists.
+
+## 2. Authorization
+
+All authorization is enforced in the Express API. The mobile app may hide actions a user can't take, but that is only for usability — the API must reject unauthorized requests on its own.
+
+### Personal resources
+
+A personal garden, and everything in it, is accessible only to its owner. No one else — including managers of any organization — can read or modify it.
+
+### Organization resources
+
+Access to organization gardens is decided by roles and capabilities, defined in [data-model.md](data-model.md#part-2-roles-and-permissions):
+
+- Each membership has one role (Manager, Member, Educator, Student), and each role is a preset of capabilities (`view`, `add_harvest`, `manage_members`, …). Users choose roles rather than toggling individual actions, keeping permissions simple to configure.
+- Per-garden, per-bed, and per-planting permission rows override a member's role for specific resources.
+- The full precedence is the [authorization rule](data-model.md#authorization-rule).
+- Only roles with `manage_members` can change memberships, roles, and invites, or edit organization settings such as the member limit.
+- Only `active` memberships grant access. Removing a member or changing their role takes effect on their next request. Their past records stay attributed to them but grant no further access.
+
+### Classrooms
+
+Students reach garden resources only through resources explicitly shared with their classroom. Being a student never opens the organization's other gardens.
+
+### Hiding private resources
+
+When a caller requests a resource they can't see, the API returns `404`, not `403`, so it never confirms that a private record exists. `403` is reserved for resources the caller can see but can't modify (see [api.md](api.md#errors)).
+
+### Row Level Security
+
+The backend reaches PostgreSQL through Drizzle with database credentials that bypass RLS, so RLS does **not** enforce the rules above — the API does. RLS is still enabled on every table with no client-facing policies, so the publishable key can't read or write application data directly.
+
+## 3. Data handling and privacy
+
+- **Minimal personal data:** the app stores a user's email (in Supabase Auth) and first and last name (in `PROFILE`). Collect nothing else unless a feature needs it.
+- **Files:** photos and classroom files live in private Storage buckets. Photos can reveal a home location, so they are only ever served through short-lived signed URLs issued by the API after an authorization check. Signed URLs are never stored.
+- **Secrets:** `.env` files are never committed. Deployed secrets live in the host's environment configuration (Render, EAS). Any secret that is accidentally committed must be rotated immediately — deleting it from the repo doesn't remove it from git history.
+
+## 4. Input validation and errors
+
+- The API validates all input with `zod`, regardless of any validation in the app. Client-side checks are for usability, not security.
+- Error responses never include stack traces, SQL, or internal details. Unexpected errors return a generic `500` message and are logged server-side.
+- The database backs up critical rules with constraints — unique memberships, foreign keys, and check constraints such as "exactly one owner per garden" — so they hold even if application code has a bug.
+
+## 5. Abuse prevention
+
+- **Invite tokens** are random and unguessable, never derived from names or ids. An invite stops working once it expires, is revoked, or reaches its maximum number of uses.
+- **Rate limiting:** Supabase Auth rate-limits sign-in and sign-up. API endpoints that are open to guessing — especially invite redemption — need their own rate limiting in the backend.

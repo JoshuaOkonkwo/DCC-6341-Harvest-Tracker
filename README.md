@@ -1,0 +1,133 @@
+# Harvest Tracker
+
+A mobile app for tracking gardens, plantings, growth, and harvests — for individual growers and for organizations that share garden resources. Educational organizations can run classrooms where students complete garden activities that educators review.
+
+**Main features:** accounts and personal dashboards · organizations with roles and invites · gardens, beds, and plantings · growth observations, milestones, and charts · harvest logging and yield comparison · QR codes for garden beds · CSV/XLSX import and export · educational classrooms and activities.
+
+## Tech stack
+
+| Area | Technology |
+| --- | --- |
+| Mobile | React Native + TypeScript with [Expo](https://expo.dev) (SDK 57) and Expo Router |
+| Backend | Node.js 26 + Express 5 + TypeScript (ESM) |
+| Auth, database, storage | [Supabase](https://supabase.com) (Auth, PostgreSQL, Storage) |
+| Database access & migrations | [Drizzle ORM](https://orm.drizzle.team) + Drizzle Kit |
+| Testing & quality | Vitest + supertest, ESLint, Prettier, TypeScript |
+| CI | GitHub Actions |
+| _Planned_ | Render (backend hosting), EAS (mobile builds) |
+
+## Repository layout
+
+```
+.
+├── mobile/      # Expo app (screens in mobile/src/app/)
+├── backend/     # Express API
+├── docs/        # Project specifications (architecture, data model, API, security, UI)
+├── .github/     # CI workflow
+├── AGENTS.md    # Instructions for AI coding agents
+└── CONTRIBUTING.md
+```
+
+## Prerequisites
+
+- **Node.js 26** (pinned in `.nvmrc`). A version manager such as [fnm](https://github.com/Schniz/fnm) or [nvm](https://github.com/nvm-sh/nvm) is recommended.
+- **Git**
+- **Expo Go** on your phone ([iOS](https://apps.apple.com/app/expo-go/id982107779) / [Android](https://play.google.com/store/apps/details?id=host.exp.exponent)), or an Android emulator. The iOS simulator requires a Mac.
+- Access to the team's Supabase project (ask a teammate for the values to put in `.env`).
+
+## Setup
+
+```bash
+git clone https://github.com/JoshuaOkonkwo/DCC-6341-Harvest-Tracker.git
+cd DCC-6341-Harvest-Tracker
+```
+
+Each app has its own dependencies and `.env`. Copy the example env files and fill in the values:
+
+```bash
+cp mobile/.env.example mobile/.env
+cp backend/.env.example backend/.env
+```
+
+| File | Variable | Notes |
+| --- | --- | --- |
+| `mobile/.env` | `EXPO_PUBLIC_SUPABASE_URL` | Supabase project URL |
+| | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase **publishable** key — never a secret key |
+| `backend/.env` | `PORT` | Port for the API (default `3000`) |
+| | `DATABASE_URL` | Supabase dashboard → **Connect** → **Session pooler** connection string |
+| | `SUPABASE_URL` | Supabase project URL |
+| | `SUPABASE_SECRET_KEY` | Supabase **secret** key — server only, bypasses RLS |
+
+> `.env` files are gitignored. Never commit them. Anything prefixed `EXPO_PUBLIC_` is bundled into the app and visible to users.
+
+Install dependencies:
+
+```bash
+cd mobile && npm install
+cd ../backend && npm install
+```
+
+## Running locally
+
+### Mobile
+
+```bash
+cd mobile
+npx expo start
+```
+
+Then:
+
+- **Phone:** scan the QR code with Expo Go (Android) or the Camera app (iOS). Your phone and computer must be on the same Wi-Fi — if that doesn't work, run `npx expo start --tunnel`.
+- **Browser:** press `w`.
+- **Android emulator:** start it in Android Studio, then press `a`.
+
+### Backend
+
+```bash
+cd backend
+npm run db:migrate   # bring your database up to date (first run, and after pulling new migrations)
+npm run dev
+```
+
+The server refuses to start if a required `backend/.env` value is missing. The API runs at `http://localhost:3000` and reloads on save. Check it with:
+
+```bash
+curl http://localhost:3000/health   # {"status":"ok"}
+```
+
+## Scripts
+
+### `backend/`
+
+| Command | Does |
+| --- | --- |
+| `npm run dev` | Start the API with hot reload |
+| `npm run build` | Compile to `dist/` |
+| `npm start` | Run the compiled build |
+| `npm test` | Run tests once (`npm run test:watch` to watch) |
+| `npm run lint` | Lint (`lint:fix` to auto-fix) |
+| `npm run format` | Format with Prettier (`format:check` to check only) |
+| `npm run typecheck` | Type-check without emitting |
+| `npm run db:generate` | Create a migration from schema changes |
+| `npm run db:migrate` | Apply pending migrations to the database in `DATABASE_URL` |
+| `npm run db:studio` | Browse the database in Drizzle Studio |
+
+### `mobile/`
+
+| Command | Does |
+| --- | --- |
+| `npx expo start` | Start the dev server |
+| `npx tsc --noEmit` | Type-check |
+| `npx expo-doctor` | Diagnose dependency and config issues |
+| `npx expo install <pkg>` | Add a dependency (use instead of `npm install <pkg>`) |
+
+CI runs the same checks on every pull request — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, commit, and pull request workflow. Project specifications live in [`docs/`](docs/).
+
+## License
+
+See [LICENSE](LICENSE).

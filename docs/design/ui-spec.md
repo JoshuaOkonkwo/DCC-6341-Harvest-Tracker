@@ -1,0 +1,154 @@
+# UI Spec
+
+Harvest Tracker's visual language: green and white, calm, and consistent across garden, community, and classroom features.
+
+All sizes are React Native density-independent units (written as px).
+
+## Principles
+
+- **Botanical:** green leads the hierarchy; soft green surfaces support it.
+- **Approachable:** rounded shapes and direct, encouraging language.
+- **Purposeful:** readable labels, useful context, and one clear next action per screen.
+
+## 1. Color
+
+Use colors by role, not as interchangeable decoration.
+
+### Core
+
+| Color            | Hex       | Usage                                             |
+| ---------------- | --------- | ------------------------------------------------- |
+| Primary forest   | `#173B2A` | Primary headings, key values, and brand text      |
+| Deep green       | `#28533B` | Feature cards, selected text, and green messaging |
+| Action green     | `#3F7B59` | Primary buttons, links, toggles, and avatars      |
+| Supporting green | `#5E9270` | Supporting botanical detail                       |
+| Leaf green       | `#79A987` | Secondary botanical accents                       |
+| Secondary text   | `#6A7D72` | Descriptions and helper text                      |
+| Subtle icons     | `#91A198` | Inactive navigation and chevrons                  |
+
+### Borders and highlights
+
+| Color             | Hex       | Usage                           |
+| ----------------- | --------- | ------------------------------- |
+| Border            | `#DDE8DF` | Fields, cards, and dividers     |
+| Supporting border | `#BFD3C3` | Dashed photo-upload outlines    |
+| Green highlight   | `#CDE5D0` | Eyebrows on deep-green surfaces |
+| Selected green    | `#DCEEDB` | Active pills and success marks  |
+
+### Surfaces
+
+| Color           | Hex       | Usage                                      |
+| --------------- | --------- | ------------------------------------------ |
+| Page background | `#F3F8F2` | App canvas behind cards                    |
+| Pale green      | `#EDF6EC` | Form fills, icon surfaces, and notes       |
+| Soft green      | `#EAF4EC` | Supporting surfaces and copy on deep green |
+| White           | `#FFFFFF` | Cards, dialogs, and text on action green   |
+
+### Information and warning
+
+| Color               | Hex       | Usage                             |
+| ------------------- | --------- | --------------------------------- |
+| Information         | `#416B78` | Informational text and icons      |
+| Information surface | `#E8F1F5` | Informational icon and note fills |
+| Warning text        | `#7A6030` | Caution messaging                 |
+| Warning accent      | `#A66B2C` | Warning icons and emphasis        |
+| Warning surface     | `#F7EEDC` | Warning containers                |
+| Pale warning        | `#FFF3DD` | Gentle caution backgrounds        |
+
+### Error and destructive
+
+| Color              | Hex       | Usage                                |
+| ------------------ | --------- | ------------------------------------ |
+| Error text         | `#8F3F37` | Invalid values and recovery guidance |
+| Destructive accent | `#A24B43` | Destructive text and actions         |
+| Error outline      | `#B85448` | Invalid-field borders and icons      |
+| Error border       | `#E9B7B0` | Supporting error borders             |
+| Error highlight    | `#FADFD9` | Error emphasis surfaces              |
+| Error surface      | `#FBE9E6` | Error message containers             |
+| Invalid-field fill | `#FFF3F0` | Invalid input backgrounds            |
+
+### Rules
+
+- Success uses green with dark-green text.
+- Pair pale state fills with their darker message color.
+- Never use color as the only cue — add a label or icon.
+- Reserve red for errors and destructive actions.
+
+## 2. Typography
+
+Use the app's typeface consistently. Body copy is sentence case; hierarchy comes from weight and size.
+
+| Role                  | Size and treatment                          | Example                  |
+| --------------------- | ------------------------------------------- | ------------------------ |
+| Onboarding title      | 32 px; line height 1.14                     | Create your garden space |
+| Dialog title          | 24 px; bold 700                             | Organization created     |
+| Page title            | 22 px; medium 500                           | Educator dashboard       |
+| Summary value         | 22 px                                       | 12 lb                    |
+| Brand/feature heading | 20 px                                       | Classroom Mode           |
+| Form introduction     | 18 px; bold 700                             | What are you growing?    |
+| Section heading       | 16 px; bold 700                             | Today at a glance        |
+| Body and field value  | 14 px; line height 1.5                      | Supporting copy          |
+| Settings title        | 14 px; medium 500                           | Notifications            |
+| Form label            | 13 px; semibold 600                         | Plant name               |
+| Supporting text       | 12 px                                       | Updated 2 days ago       |
+| Helper and badge      | 11 px; line height 1.4                      | Validation guidance      |
+| Eyebrow               | 11 px; bold, uppercase, 0.7–0.8 px tracking | THIS WEEK                |
+| Navigation label      | 10 px; bold 700 when selected               | Home                     |
+
+## 3. Buttons and controls
+
+| Control          | Spec                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------- |
+| Primary button   | 56 px high, 16 px radius, 16 px bold label, `#3F7B59` background, white text, optional soft green shadow |
+| Secondary button | 48 px high, 16 px radius, 14 px semibold label, white background, `#DDE8DF` border, `#28533B` text      |
+| Destructive      | Same shapes, using the error and destructive colors                                                     |
+| Back control     | 44 × 44 px, 14 px radius                                                                                |
+| Pill             | Edit controls and status labels (e.g. **Edit**, **1 active**)                                           |
+| Link             | Action green                                                                                            |
+| Toggle (on)      | 44 × 26 px action-green track, 20 px white handle, 3 px inset                                           |
+
+Use the primary button for the main task on a screen; keep secondary actions quieter.
+
+## 4. Cards and navigation
+
+| Card           | Spec                                                                                                  | Use for                                   |
+| -------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Everyday card  | White, 16 px radius, 16 px padding, 12–14 px icon-to-text gap, optional `#DDE8DF` border and soft shadow | Everyday information (garden snapshot)    |
+| Feature card   | Deep green, 24 px radius, white headings, soft-green supporting text, subtle ambient circles          | A focus area (Classroom Mode)             |
+| Community card | Deep green, 16 px radius, organization name plus membership context ("48 members · 6 gardens")       | The current organization                  |
+
+### Tab bar
+
+- White, 78 px high, green top divider.
+- Selected item: `#DCEEDB` pill, dark-green icon, bold label. Inactive items: `#91A198`.
+- **Personal tabs:** Home, Gardens, Statistics, Organizations, Profile.
+- **Classroom tabs:** Home, Classrooms, Gardens, Profile — compact 11 px labels.
+
+## 5. Forms and validation
+
+Labels sit outside fields. Mark optional fields, keep entered values after errors, and explain how to fix each error.
+
+| Field type          | Spec                                                     |
+| ------------------- | -------------------------------------------------------- |
+| Garden data fields  | 44 px high, 14 px radius, 13 px semibold label, 14 px value; notes area 64 px high |
+| Account fields      | 56 px high, 16 px radius, label plus supporting guidance |
+| Invalid input       | `#FFF3F0` fill, `#B85448` outline and icon, `#8F3F37` message |
+
+Error messages are specific and actionable — e.g. "Use at least 8 characters with an uppercase letter, lowercase letter, and number." Always pair error styling with an icon and text, and keep the next action visible.
+
+## 6. Success dialogs
+
+Confirm the result, explain what it means, and offer one way forward — no competing actions.
+
+- **Surface:** 342 × 342 px, white, 24 px padding, 24 px radius, `#DCEEDB` border, over a `#173B2A99` scrim.
+- **Success mark:** 68 × 68 px `#DCEEDB` circle with an action-green check.
+- **Content:** 24 px bold title, 16 px semibold outcome line, supporting context below.
+- **Action:** one 56 px primary button.
+
+Example: **Organization created** — "You are the manager of this organization." — **Continue**
+
+## 7. Imagery and icons
+
+- **Photos** sit inside rounded content surfaces. Names, dates, and actions go outside the image, never on top of it. The upload prompt reads "Add a photo — Choose from library or take a photo."
+- **Icons** use the app's existing line-icon set (sprout, leaf, camera, profile, reminder, date). Green icons sit on pale-green rounded surfaces; subtle icons mark inactive navigation and form context.
+- **Identity and decoration:** initials represent accounts. Ambient circles and small botanical ornaments are decorative and must never look like controls.
