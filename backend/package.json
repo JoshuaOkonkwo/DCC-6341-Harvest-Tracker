@@ -1,12 +1,16 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "main": "dist/index.js",
+  "main": "dist/server.js",
   "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
   "scripts": {
-    "dev": "tsx watch --env-file=.env src/index.ts",
+    "dev": "tsx watch --env-file=.env src/server.ts",
     "build": "tsc",
-    "start": "node --env-file=.env dist/index.js"
+    "start": "node --env-file=.env dist/server.js",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "express": "^5.3.0"
