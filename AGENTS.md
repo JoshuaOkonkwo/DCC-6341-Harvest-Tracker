@@ -92,7 +92,8 @@ npx expo-doctor   # after dependency or config changes
 - Validate request input and environment config with `zod`.
 - Tests use Vitest + supertest against the exported `app` (no running server, no network). They live in `tests/`, mirroring `src/`.
 - TypeScript is pinned to `~6.0` because `typescript-eslint` doesn't support TypeScript 7. Don't upgrade it.
-- Environment variables are loaded by Node's `--env-file` flag; don't add `dotenv`.
+- Environment variables are loaded by Node's `--env-file` flag; don't add `dotenv`. They're validated in `src/config.ts` — import `config` from there instead of reading `process.env`.
+- Database: Drizzle ORM with tables in `src/db/schema/`, following `docs/data-model.md`. Change the schema, then generate a migration with `npm run db:generate`. Never hand-edit generated migrations in `drizzle/` (custom migrations are the exception), never run `drizzle-kit push`, and never run `db:migrate` unless the user asks — it changes a shared database.
 
 ## Mobile (`mobile/`)
 

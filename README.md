@@ -11,9 +11,10 @@ A mobile app for tracking gardens, plantings, growth, and harvests — for indiv
 | Mobile | React Native + TypeScript with [Expo](https://expo.dev) (SDK 57) and Expo Router |
 | Backend | Node.js 26 + Express 5 + TypeScript (ESM) |
 | Auth, database, storage | [Supabase](https://supabase.com) (Auth, PostgreSQL, Storage) |
+| Database access & migrations | [Drizzle ORM](https://orm.drizzle.team) + Drizzle Kit |
 | Testing & quality | Vitest + supertest, ESLint, Prettier, TypeScript |
 | CI | GitHub Actions |
-| _Planned_ | Drizzle ORM + Drizzle Kit (schema and migrations), Render (backend hosting), EAS (mobile builds) |
+| _Planned_ | Render (backend hosting), EAS (mobile builds) |
 
 ## Repository layout
 
@@ -53,6 +54,9 @@ cp backend/.env.example backend/.env
 | `mobile/.env` | `EXPO_PUBLIC_SUPABASE_URL` | Supabase project URL |
 | | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase **publishable** key — never a secret key |
 | `backend/.env` | `PORT` | Port for the API (default `3000`) |
+| | `DATABASE_URL` | Supabase dashboard → **Connect** → **Session pooler** connection string |
+| | `SUPABASE_URL` | Supabase project URL |
+| | `SUPABASE_SECRET_KEY` | Supabase **secret** key — server only, bypasses RLS |
 
 > `.env` files are gitignored. Never commit them. Anything prefixed `EXPO_PUBLIC_` is bundled into the app and visible to users.
 
@@ -82,10 +86,11 @@ Then:
 
 ```bash
 cd backend
+npm run db:migrate   # bring your database up to date (first run, and after pulling new migrations)
 npm run dev
 ```
 
-The API runs at `http://localhost:3000` and reloads on save. Check it with:
+The server refuses to start if a required `backend/.env` value is missing. The API runs at `http://localhost:3000` and reloads on save. Check it with:
 
 ```bash
 curl http://localhost:3000/health   # {"status":"ok"}
@@ -104,6 +109,9 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `npm run lint` | Lint (`lint:fix` to auto-fix) |
 | `npm run format` | Format with Prettier (`format:check` to check only) |
 | `npm run typecheck` | Type-check without emitting |
+| `npm run db:generate` | Create a migration from schema changes |
+| `npm run db:migrate` | Apply pending migrations to the database in `DATABASE_URL` |
+| `npm run db:studio` | Browse the database in Drizzle Studio |
 
 ### `mobile/`
 
