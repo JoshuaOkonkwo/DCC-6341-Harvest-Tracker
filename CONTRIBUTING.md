@@ -151,6 +151,18 @@ Tables are defined in `backend/src/db/schema/` (one file per area, re-exported f
 - Enable RLS on every new table (`.enableRLS()`).
 - After pulling, run `npm run db:migrate` to pick up teammates' migrations.
 
+#### Migration conflicts
+
+Migrations are numbered, so two branches that each add one both get the same number and conflict in `drizzle/meta/_journal.json` and the snapshot. Don't hand-merge those files — the snapshot chain breaks and later migrations come out wrong. Whoever merges second regenerates:
+
+1. Delete your migration's `.sql` file and its `meta/` snapshot. For a custom migration, copy your SQL somewhere first.
+2. Run `git fetch`, then restore the journal from `main`: `git checkout origin/main -- backend/drizzle/meta/_journal.json`.
+3. Commit those changes, then merge `origin/main` into your branch.
+4. Run `npm run db:generate` again (with `--custom` for a custom migration, then paste your SQL back). It gets the next number and is diffed against the latest schema.
+5. Run `npm run db:local:reset`, then `npm run test:db`, since your local database applied the old numbering.
+
+To make conflicts rarer, generate the migration just before opening the PR, keep schema PRs small, and tell the team when you're adding one.
+
 ### Mobile
 
 - Screens live in `mobile/src/app/` (Expo Router file-based routing). Components, hooks, and utilities go outside `src/app/`.
