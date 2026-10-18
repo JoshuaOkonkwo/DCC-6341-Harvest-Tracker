@@ -96,6 +96,7 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
+npm run test:db   # with local Supabase running; see the README
 ```
 
 **Mobile**
@@ -131,6 +132,7 @@ Never rewrite history on a shared branch. If you need to update your branch with
 - `src/app.ts` builds the Express app; `src/server.ts` only starts it. Tests import `app` directly.
 - Keep route files thin; put shared middleware in `src/middleware/`.
 - Tests live in `tests/`, mirroring `src/` (e.g. `src/routes/health.ts` → `tests/routes/health.test.ts`).
+- Tests that need a real database are named `*.db.test.ts` and run with `npm run test:db` against local Supabase. `npm test` skips them and stays database-free.
 - TypeScript is pinned to `~6.0` because `typescript-eslint` doesn't support TypeScript 7 yet. Don't upgrade it until it does.
 
 ### Database changes
@@ -140,7 +142,7 @@ Tables are defined in `backend/src/db/schema/` (one file per area, re-exported f
 1. Edit or add a schema file.
 2. Run `npm run db:generate -- --name=<short-description>` to create a migration.
 3. Read the generated SQL before committing it.
-4. Run `npm run db:migrate` to apply it to your database.
+4. Run `npm run test:db`, which applies it to the local database first, then `npm run db:migrate` to apply it to the shared database.
 5. Commit the schema change and the migration together.
 
 - For SQL Drizzle can't generate (e.g. Storage buckets), use `npm run db:generate -- --custom --name=<short-description>` and write the SQL by hand.

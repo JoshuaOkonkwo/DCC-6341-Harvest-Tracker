@@ -25,6 +25,23 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  backend-db:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      # Studio and postgres-meta (which backs it) aren't needed for tests.
+      - run: npx supabase start -x studio,postgres-meta
+      - run: npm run test:db
+
   mobile:
     runs-on: ubuntu-latest
     defaults:
