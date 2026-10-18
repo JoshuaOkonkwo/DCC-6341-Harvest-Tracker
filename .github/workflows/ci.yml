@@ -55,4 +55,7 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
+      # Generates the gitignored expo-env.d.ts (Expo's types, e.g. for CSS imports) that
+      # `expo start` creates locally.
+      - run: npx expo customize tsconfig.json
       - run: npx tsc --noEmit
