@@ -15,6 +15,13 @@
       "when": 1791777081606,
       "tag": "0001_create-photos-bucket",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792361046645,
+      "tag": "0002_create-profile-on-signup",
+      "breakpoints": true
     }
   ]
 }

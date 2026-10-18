@@ -14,36 +14,29 @@ export default function SignupScreen() {
   const [loading, setLoading] = useState(false);
 
   async function handleSignup() {
-    setLoading(true);
-
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-    });
-
-    if (error) {
-      setLoading(false);
-      Alert.alert("Signup failed", error.message);
+    // The database rejects signups without both names, so catch it here with a clear message.
+    if (!firstName.trim() || !lastName.trim()) {
+      Alert.alert("Signup failed", "Enter your first and last name.");
       return;
     }
 
-    const user = data.user;
+    setLoading(true);
 
-    if (user) {
-      const { error: profileError } = await supabase.from("profiles").insert({
-        id: user.id,
-        first_name: firstName,
-        last_name: lastName,
-      });
-
-      if (profileError) {
-        setLoading(false);
-        Alert.alert("Profile creation failed", profileError.message);
-        return;
-      }
-    }
+    // A database trigger creates the profile row from this metadata.
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { first_name: firstName.trim(), last_name: lastName.trim() },
+      },
+    });
 
     setLoading(false);
+
+    if (error) {
+      Alert.alert("Signup failed", error.message);
+      return;
+    }
 
     Alert.alert("Account created");
 

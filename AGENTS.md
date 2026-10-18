@@ -75,6 +75,7 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
+npm run test:db   # needs local Supabase: npm run db:local:start (Docker)
 ```
 
 **Mobile** (run from `mobile/`):
@@ -91,9 +92,10 @@ npx expo-doctor   # after dependency or config changes
 - Express 5 forwards errors thrown in async handlers to the error handler — don't wrap handlers in try/catch just to call `next(err)`.
 - Validate request input and environment config with `zod`.
 - Tests use Vitest + supertest against the exported `app` (no running server, no network). They live in `tests/`, mirroring `src/`.
+- Tests that need a real database are named `*.db.test.ts` and run with `npm run test:db` against the local Supabase stack (`backend/supabase/`); connection details come from `supabase status`, never `.env`. `npm test` skips them.
 - TypeScript is pinned to `~6.0` because `typescript-eslint` doesn't support TypeScript 7. Don't upgrade it.
 - Environment variables are loaded by Node's `--env-file` flag; don't add `dotenv`. They're validated in `src/config.ts` — import `config` from there instead of reading `process.env`.
-- Database: Drizzle ORM with tables in `src/db/schema/`, following `docs/data-model.md`. Change the schema, then generate a migration with `npm run db:generate`. Never hand-edit generated migrations in `drizzle/` (custom migrations are the exception), never run `drizzle-kit push`, and never run `db:migrate` unless the user asks — it changes a shared database.
+- Database: Drizzle ORM with tables in `src/db/schema/`, following `docs/data-model.md`. Change the schema, then generate a migration with `npm run db:generate`. Never hand-edit generated migrations in `drizzle/` (custom migrations are the exception), never run `drizzle-kit push`, and never run `db:migrate` unless the user asks — it changes a shared database. CI's `migrate` job applies migrations to it after merge to `main`.
 
 ## Mobile (`mobile/`)
 

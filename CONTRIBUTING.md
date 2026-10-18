@@ -96,6 +96,7 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
+npm run test:db   # with local Supabase running; see the README
 ```
 
 **Mobile**
@@ -112,7 +113,8 @@ npx tsc --noEmit
 - No direct pushes — every change goes through a pull request.
 - At least **1 approving review** from another team member.
 - All review conversations must be resolved.
-- CI (`backend` and `mobile` jobs) must pass.
+- CI (`backend`, `backend-db`, and `mobile` jobs) must pass.
+- The branch must be up to date with `main` before merging, so CI has run against the code that will actually land.
 - No force pushes and no deleting `main`.
 
 Never rewrite history on a shared branch. If you need to update your branch with `main`, merging `main` in is always safe; rebasing is fine only on branches nobody else has pulled.
@@ -131,6 +133,7 @@ Never rewrite history on a shared branch. If you need to update your branch with
 - `src/app.ts` builds the Express app; `src/server.ts` only starts it. Tests import `app` directly.
 - Keep route files thin; put shared middleware in `src/middleware/`.
 - Tests live in `tests/`, mirroring `src/` (e.g. `src/routes/health.ts` → `tests/routes/health.test.ts`).
+- Tests that need a real database are named `*.db.test.ts` and run with `npm run test:db` against local Supabase. `npm test` skips them and stays database-free.
 - TypeScript is pinned to `~6.0` because `typescript-eslint` doesn't support TypeScript 7 yet. Don't upgrade it until it does.
 
 ### Database changes
@@ -140,14 +143,26 @@ Tables are defined in `backend/src/db/schema/` (one file per area, re-exported f
 1. Edit or add a schema file.
 2. Run `npm run db:generate -- --name=<short-description>` to create a migration.
 3. Read the generated SQL before committing it.
-4. Run `npm run db:migrate` to apply it to your database.
-5. Commit the schema change and the migration together.
+4. Run `npm run test:db`, which applies it to the local database first.
+5. Commit the schema change and the migration together. After the PR merges and CI passes on `main`, the `migrate` job applies it to the shared database.
 
 - For SQL Drizzle can't generate (e.g. Storage buckets), use `npm run db:generate -- --custom --name=<short-description>` and write the SQL by hand.
 - Never edit a migration that's already merged — add a new one instead.
 - Never use `drizzle-kit push` against the shared database; it skips migration files.
 - Enable RLS on every new table (`.enableRLS()`).
-- After pulling, run `npm run db:migrate` to pick up teammates' migrations.
+- Never run `npm run db:migrate` against the shared database by hand — CI does it after merge, so unmerged migrations never reach it.
+
+#### Migration conflicts
+
+Migrations are numbered, so two branches that each add one both get the same number and conflict in `drizzle/meta/_journal.json` and the snapshot. Don't hand-merge those files — the snapshot chain breaks and later migrations come out wrong. Whoever merges second regenerates:
+
+1. Delete your migration's `.sql` file and its `meta/` snapshot. For a custom migration, copy your SQL somewhere first.
+2. Run `git fetch`, then restore the journal from `main`: `git checkout origin/main -- backend/drizzle/meta/_journal.json`.
+3. Commit those changes, then merge `origin/main` into your branch.
+4. Run `npm run db:generate` again (with `--custom` for a custom migration, then paste your SQL back). It gets the next number and is diffed against the latest schema.
+5. Run `npm run db:local:reset`, then `npm run test:db`, since your local database applied the old numbering.
+
+To make conflicts rarer, generate the migration just before opening the PR, keep schema PRs small, and tell the team when you're adding one.
 
 ### Mobile
 
@@ -166,6 +181,9 @@ Tables are defined in `backend/src/db/schema/` (one file per area, re-exported f
 - Never commit `.env` files. Update the matching `.env.example` when you add a variable.
 - `EXPO_PUBLIC_*` variables are bundled into the app and **public**. Only the Supabase URL and **publishable** key belong there.
 - The Supabase **secret / service-role key** bypasses Row Level Security. It lives only in `backend/.env` and deployed backend config — never in the mobile app or the repo.
+- Deployed secrets live in two places:
+  - **Render** (the backend service's environment): `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`.
+  - **GitHub → Settings → Environments → `production`**: `DATABASE_URL`, used by CI's `migrate` job. The environment is limited to `main`, so pull request workflows can't read it — never move it to a plain repository secret.
 - If a secret is ever committed, rotate it in its dashboard immediately. Deleting it from the repo isn't enough — it stays in git history.
 
 ## Using AI coding agents
