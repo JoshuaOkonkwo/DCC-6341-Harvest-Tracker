@@ -113,7 +113,8 @@ npx tsc --noEmit
 - No direct pushes — every change goes through a pull request.
 - At least **1 approving review** from another team member.
 - All review conversations must be resolved.
-- CI (`backend` and `mobile` jobs) must pass.
+- CI (`backend`, `backend-db`, and `mobile` jobs) must pass.
+- The branch must be up to date with `main` before merging, so CI has run against the code that will actually land.
 - No force pushes and no deleting `main`.
 
 Never rewrite history on a shared branch. If you need to update your branch with `main`, merging `main` in is always safe; rebasing is fine only on branches nobody else has pulled.
@@ -180,6 +181,9 @@ To make conflicts rarer, generate the migration just before opening the PR, keep
 - Never commit `.env` files. Update the matching `.env.example` when you add a variable.
 - `EXPO_PUBLIC_*` variables are bundled into the app and **public**. Only the Supabase URL and **publishable** key belong there.
 - The Supabase **secret / service-role key** bypasses Row Level Security. It lives only in `backend/.env` and deployed backend config — never in the mobile app or the repo.
+- Deployed secrets live in two places:
+  - **Render** (the backend service's environment): `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`.
+  - **GitHub → Settings → Environments → `production`**: `DATABASE_URL`, used by CI's `migrate` job. The environment is limited to `main`, so pull request workflows can't read it — never move it to a plain repository secret.
 - If a secret is ever committed, rotate it in its dashboard immediately. Deleting it from the repo isn't enough — it stays in git history.
 
 ## Using AI coding agents
