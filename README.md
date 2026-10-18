@@ -87,7 +87,6 @@ Then:
 
 ```bash
 cd backend
-npm run db:migrate   # bring your database up to date (first run, and after pulling new migrations)
 npm run dev
 ```
 
@@ -125,7 +124,7 @@ Local Studio (a copy of the Supabase dashboard for the local stack) is at `http:
 | `npm run format` | Format with Prettier (`format:check` to check only) |
 | `npm run typecheck` | Type-check without emitting |
 | `npm run db:generate` | Create a migration from schema changes |
-| `npm run db:migrate` | Apply pending migrations to the database in `DATABASE_URL` |
+| `npm run db:migrate` | Apply pending migrations to the database in `DATABASE_URL`. The shared database is migrated automatically on merge to `main` — don't run this against it by hand |
 | `npm run db:studio` | Browse the database in Drizzle Studio |
 | `npm run db:local:start` | Start local Supabase in Docker (`db:local:stop` to stop) |
 | `npm run db:local:reset` | Wipe the local database; the next `test:db` re-applies migrations |
@@ -139,7 +138,7 @@ Local Studio (a copy of the Supabase dashboard for the local stack) is at `http:
 | `npx expo-doctor` | Diagnose dependency and config issues |
 | `npx expo install <pkg>` | Add a dependency (use instead of `npm install <pkg>`) |
 
-CI runs the same checks on every pull request — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+CI runs the same checks on every pull request, and after a merge to `main` it applies new migrations to the shared database — see [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml).
 
 ## Contributing
 

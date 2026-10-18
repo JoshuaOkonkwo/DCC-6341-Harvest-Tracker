@@ -142,14 +142,14 @@ Tables are defined in `backend/src/db/schema/` (one file per area, re-exported f
 1. Edit or add a schema file.
 2. Run `npm run db:generate -- --name=<short-description>` to create a migration.
 3. Read the generated SQL before committing it.
-4. Run `npm run test:db`, which applies it to the local database first, then `npm run db:migrate` to apply it to the shared database.
-5. Commit the schema change and the migration together.
+4. Run `npm run test:db`, which applies it to the local database first.
+5. Commit the schema change and the migration together. After the PR merges and CI passes on `main`, the `migrate` job applies it to the shared database.
 
 - For SQL Drizzle can't generate (e.g. Storage buckets), use `npm run db:generate -- --custom --name=<short-description>` and write the SQL by hand.
 - Never edit a migration that's already merged — add a new one instead.
 - Never use `drizzle-kit push` against the shared database; it skips migration files.
 - Enable RLS on every new table (`.enableRLS()`).
-- After pulling, run `npm run db:migrate` to pick up teammates' migrations.
+- Never run `npm run db:migrate` against the shared database by hand — CI does it after merge, so unmerged migrations never reach it.
 
 #### Migration conflicts
 

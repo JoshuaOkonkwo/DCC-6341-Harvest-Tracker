@@ -95,7 +95,7 @@ npx expo-doctor   # after dependency or config changes
 - Tests that need a real database are named `*.db.test.ts` and run with `npm run test:db` against the local Supabase stack (`backend/supabase/`); connection details come from `supabase status`, never `.env`. `npm test` skips them.
 - TypeScript is pinned to `~6.0` because `typescript-eslint` doesn't support TypeScript 7. Don't upgrade it.
 - Environment variables are loaded by Node's `--env-file` flag; don't add `dotenv`. They're validated in `src/config.ts` — import `config` from there instead of reading `process.env`.
-- Database: Drizzle ORM with tables in `src/db/schema/`, following `docs/data-model.md`. Change the schema, then generate a migration with `npm run db:generate`. Never hand-edit generated migrations in `drizzle/` (custom migrations are the exception), never run `drizzle-kit push`, and never run `db:migrate` unless the user asks — it changes a shared database.
+- Database: Drizzle ORM with tables in `src/db/schema/`, following `docs/data-model.md`. Change the schema, then generate a migration with `npm run db:generate`. Never hand-edit generated migrations in `drizzle/` (custom migrations are the exception), never run `drizzle-kit push`, and never run `db:migrate` unless the user asks — it changes a shared database. CI's `migrate` job applies migrations to it after merge to `main`.
 
 ## Mobile (`mobile/`)
 

@@ -1,4 +1,4 @@
-name: CI
+name: CI/CD
 
 on:
   pull_request:
@@ -59,3 +59,29 @@ jobs:
       # `expo start` creates locally.
       - run: npx expo customize tsconfig.json
       - run: npx tsc --noEmit
+
+  # CD: after a merge to main passes every check, apply new migrations to the production
+  # database. DATABASE_URL lives in the `production` environment, which only main can use.
+  migrate:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, backend-db, mobile]
+    runs-on: ubuntu-latest
+    environment: production
+    # Queue rather than overlap when merges land close together.
+    concurrency:
+      group: migrate-production
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run db:migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
