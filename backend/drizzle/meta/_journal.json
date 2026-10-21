@@ -15,6 +15,20 @@
       "when": 1791777081606,
       "tag": "0001_create-photos-bucket",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792372321226,
+      "tag": "0002_create-organization-tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1792372484737,
+      "tag": "0003_seed-manager-role",
+      "breakpoints": true
     }
   ]
 }
