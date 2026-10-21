@@ -84,6 +84,8 @@ created_at
 updated_at
 ```
 
+A database trigger on `auth.users` creates the profile in the same transaction as the Auth user, using the `first_name` and `last_name` the app passes as user metadata at sign-up. Sign-up fails if either name is missing or blank. Later reads and updates go through the API.
+
 ---
 
 ### 2. Organization

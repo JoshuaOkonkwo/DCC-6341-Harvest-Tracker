@@ -44,7 +44,7 @@ The backend reaches PostgreSQL through Drizzle with database credentials that by
 
 - **Minimal personal data:** the app stores a user's email (in Supabase Auth) and first and last name (in `PROFILE`). Collect nothing else unless a feature needs it.
 - **Files:** photos and classroom files live in private Storage buckets. Photos can reveal a home location, so they are only ever served through short-lived signed URLs issued by the API after an authorization check. Signed URLs are never stored.
-- **Secrets:** `.env` files are never committed. Deployed secrets live in the host's environment configuration (Render, EAS). Any secret that is accidentally committed must be rotated immediately — deleting it from the repo doesn't remove it from git history.
+- **Secrets:** `.env` files are never committed. Deployed secrets live in the host's environment configuration (Render, EAS), and the database URL CI uses for migrations lives in a GitHub Environment restricted to `main`. Any secret that is accidentally committed must be rotated immediately — deleting it from the repo doesn't remove it from git history.
 
 ## 4. Input validation and errors
 

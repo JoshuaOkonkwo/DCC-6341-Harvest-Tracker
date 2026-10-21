@@ -1,11 +1,9 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
+// `npm test`: fast tests with no database or network. Database tests (*.db.test.ts) run
+// separately with `npm run test:db` (see vitest.db.config.ts).
 export default defineConfig({
   test: {
-    env: {
-      DATABASE_URL: "postgresql://test:test@localhost:5432/test",
-      SUPABASE_URL: "http://localhost:54321",
-      SUPABASE_SECRET_KEY: "test-secret-key",
-    },
+    exclude: [...configDefaults.exclude, "**/*.db.test.ts"],
   },
 });

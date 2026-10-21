@@ -19,15 +19,8 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1792372321226,
-      "tag": "0002_create-organization-tables",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1792372484737,
-      "tag": "0003_seed-manager-role",
+      "when": 1792361046645,
+      "tag": "0002_create-profile-on-signup",
       "breakpoints": true
     }
   ]

@@ -34,6 +34,7 @@ A mobile app for tracking gardens, plantings, growth, and harvests — for indiv
 - **Git**
 - **Expo Go** on your phone ([iOS](https://apps.apple.com/app/expo-go/id982107779) / [Android](https://play.google.com/store/apps/details?id=host.exp.exponent)), or an Android emulator. The iOS simulator requires a Mac.
 - Access to the team's Supabase project (ask a teammate for the values to put in `.env`).
+- **Docker** (e.g. [Docker Desktop](https://www.docker.com/products/docker-desktop/), or Docker Engine on Linux), for running the backend's database tests against a local Supabase.
 
 ## Setup
 
@@ -86,7 +87,6 @@ Then:
 
 ```bash
 cd backend
-npm run db:migrate   # bring your database up to date (first run, and after pulling new migrations)
 npm run dev
 ```
 
@@ -95,6 +95,19 @@ The server refuses to start if a required `backend/.env` value is missing. The A
 ```bash
 curl http://localhost:3000/health   # {"status":"ok"}
 ```
+
+### Database tests
+
+Tests that need a real database (`*.db.test.ts`) run against a local Supabase in Docker, never the shared project. With Docker running:
+
+```bash
+cd backend
+npm run db:local:start   # first run downloads several GB of images
+npm run test:db          # applies the Drizzle migrations locally, then runs the tests
+npm run db:local:stop    # when you're done
+```
+
+Local Studio (a copy of the Supabase dashboard for the local stack) is at `http://127.0.0.1:54323`.
 
 ## Scripts
 
@@ -105,13 +118,16 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `npm run dev` | Start the API with hot reload |
 | `npm run build` | Compile to `dist/` |
 | `npm start` | Run the compiled build |
-| `npm test` | Run tests once (`npm run test:watch` to watch) |
+| `npm test` | Run tests once, without a database (`npm run test:watch` to watch) |
+| `npm run test:db` | Run database tests against local Supabase |
 | `npm run lint` | Lint (`lint:fix` to auto-fix) |
 | `npm run format` | Format with Prettier (`format:check` to check only) |
 | `npm run typecheck` | Type-check without emitting |
 | `npm run db:generate` | Create a migration from schema changes |
-| `npm run db:migrate` | Apply pending migrations to the database in `DATABASE_URL` |
+| `npm run db:migrate` | Apply pending migrations to the database in `DATABASE_URL`. The shared database is migrated automatically on merge to `main` — don't run this against it by hand |
 | `npm run db:studio` | Browse the database in Drizzle Studio |
+| `npm run db:local:start` | Start local Supabase in Docker (`db:local:stop` to stop) |
+| `npm run db:local:reset` | Wipe the local database; the next `test:db` re-applies migrations |
 
 ### `mobile/`
 
@@ -122,7 +138,7 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `npx expo-doctor` | Diagnose dependency and config issues |
 | `npx expo install <pkg>` | Add a dependency (use instead of `npm install <pkg>`) |
 
-CI runs the same checks on every pull request — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+CI runs the same checks on every pull request, and after a merge to `main` it applies new migrations to the shared database — see [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml).
 
 ## Contributing
 
