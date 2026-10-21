@@ -74,6 +74,40 @@ Code is layered in `backend/src/`:
 
 Every route needs input validation, authorization, and tests.
 
+## Endpoints
+
+### Create an organization
+
+`POST /api/v1/organizations`
+
+Creates an organization. The caller becomes an `active` member with the built-in `Manager` role, in the same database transaction, so an organization is never left without a manager. Requires authentication.
+
+Request body (unknown fields are rejected):
+
+```json
+{
+  "name": "Garden Club",
+  "organizationType": "standard",
+  "description": "Optional",
+  "isPublic": false,
+  "memberLimit": 25
+}
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `name` | yes | 1 to 100 characters, whitespace trimmed |
+| `organizationType` | yes | `standard` or `educational` |
+| `description` | no | Up to 500 characters |
+| `isPublic` | no | Defaults to `false` |
+| `memberLimit` | no | Whole number, at least 1. Omit for no limit |
+
+Responses:
+
+- `201`: the created organization
+- `400`: invalid body or unknown fields
+- `401`: missing or invalid access token
+
 ## Authentication and authorization
 
 1. The client signs in through Supabase Auth and persists the returned session securely.
