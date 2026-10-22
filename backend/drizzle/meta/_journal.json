@@ -36,6 +36,13 @@
       "when": 1792550292458,
       "tag": "0004_seed-manager-role",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792703057701,
+      "tag": "0005_create-garden-tables",
+      "breakpoints": true
     }
   ]
 }
