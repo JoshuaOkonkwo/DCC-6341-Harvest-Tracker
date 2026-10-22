@@ -6,8 +6,8 @@ import { useColorScheme as useRNColorScheme } from 'react-native';
  */
 export function useColorScheme() {
   const [hasHydrated, setHasHydrated] = useState(false);
-
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: flips after hydration so the first client render matches the server HTMLx`
     setHasHydrated(true);
   }, []);
 
