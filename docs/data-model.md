@@ -195,6 +195,8 @@ created_at
 - `token` is random and unguessable, not derived from names or ids.
 - `resource_role_id` is required when `classroom_id` is null, and null when it is set. When set, it follows the same rules as a membership's role.
 - `classroom_id`, when set, must belong to `organization_id`.
+- Until classrooms exist, the table has no `classroom_id` column and `resource_role_id` is `NOT NULL`. The classroom migration adds the column, makes the role optional, and adds the check that ties the two together.
+- `token` is a 10-character code from an alphabet without `0`, `O`, `1`, and `I`, so it can be typed by hand. It is short enough to guess, so redeeming an invite must be rate limited.
 - The creator of an organization invite must be an active member whose role has `manage_members`. The creator of a classroom invite must be an educator of that classroom.
 
 #### Relationships
@@ -345,7 +347,7 @@ created_at                         created_at                         created_at
 PK (membership, garden_id)         PK (membership, garden_bed_id)     PK (membership, planting_id)
 ```
 
-`organization_membership_id` references `ORGANIZATION_MEMBERSHIP`, and `resource_role_id` references `RESOURCE_ROLE`. Any built-in or same-organization role can be assigned, including the Viewer and Contributor presets.
+`organization_membership_id` references `ORGANIZATION_MEMBERSHIP`, and `resource_role_id` references `RESOURCE_ROLE`. Any built-in or same-organization role can be assigned, including the Viewer and Contributor presets. Permission rows are never updated: giving the same membership a different role on the same resource replaces the row.
 
 #### Relationships
 
