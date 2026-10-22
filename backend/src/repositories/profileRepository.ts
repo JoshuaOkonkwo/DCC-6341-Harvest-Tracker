@@ -1,0 +1,48 @@
+import { eq } from "drizzle-orm";
+
+import { db } from "../db/index.js";
+import { profile } from "../db/schema/index.js";
+
+export async function createProfileIfMissing(
+  id: string,
+  firstName: string,
+  lastName: string
+) {
+  const inserted = await db
+    .insert(profile)
+    .values({
+      id,
+      firstName,
+      lastName,
+    })
+    .onConflictDoNothing({
+      target: profile.id,
+    })
+    .returning();
+
+  // If a row was returned, a new profile was created.
+  if (inserted.length > 0) {
+    return {
+      profile: inserted[0],
+      created: true,
+    };
+  }
+
+  // Otherwise, the profile already existed.
+  const [existingProfile] = await db
+    .select()
+    .from(profile)
+    .where(eq(profile.id, id))
+    .limit(1);
+
+  if (!existingProfile) {
+    throw new Error(
+      "Profile could not be retrieved."
+    );
+  }
+
+  return {
+    profile: existingProfile,
+    created: false,
+  };
+}
