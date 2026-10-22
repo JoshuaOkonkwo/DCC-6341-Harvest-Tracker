@@ -1,0 +1,27 @@
+import { and, eq, isNull } from "drizzle-orm";
+import { capability, resourceRole, roleCapability } from "../db/schema/index.js";
+import type { Executor } from "./executor.js";
+
+export async function findBuiltInRole(executor: Executor, name: string) {
+  const [role] = await executor
+    .select()
+    .from(resourceRole)
+    .where(and(isNull(resourceRole.organizationId), eq(resourceRole.name, name)));
+  return role;
+}
+
+export async function getRoleCapabilityKeys(executor: Executor, roleId: string) {
+  const rows = await executor
+    .select({ key: capability.key })
+    .from(roleCapability)
+    .innerJoin(capability, eq(capability.id, roleCapability.capabilityId))
+    .where(eq(roleCapability.resourceRoleId, roleId));
+  return rows.map((row) => row.key);
+}
+
+export async function listBuiltInMembershipRoles(executor: Executor) {
+  return executor
+    .select()
+    .from(resourceRole)
+    .where(and(isNull(resourceRole.organizationId), eq(resourceRole.isMembershipRole, true)));
+}
