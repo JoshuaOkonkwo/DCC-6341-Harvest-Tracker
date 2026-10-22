@@ -108,6 +108,27 @@ Responses:
 - `400`: invalid body or unknown fields
 - `401`: missing or invalid access token
 
+### Change an organization's member limit
+
+`PATCH /api/v1/organizations/:organizationId`
+
+Sets or changes the organization's member limit. Only an `active` member with the `Manager` role can do this. Requires authentication.
+
+```json
+{ "memberLimit": 25 }
+```
+
+Send `null` to remove the limit. The limit can't be lower than the number of `invited` and `active` members.
+
+Responses:
+
+- `200`: the updated organization
+- `400`: invalid id or body, unknown fields, or a limit that isn't a positive whole number
+- `401`: missing or invalid access token
+- `403`: the caller is a member but not a manager
+- `404`: the organization doesn't exist, or the caller isn't a member
+- `409`: the limit is lower than the current number of invited and active members
+
 ## Authentication and authorization
 
 1. The client signs in through Supabase Auth and persists the returned session securely.
