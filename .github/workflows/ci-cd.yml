@@ -55,10 +55,13 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
       # Generates the gitignored expo-env.d.ts (Expo's types, e.g. for CSS imports) that
       # `expo start` creates locally.
       - run: npx expo customize tsconfig.json
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
+      - run: npm test
 
   # CD: after a merge to main passes every check, apply new migrations to the production
   # database. DATABASE_URL lives in the `production` environment, which only main can use.
