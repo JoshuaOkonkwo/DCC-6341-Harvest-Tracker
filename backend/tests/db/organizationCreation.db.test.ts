@@ -78,6 +78,28 @@ describe("createOrganizationWithManager", () => {
     expect(members[0]?.joinedAt).toBeInstanceOf(Date);
   });
 
+  it("stores every parameter the creator chooses", async () => {
+    const userId = await createUser();
+    const name = `Full ${randomUUID()}`;
+
+    const org = await createOrganizationWithManager(userId, {
+      name,
+      organizationType: "educational",
+      description: "A school garden club",
+      isPublic: true,
+      memberLimit: 30,
+    });
+    createdOrganizationIds.push(org.id);
+
+    expect(org).toMatchObject({
+      name,
+      organizationType: "educational",
+      description: "A school garden club",
+      isPublic: true,
+      memberLimit: 30,
+    });
+  });
+
   it("creates nothing when the creator has no profile", async () => {
     const name = `Orphan ${randomUUID()}`;
 

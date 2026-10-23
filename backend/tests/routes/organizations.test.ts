@@ -3,14 +3,14 @@ import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { errorHandler } from "../../src/middleware/errorHandler.js";
 
-const { createOrganization, updateMemberLimit } = vi.hoisted(() => ({
+const { createOrganization, updateOrganization } = vi.hoisted(() => ({
   createOrganization: vi.fn(),
-  updateMemberLimit: vi.fn(),
+  updateOrganization: vi.fn(),
 }));
 
 vi.mock("../../src/services/organizationService.js", () => ({
   createOrganization,
-  updateMemberLimit,
+  updateOrganization,
 }));
 
 import organizationsRouter from "../../src/routes/organizations.js";
@@ -62,6 +62,17 @@ describe("POST /api/v1/organizations", () => {
     expect(res.status).toBe(400);
   });
 
+  it("names the missing and invalid fields in the error message", async () => {
+    const res = await request(makeApp("u1"))
+      .post("/api/v1/organizations")
+      .send({ organizationType: "school", memberLimit: 0 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain("name");
+    expect(res.body.error).toContain("organizationType");
+    expect(res.body.error).toContain("memberLimit");
+  });
+
   it("creates the organization for the authenticated user", async () => {
     createOrganization.mockResolvedValue({ id: "o1", name: "Garden Club" });
 
@@ -90,7 +101,7 @@ describe("POST /api/v1/organizations", () => {
 
 describe("PATCH /api/v1/organizations/:organizationId", () => {
   beforeEach(() => {
-    updateMemberLimit.mockReset();
+    updateOrganization.mockReset();
   });
 
   it("returns 401 without an authenticated user", async () => {
@@ -99,41 +110,61 @@ describe("PATCH /api/v1/organizations/:organizationId", () => {
       .send({ memberLimit: 10 });
 
     expect(res.status).toBe(401);
-    expect(updateMemberLimit).not.toHaveBeenCalled();
+    expect(updateOrganization).not.toHaveBeenCalled();
   });
 
   it.each([
     ["a malformed id", "not-a-uuid", { memberLimit: 10 }],
     ["a limit of zero", ORG_ID, { memberLimit: 0 }],
-    ["a missing limit", ORG_ID, {}],
-    ["unknown fields", ORG_ID, { memberLimit: 10, name: "Renamed" }],
+    ["an empty body", ORG_ID, {}],
+    ["an empty name", ORG_ID, { name: "   " }],
+    ["an invalid type", ORG_ID, { organizationType: "school" }],
+    ["unknown fields", ORG_ID, { memberLimit: 10, createdByUserId: "u2" }],
   ])("returns 400 for %s", async (_case, id, body) => {
     const res = await request(makeApp("u1")).patch(`/api/v1/organizations/${id}`).send(body);
 
     expect(res.status).toBe(400);
-    expect(updateMemberLimit).not.toHaveBeenCalled();
+    expect(updateOrganization).not.toHaveBeenCalled();
   });
 
-  it("changes the limit for the authenticated user", async () => {
-    updateMemberLimit.mockResolvedValue({ id: ORG_ID, memberLimit: 10 });
+  it("names the invalid fields in the error message", async () => {
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/organizations/${ORG_ID}`)
+      .send({ organizationType: "school", memberLimit: 0 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain("organizationType");
+    expect(res.body.error).toContain("memberLimit");
+  });
+
+  it("changes the settings for the authenticated user", async () => {
+    updateOrganization.mockResolvedValue({ id: ORG_ID, name: "Renamed" });
 
     const res = await request(makeApp("u1"))
       .patch(`/api/v1/organizations/${ORG_ID}`)
-      .send({ memberLimit: 10 });
+      .send({ name: "Renamed", description: "New", isPublic: true, memberLimit: 10 });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id: ORG_ID, memberLimit: 10 });
-    expect(updateMemberLimit).toHaveBeenCalledWith("u1", ORG_ID, 10);
+    expect(res.body).toEqual({ id: ORG_ID, name: "Renamed" });
+    expect(updateOrganization).toHaveBeenCalledWith("u1", ORG_ID, {
+      name: "Renamed",
+      description: "New",
+      isPublic: true,
+      memberLimit: 10,
+    });
   });
 
-  it("passes null through to remove the limit", async () => {
-    updateMemberLimit.mockResolvedValue({ id: ORG_ID, memberLimit: null });
+  it("passes null through to clear the description and remove the limit", async () => {
+    updateOrganization.mockResolvedValue({ id: ORG_ID });
 
     const res = await request(makeApp("u1"))
       .patch(`/api/v1/organizations/${ORG_ID}`)
-      .send({ memberLimit: null });
+      .send({ description: null, memberLimit: null });
 
     expect(res.status).toBe(200);
-    expect(updateMemberLimit).toHaveBeenCalledWith("u1", ORG_ID, null);
+    expect(updateOrganization).toHaveBeenCalledWith("u1", ORG_ID, {
+      description: null,
+      memberLimit: null,
+    });
   });
 });

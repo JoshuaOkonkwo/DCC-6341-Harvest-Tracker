@@ -105,29 +105,41 @@ Request body (unknown fields are rejected):
 Responses:
 
 - `201`: the created organization
-- `400`: invalid body or unknown fields
+- `400`: invalid body or unknown fields. The message names each invalid field
 - `401`: missing or invalid access token
 
-### Change an organization's member limit
+### Update an organization
 
 `PATCH /api/v1/organizations/:organizationId`
 
-Sets or changes the organization's member limit. Only an `active` member with the `Manager` role can do this. Requires authentication.
+Changes an organization's settings. Only an `active` member with the `Manager` role can do this. Requires authentication. Send only the fields to change, and at least one (unknown fields are rejected).
 
 ```json
-{ "memberLimit": 25 }
+{
+  "name": "Garden Club",
+  "description": "Optional",
+  "isPublic": true,
+  "memberLimit": 25,
+  "organizationType": "educational"
+}
 ```
 
-Send `null` to remove the limit. The limit can't be lower than the number of `invited` and `active` members.
+| Field | Notes |
+| --- | --- |
+| `name` | 1 to 100 characters, whitespace trimmed |
+| `description` | Up to 500 characters. `null` clears it |
+| `isPublic` | `true` or `false` |
+| `memberLimit` | Whole number, at least 1. `null` removes the limit. Can't be lower than the number of `invited` and `active` members |
+| `organizationType` | `standard` or `educational`. A standard organization can be changed to educational, but an educational one can't be changed back |
 
 Responses:
 
 - `200`: the updated organization
-- `400`: invalid id or body, unknown fields, or a limit that isn't a positive whole number
+- `400`: invalid id or body, unknown fields, or an empty body. The message names each invalid field
 - `401`: missing or invalid access token
 - `403`: the caller is a member but not a manager
 - `404`: the organization doesn't exist, or the caller isn't a member
-- `409`: the limit is lower than the current number of invited and active members
+- `409`: the member limit is lower than the current number of invited and active members, or an educational organization was changed back to standard
 
 ## Authentication and authorization
 

@@ -10,6 +10,16 @@ export type NewOrganization = {
   memberLimit?: number;
 };
 
+// Fields a manager can change. A field left out stays as it is; null clears description
+// and removes the member limit.
+export type OrganizationChanges = {
+  name?: string;
+  description?: string | null;
+  isPublic?: boolean;
+  memberLimit?: number | null;
+  organizationType?: "standard" | "educational";
+};
+
 // Creates the organization and the creator's active Manager membership atomically.
 export async function createOrganizationWithManager(userId: string, input: NewOrganization) {
   return db.transaction(async (tx) => {
@@ -47,7 +57,7 @@ export async function createOrganizationWithManager(userId: string, input: NewOr
   });
 }
 
-export type MemberLimitContext = {
+export type OrganizationUpdateContext = {
   organization: typeof organization.$inferSelect | undefined;
   caller:
     | {
@@ -60,12 +70,12 @@ export type MemberLimitContext = {
 };
 
 // Locks the organization row, gathers the facts, lets the service's `authorize` callback
-// accept or reject them (by throwing), then applies the change, all in one transaction.
-export async function changeMemberLimit(
+// accept or reject them (by throwing), then applies the changes, all in one transaction.
+export async function changeOrganization(
   organizationId: string,
   userId: string,
-  memberLimit: number | null,
-  authorize: (context: MemberLimitContext) => void,
+  changes: OrganizationChanges,
+  authorize: (context: OrganizationUpdateContext) => void,
 ) {
   return db.transaction(async (tx) => {
     const [org] = await tx
@@ -103,7 +113,7 @@ export async function changeMemberLimit(
 
     const [updated] = await tx
       .update(organization)
-      .set({ memberLimit })
+      .set(changes)
       .where(eq(organization.id, organizationId))
       .returning();
     if (!updated) {
