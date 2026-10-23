@@ -46,18 +46,10 @@ export default function SignupScreen() {
   return (
     <ThemedView style={styles.container}>
       <ThemedText type="title">First Name</ThemedText>
-      <TextInput
-        placeholder="First Name"
-        value={firstName}
-        onChangeText={setFirstName}
-      />
+      <TextInput placeholder="First Name" value={firstName} onChangeText={setFirstName} />
 
       <ThemedText type="title">Last Name</ThemedText>
-      <TextInput
-        placeholder="Last Name"
-        value={lastName}
-        onChangeText={setLastName}
-      />
+      <TextInput placeholder="Last Name" value={lastName} onChangeText={setLastName} />
 
       <ThemedText type="title">Email</ThemedText>
       <TextInput
@@ -77,11 +69,7 @@ export default function SignupScreen() {
         autoCapitalize="none"
       />
 
-      <Button
-        title="Create Account"
-        onPress={handleSignup}
-        disabled={loading}
-      />
+      <Button title="Create Account" onPress={handleSignup} disabled={loading} />
     </ThemedView>
   );
 }
