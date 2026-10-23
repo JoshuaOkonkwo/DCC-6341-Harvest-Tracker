@@ -11,6 +11,7 @@ describe("organization access endpoints require authentication", () => {
     ["delete", `/api/v1/organization-members/${ID}`],
     ["post", `/api/v1/organizations/${ID}/invites`],
     ["get", `/api/v1/organizations/${ID}/invites`],
+    ["get", `/api/v1/organizations/${ID}/roles`],
     ["delete", `/api/v1/organization-invites/${ID}`],
     ["get", `/api/v1/gardens/${ID}/permissions`],
     ["put", `/api/v1/gardens/${ID}/permissions/${ID}`],

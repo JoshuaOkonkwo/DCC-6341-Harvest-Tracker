@@ -9,7 +9,8 @@ import { getRoleCapabilityKeys } from "../repositories/resourceRoleRepository.js
 export type CapabilityRequest = {
   organizationId: string;
   userId: string;
-  capability: string;
+  // One capability, or several when any of them is enough.
+  capability: string | string[];
   // What an active member without the capability is told.
   denied: string;
   // What everyone who isn't an active member is told. Routes that name a child (a membership, an
@@ -29,7 +30,9 @@ export async function requireCapability(executor: Executor, request: CapabilityR
   if (!caller || caller.status !== "active") {
     throw httpError(404, request.notFound ?? "Organization not found.");
   }
-  if (!(await roleHasCapability(executor, caller.roleId, request.capability))) {
+  const held = await getRoleCapabilityKeys(executor, caller.roleId);
+  const wanted = [request.capability].flat();
+  if (!wanted.some((capability) => held.includes(capability))) {
     throw httpError(403, request.denied);
   }
   return caller;

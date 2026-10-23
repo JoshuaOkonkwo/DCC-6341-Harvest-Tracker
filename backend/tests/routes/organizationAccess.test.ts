@@ -15,6 +15,7 @@ const services = vi.hoisted(() => ({
   listGardenOverrides: vi.fn(),
   setGardenOverride: vi.fn(),
   removeGardenOverride: vi.fn(),
+  listOrganizationRoles: vi.fn(),
 }));
 
 vi.mock("../../src/services/organizationMemberService.js", () => ({
@@ -27,6 +28,9 @@ vi.mock("../../src/services/organizationInviteService.js", () => ({
   createOrganizationInvite: services.createOrganizationInvite,
   listOrganizationInvites: services.listOrganizationInvites,
   revokeOrganizationInvite: services.revokeOrganizationInvite,
+}));
+vi.mock("../../src/services/organizationRoleService.js", () => ({
+  listOrganizationRoles: services.listOrganizationRoles,
 }));
 vi.mock("../../src/services/gardenPermissionService.js", () => ({
   listGardenOverrides: services.listGardenOverrides,
@@ -66,6 +70,7 @@ describe("authentication", () => {
     ["delete", `/api/v1/organization-members/${MEMBERSHIP}`],
     ["post", `/api/v1/organizations/${ORG}/invites`],
     ["get", `/api/v1/organizations/${ORG}/invites`],
+    ["get", `/api/v1/organizations/${ORG}/roles`],
     ["delete", `/api/v1/organization-invites/${INVITE}`],
     ["get", `/api/v1/gardens/${GARDEN}/permissions`],
     ["put", `/api/v1/gardens/${GARDEN}/permissions/${MEMBERSHIP}`],
@@ -340,5 +345,41 @@ describe("garden permissions", () => {
 
     expect(res.status).toBe(400);
     expect(services.removeGardenOverride).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /organizations/:organizationId/roles", () => {
+  it("lists the roles that can be chosen", async () => {
+    services.listOrganizationRoles.mockResolvedValue([
+      { id: ROLE, name: "Member", description: "Can view", kind: "membership" },
+    ]);
+
+    const res = await request(makeApp("u1")).get(`/api/v1/organizations/${ORG}/roles`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      items: [{ id: ROLE, name: "Member", description: "Can view", kind: "membership" }],
+      nextCursor: null,
+    });
+    expect(services.listOrganizationRoles).toHaveBeenCalledWith("u1", ORG);
+  });
+
+  it("returns 400 for an invalid organization id", async () => {
+    const res = await request(makeApp("u1")).get("/api/v1/organizations/nope/roles");
+
+    expect(res.status).toBe(400);
+    expect(services.listOrganizationRoles).not.toHaveBeenCalled();
+  });
+
+  it("passes the service's status through", async () => {
+    services.listOrganizationRoles.mockRejectedValue(
+      Object.assign(new Error("Only members who manage the organization can see its roles."), {
+        status: 403,
+      }),
+    );
+
+    const res = await request(makeApp("u1")).get(`/api/v1/organizations/${ORG}/roles`);
+
+    expect(res.status).toBe(403);
   });
 });

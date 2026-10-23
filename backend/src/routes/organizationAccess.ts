@@ -14,6 +14,7 @@ import {
   listOrganizationInvites,
   revokeOrganizationInvite,
 } from "../services/organizationInviteService.js";
+import { listOrganizationRoles } from "../services/organizationRoleService.js";
 import {
   changeMemberRole,
   listOrganizationMembers,
@@ -84,6 +85,12 @@ router.get("/organizations/:organizationId/members", async (req, res) => {
     parseMemberListQuery(req.query),
   );
   res.json(pageOf(page.items, page.next));
+});
+
+router.get("/organizations/:organizationId/roles", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const organizationId = parseId(req.params.organizationId, "organization id");
+  res.json(pageOf(await listOrganizationRoles(userId, organizationId), null));
 });
 
 router.patch("/organization-members/:membershipId", async (req, res) => {

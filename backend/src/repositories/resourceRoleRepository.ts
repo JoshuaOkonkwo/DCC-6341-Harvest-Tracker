@@ -30,3 +30,8 @@ export async function findRoleById(executor: Executor, roleId: string) {
   const [role] = await executor.select().from(resourceRole).where(eq(resourceRole.id, roleId));
   return role;
 }
+
+// Everything the application seeds, including the access levels that aren't membership roles.
+export async function listBuiltInRoles(executor: Executor) {
+  return executor.select().from(resourceRole).where(isNull(resourceRole.organizationId));
+}

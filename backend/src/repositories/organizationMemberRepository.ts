@@ -158,6 +158,19 @@ export async function updateMembershipStatus(
   return updated;
 }
 
+// The organization's type and member limit, without taking the lock.
+export async function findOrganizationSettings(executor: Executor, organizationId: string) {
+  const [found] = await executor
+    .select({
+      id: organization.id,
+      organizationType: organization.organizationType,
+      memberLimit: organization.memberLimit,
+    })
+    .from(organization)
+    .where(eq(organization.id, organizationId));
+  return found;
+}
+
 // Locks the organization row until the transaction ends, so membership changes that depend on the
 // whole membership (last manager, member limit) can't race each other. Call it inside a transaction.
 // "no key update" still makes callers wait for each other, but unlike "update" it doesn't block the
