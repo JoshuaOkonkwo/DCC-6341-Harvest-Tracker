@@ -44,7 +44,7 @@ export default function VerifyEmailScreen() {
       // The account is now authenticated.
       // Profile initialization happens next.
 
-      router.replace("/(tabs)");
+      router.replace("/(tabs)/home");
 
     } catch {
       setError(

@@ -23,7 +23,6 @@ vi.mock("../../src/services/profileService.js", () => ({
 
 // Import the real Express app.
 import app from "../../src/app.js";
-import { supabaseAuth } from "../../src/lib/supabase.js";
 
 const ENDPOINT = "/api/v1/me";
 
