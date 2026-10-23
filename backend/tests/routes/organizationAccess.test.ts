@@ -1,0 +1,344 @@
+import express from "express";
+import request from "supertest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { encodeCursor } from "../../src/lib/pagination.js";
+import { errorHandler } from "../../src/middleware/errorHandler.js";
+
+const services = vi.hoisted(() => ({
+  listOrganizationMembers: vi.fn(),
+  changeMemberRole: vi.fn(),
+  removeMember: vi.fn(),
+  reinstateMember: vi.fn(),
+  createOrganizationInvite: vi.fn(),
+  listOrganizationInvites: vi.fn(),
+  revokeOrganizationInvite: vi.fn(),
+  listGardenOverrides: vi.fn(),
+  setGardenOverride: vi.fn(),
+  removeGardenOverride: vi.fn(),
+}));
+
+vi.mock("../../src/services/organizationMemberService.js", () => ({
+  listOrganizationMembers: services.listOrganizationMembers,
+  changeMemberRole: services.changeMemberRole,
+  removeMember: services.removeMember,
+  reinstateMember: services.reinstateMember,
+}));
+vi.mock("../../src/services/organizationInviteService.js", () => ({
+  createOrganizationInvite: services.createOrganizationInvite,
+  listOrganizationInvites: services.listOrganizationInvites,
+  revokeOrganizationInvite: services.revokeOrganizationInvite,
+}));
+vi.mock("../../src/services/gardenPermissionService.js", () => ({
+  listGardenOverrides: services.listGardenOverrides,
+  setGardenOverride: services.setGardenOverride,
+  removeGardenOverride: services.removeGardenOverride,
+}));
+
+import organizationAccessRouter from "../../src/routes/organizationAccess.js";
+
+const ORG = "11111111-1111-4111-8111-111111111111";
+const MEMBERSHIP = "22222222-2222-4222-8222-222222222222";
+const INVITE = "33333333-3333-4333-8333-333333333333";
+const GARDEN = "44444444-4444-4444-8444-444444444444";
+const ROLE = "55555555-5555-4555-8555-555555555555";
+
+// Fakes what the real auth middleware will do: set req.user when a user id is given.
+function makeApp(userId?: string) {
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    if (userId) (req as unknown as { user: { id: string } }).user = { id: userId };
+    next();
+  });
+  app.use("/api/v1", organizationAccessRouter);
+  app.use(errorHandler);
+  return app;
+}
+
+beforeEach(() => {
+  for (const service of Object.values(services)) service.mockReset();
+});
+
+describe("authentication", () => {
+  it.each([
+    ["get", `/api/v1/organizations/${ORG}/members`],
+    ["patch", `/api/v1/organization-members/${MEMBERSHIP}`],
+    ["delete", `/api/v1/organization-members/${MEMBERSHIP}`],
+    ["post", `/api/v1/organizations/${ORG}/invites`],
+    ["get", `/api/v1/organizations/${ORG}/invites`],
+    ["delete", `/api/v1/organization-invites/${INVITE}`],
+    ["get", `/api/v1/gardens/${GARDEN}/permissions`],
+    ["put", `/api/v1/gardens/${GARDEN}/permissions/${MEMBERSHIP}`],
+    ["delete", `/api/v1/gardens/${GARDEN}/permissions/${MEMBERSHIP}`],
+  ] as const)("%s %s needs a signed-in user", async (method, path) => {
+    const res = await request(makeApp())[method](path).send({});
+
+    expect(res.status).toBe(401);
+    for (const service of Object.values(services)) expect(service).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /organizations/:organizationId/members", () => {
+  it("passes the limit and decoded cursor on, and encodes the next cursor", async () => {
+    const after = { createdAt: "2026-10-22 17:00:00+00", id: MEMBERSHIP };
+    const next = { createdAt: "2026-10-22 18:00:00+00", id: INVITE };
+    services.listOrganizationMembers.mockResolvedValue({ items: [{ membershipId: "m1" }], next });
+
+    const res = await request(makeApp("u1"))
+      .get(`/api/v1/organizations/${ORG}/members`)
+      .query({ limit: "5", cursor: encodeCursor(after) });
+
+    expect(res.status).toBe(200);
+    expect(services.listOrganizationMembers).toHaveBeenCalledWith("u1", ORG, { limit: 5, after });
+    expect(res.body).toEqual({ items: [{ membershipId: "m1" }], nextCursor: encodeCursor(next) });
+  });
+
+  it("returns a null nextCursor on the last page and defaults the limit", async () => {
+    services.listOrganizationMembers.mockResolvedValue({ items: [], next: null });
+
+    const res = await request(makeApp("u1")).get(`/api/v1/organizations/${ORG}/members`);
+
+    expect(res.body).toEqual({ items: [], nextCursor: null });
+    expect(services.listOrganizationMembers).toHaveBeenCalledWith("u1", ORG, {
+      limit: 20,
+      after: undefined,
+    });
+  });
+
+  it("can ask for removed members", async () => {
+    services.listOrganizationMembers.mockResolvedValue({ items: [], next: null });
+
+    await request(makeApp("u1"))
+      .get(`/api/v1/organizations/${ORG}/members`)
+      .query({ status: "removed" });
+
+    expect(services.listOrganizationMembers).toHaveBeenCalledWith("u1", ORG, {
+      limit: 20,
+      after: undefined,
+      status: "removed",
+    });
+  });
+
+  it.each([
+    ["an invalid organization id", "/api/v1/organizations/nope/members", {}],
+    ["a limit that is too big", `/api/v1/organizations/${ORG}/members`, { limit: "500" }],
+    ["a cursor that makes no sense", `/api/v1/organizations/${ORG}/members`, { cursor: "garbage" }],
+    ["a status that isn't offered", `/api/v1/organizations/${ORG}/members`, { status: "active" }],
+  ])("returns 400 for %s", async (_name, path, query) => {
+    const res = await request(makeApp("u1")).get(path).query(query);
+
+    expect(res.status).toBe(400);
+    expect(services.listOrganizationMembers).not.toHaveBeenCalled();
+  });
+
+  it("passes the service's status and message through", async () => {
+    services.listOrganizationMembers.mockRejectedValue(
+      Object.assign(new Error("Organization not found."), { status: 404 }),
+    );
+
+    const res = await request(makeApp("u1")).get(`/api/v1/organizations/${ORG}/members`);
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Organization not found." });
+  });
+});
+
+describe("PATCH /organization-members/:membershipId", () => {
+  it("changes a member's role", async () => {
+    services.changeMemberRole.mockResolvedValue({ id: MEMBERSHIP, roleName: "Educator" });
+
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/organization-members/${MEMBERSHIP}`)
+      .send({ roleId: ROLE });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: MEMBERSHIP, roleName: "Educator" });
+    expect(services.changeMemberRole).toHaveBeenCalledWith("u1", MEMBERSHIP, ROLE);
+  });
+
+  it("reinstates a removed member", async () => {
+    services.reinstateMember.mockResolvedValue({ id: MEMBERSHIP, status: "active" });
+
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/organization-members/${MEMBERSHIP}`)
+      .send({ status: "active" });
+
+    expect(res.status).toBe(200);
+    expect(services.reinstateMember).toHaveBeenCalledWith("u1", MEMBERSHIP);
+    expect(services.changeMemberRole).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an empty body", {}],
+    ["both fields at once", { roleId: ROLE, status: "active" }],
+    ["a status other than active", { status: "removed" }],
+    ["a role id that isn't a uuid", { roleId: "Manager" }],
+    ["unknown fields", { roleId: ROLE, userId: "u2" }],
+  ])("returns 400 for %s", async (_name, body) => {
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/organization-members/${MEMBERSHIP}`)
+      .send(body);
+
+    expect(res.status).toBe(400);
+    expect(services.changeMemberRole).not.toHaveBeenCalled();
+    expect(services.reinstateMember).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for an invalid membership id", async () => {
+    const res = await request(makeApp("u1"))
+      .patch("/api/v1/organization-members/nope")
+      .send({ roleId: ROLE });
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("DELETE /organization-members/:membershipId", () => {
+  it("removes the member and returns 204", async () => {
+    services.removeMember.mockResolvedValue({ id: MEMBERSHIP, status: "removed" });
+
+    const res = await request(makeApp("u1")).delete(`/api/v1/organization-members/${MEMBERSHIP}`);
+
+    expect(res.status).toBe(204);
+    expect(services.removeMember).toHaveBeenCalledWith("u1", MEMBERSHIP);
+  });
+
+  it("passes a last-manager conflict through", async () => {
+    services.removeMember.mockRejectedValue(
+      Object.assign(new Error("An organization needs at least one manager."), { status: 409 }),
+    );
+
+    const res = await request(makeApp("u1")).delete(`/api/v1/organization-members/${MEMBERSHIP}`);
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: "An organization needs at least one manager." });
+  });
+});
+
+describe("invites", () => {
+  it("POST creates an invite and returns 201", async () => {
+    services.createOrganizationInvite.mockResolvedValue({ id: INVITE, token: "ABCDEFGH23" });
+
+    const res = await request(makeApp("u1"))
+      .post(`/api/v1/organizations/${ORG}/invites`)
+      .send({ roleId: ROLE, expiresIn: "30d", maxUses: 4 });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ id: INVITE, token: "ABCDEFGH23" });
+    expect(services.createOrganizationInvite).toHaveBeenCalledWith("u1", ORG, {
+      resourceRoleId: ROLE,
+      expiresIn: "30d",
+      maxUses: 4,
+    });
+  });
+
+  it("POST only needs a role", async () => {
+    services.createOrganizationInvite.mockResolvedValue({ id: INVITE });
+
+    await request(makeApp("u1"))
+      .post(`/api/v1/organizations/${ORG}/invites`)
+      .send({ roleId: ROLE });
+
+    expect(services.createOrganizationInvite).toHaveBeenCalledWith("u1", ORG, {
+      resourceRoleId: ROLE,
+      expiresIn: undefined,
+      maxUses: undefined,
+    });
+  });
+
+  it.each([
+    ["no role", {}],
+    ["an expiry that isn't offered", { roleId: ROLE, expiresIn: "2d" }],
+    ["max uses of zero", { roleId: ROLE, maxUses: 0 }],
+    ["a fractional max uses", { roleId: ROLE, maxUses: 1.5 }],
+    ["unknown fields", { roleId: ROLE, token: "MINE" }],
+  ])("POST returns 400 for %s", async (_name, body) => {
+    const res = await request(makeApp("u1"))
+      .post(`/api/v1/organizations/${ORG}/invites`)
+      .send(body);
+
+    expect(res.status).toBe(400);
+    expect(services.createOrganizationInvite).not.toHaveBeenCalled();
+  });
+
+  it("GET lists invites with a cursor", async () => {
+    services.listOrganizationInvites.mockResolvedValue({ items: [{ id: INVITE }], next: null });
+
+    const res = await request(makeApp("u1")).get(`/api/v1/organizations/${ORG}/invites`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ items: [{ id: INVITE }], nextCursor: null });
+  });
+
+  it("DELETE revokes the invite and returns 204", async () => {
+    services.revokeOrganizationInvite.mockResolvedValue({ id: INVITE });
+
+    const res = await request(makeApp("u1")).delete(`/api/v1/organization-invites/${INVITE}`);
+
+    expect(res.status).toBe(204);
+    expect(services.revokeOrganizationInvite).toHaveBeenCalledWith("u1", INVITE);
+  });
+
+  it("DELETE returns 400 for an invalid invite id", async () => {
+    const res = await request(makeApp("u1")).delete("/api/v1/organization-invites/nope");
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("garden permissions", () => {
+  it("GET lists the overrides", async () => {
+    services.listGardenOverrides.mockResolvedValue([{ membershipId: MEMBERSHIP }]);
+
+    const res = await request(makeApp("u1")).get(`/api/v1/gardens/${GARDEN}/permissions`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ items: [{ membershipId: MEMBERSHIP }], nextCursor: null });
+    expect(services.listGardenOverrides).toHaveBeenCalledWith("u1", GARDEN);
+  });
+
+  it("PUT sets an override", async () => {
+    services.setGardenOverride.mockResolvedValue({ membershipId: MEMBERSHIP, roleName: "Viewer" });
+
+    const res = await request(makeApp("u1"))
+      .put(`/api/v1/gardens/${GARDEN}/permissions/${MEMBERSHIP}`)
+      .send({ roleId: ROLE });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ membershipId: MEMBERSHIP, roleName: "Viewer" });
+    expect(services.setGardenOverride).toHaveBeenCalledWith("u1", GARDEN, MEMBERSHIP, ROLE);
+  });
+
+  it.each([
+    ["no role", {}],
+    ["a role id that isn't a uuid", { roleId: "Viewer" }],
+    ["unknown fields", { roleId: ROLE, gardenId: GARDEN }],
+  ])("PUT returns 400 for %s", async (_name, body) => {
+    const res = await request(makeApp("u1"))
+      .put(`/api/v1/gardens/${GARDEN}/permissions/${MEMBERSHIP}`)
+      .send(body);
+
+    expect(res.status).toBe(400);
+    expect(services.setGardenOverride).not.toHaveBeenCalled();
+  });
+
+  it("DELETE removes an override and returns 204", async () => {
+    services.removeGardenOverride.mockResolvedValue(undefined);
+
+    const res = await request(makeApp("u1")).delete(
+      `/api/v1/gardens/${GARDEN}/permissions/${MEMBERSHIP}`,
+    );
+
+    expect(res.status).toBe(204);
+    expect(services.removeGardenOverride).toHaveBeenCalledWith("u1", GARDEN, MEMBERSHIP);
+  });
+
+  it("returns 400 for invalid ids", async () => {
+    const res = await request(makeApp("u1")).delete(
+      `/api/v1/gardens/nope/permissions/${MEMBERSHIP}`,
+    );
+
+    expect(res.status).toBe(400);
+    expect(services.removeGardenOverride).not.toHaveBeenCalled();
+  });
+});
