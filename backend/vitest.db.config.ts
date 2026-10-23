@@ -20,6 +20,7 @@ function localSupabaseEnv() {
     DATABASE_URL: status.DB_URL,
     SUPABASE_URL: status.API_URL,
     SUPABASE_SECRET_KEY: status.SECRET_KEY,
+    SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
   };
 
   for (const url of [env.DATABASE_URL, env.SUPABASE_URL]) {
