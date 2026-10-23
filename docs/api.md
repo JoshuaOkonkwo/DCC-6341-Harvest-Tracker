@@ -142,6 +142,47 @@ Responses:
 - `404`: the organization doesn't exist, or the caller isn't a member
 - `409`: the member limit is lower than the current number of invited and active members, or an educational organization was changed back to standard
 
+### Gardens and garden beds
+
+A garden is personal (owned by one person) or belongs to an organization. A bed lives in one garden. These endpoints require authentication. What a caller may do on a garden comes from the [authorization rule](data-model.md#authorization-rule): the owner of a personal garden has full control and nobody else has any access, and on an organization garden it is the capabilities of the member's role, or of their [garden override](#members-invites-and-garden-access). Only the garden capabilities are involved here, never organization ones like `manage_members`.
+
+| Endpoint | What it does | Needs |
+| --- | --- | --- |
+| `POST /api/v1/gardens` | Creates a garden (`201`). Personal unless `organizationId` is given | Anyone for a personal garden. `manage_members` in the organization for an organization garden |
+| `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first | Signed in |
+| `GET /api/v1/gardens/:gardenId` | One garden | `view` |
+| `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) | `create_bed` |
+| `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first | `view` |
+| `GET /api/v1/garden-beds/:gardenBedId` | One bed | `view` |
+| `PATCH /api/v1/garden-beds/:gardenBedId` | Changes a bed | `edit_bed` |
+| `DELETE /api/v1/garden-beds/:gardenBedId` | Deletes a bed and everything under it (`204`) | `edit_bed` |
+
+Create a garden with a body like this (unknown fields are rejected). A bed takes only `name` and `description`:
+
+```json
+{ "name": "Back yard", "description": "Optional", "organizationId": "…" }
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `name` | yes | 1 to 100 characters, whitespace trimmed. Names aren't unique |
+| `description` | no | Up to 500 characters |
+| `organizationId` | no | Gardens only. Makes it an organization garden |
+
+`PATCH` takes `name` and `description`, sends only the fields to change and at least one. `description: null` clears it. A garden's `qrIdentifier` never changes when a bed is renamed.
+
+Gardens and single beds include `capabilities`, the garden capabilities the caller holds on that garden (for example `["view", "create_bed", "edit_bed"]`), so a client can hide actions the caller can't use. The API still enforces them. A list of beds doesn't repeat them: use the garden's.
+
+Rules these endpoints enforce:
+
+- A caller who can't see a garden, or a bed in it, gets `404`, the same as for one that doesn't exist, so private gardens aren't revealed. That includes someone whose role has no `view` (a Student) and anyone who isn't the owner of a personal garden.
+- A caller who can see it but lacks the capability gets `403`.
+- Deleting a bed removes everything under it. Plantings, photos and the rest are removed by their own tables as those arrive.
+- There is no endpoint yet to change or delete a garden.
+- Access for students through a classroom, and overrides on a single bed or planting, aren't applied yet. Only the owner, the member's role, and the garden override count.
+
+Other responses: `400` for an invalid body, query, cursor, or id, `401` for a missing or invalid access token, and `404` for an organization the caller isn't an active member of when creating an organization garden.
+
 ### Members, invites, and garden access
 
 These endpoints let the people who run an organization decide who belongs to it and which gardens they can reach. Each requires authentication and uses a capability, not a role name: `manage_members` for members and invites, `manage_permissions` for garden access. Every response to a caller who isn't an `active` member says `404`, as if the organization didn't exist. An `active` member without the capability gets `403`.
