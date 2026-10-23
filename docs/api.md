@@ -105,8 +105,41 @@ Request body (unknown fields are rejected):
 Responses:
 
 - `201`: the created organization
-- `400`: invalid body or unknown fields
+- `400`: invalid body or unknown fields. The message names each invalid field
 - `401`: missing or invalid access token
+
+### Update an organization
+
+`PATCH /api/v1/organizations/:organizationId`
+
+Changes an organization's settings. Only an `active` member with the `Manager` role can do this. Requires authentication. Send only the fields to change, and at least one (unknown fields are rejected).
+
+```json
+{
+  "name": "Garden Club",
+  "description": "Optional",
+  "isPublic": true,
+  "memberLimit": 25,
+  "organizationType": "educational"
+}
+```
+
+| Field | Notes |
+| --- | --- |
+| `name` | 1 to 100 characters, whitespace trimmed |
+| `description` | Up to 500 characters. `null` clears it |
+| `isPublic` | `true` or `false` |
+| `memberLimit` | Whole number, at least 1. `null` removes the limit. Can't be lower than the number of `invited` and `active` members |
+| `organizationType` | `standard` or `educational`. A standard organization can be changed to educational, but an educational one can't be changed back |
+
+Responses:
+
+- `200`: the updated organization
+- `400`: invalid id or body, unknown fields, or an empty body. The message names each invalid field
+- `401`: missing or invalid access token
+- `403`: the caller is a member but not a manager
+- `404`: the organization doesn't exist, or the caller isn't a member
+- `409`: the member limit is lower than the current number of invited and active members, or an educational organization was changed back to standard
 
 ## Authentication and authorization
 
