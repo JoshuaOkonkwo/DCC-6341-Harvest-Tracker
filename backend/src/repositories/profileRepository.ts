@@ -3,11 +3,15 @@ import { eq } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { profile } from "../db/schema/index.js";
 
-export async function createProfileIfMissing(
-  id: string,
-  firstName: string,
-  lastName: string
-) {
+type Profile = typeof profile.$inferSelect;
+
+export async function findProfileById(id: string): Promise<Profile | null> {
+  const results: Profile[] = await db.select().from(profile).where(eq(profile.id, id)).limit(1);
+
+  return results[0] ?? null;
+}
+
+export async function createProfileIfMissing(id: string, firstName: string, lastName: string) {
   const inserted = await db
     .insert(profile)
     .values({
@@ -29,16 +33,10 @@ export async function createProfileIfMissing(
   }
 
   // Otherwise, the profile already existed.
-  const [existingProfile] = await db
-    .select()
-    .from(profile)
-    .where(eq(profile.id, id))
-    .limit(1);
+  const [existingProfile] = await db.select().from(profile).where(eq(profile.id, id)).limit(1);
 
   if (!existingProfile) {
-    throw new Error(
-      "Profile could not be retrieved."
-    );
+    throw new Error("Profile could not be retrieved.");
   }
 
   return {

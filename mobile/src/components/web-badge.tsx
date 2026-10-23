@@ -8,19 +8,13 @@ import { ThemedView } from './themed-view';
 import { Spacing } from '@/constants/theme';
 
 export function WebBadge() {
-  const scheme = useColorScheme();
-
   return (
     <ThemedView style={styles.container}>
-      <ThemedText type="code" themeColor="textSecondary" style={styles.versionText}>
+      <ThemedText style={styles.versionText}>
         v{version}
       </ThemedText>
       <Image
-        source={
-          scheme === 'dark'
-            ? require('@/assets/images/expo-badge-white.png')
-            : require('@/assets/images/expo-badge.png')
-        }
+        source={require('@/assets/images/expo-badge-white.png')}
         style={styles.badgeImage}
       />
     </ThemedView>
@@ -29,9 +23,9 @@ export function WebBadge() {
 
 const styles = StyleSheet.create({
   container: {
-    padding: Spacing.five,
+    padding: 20,
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: 4,
   },
   versionText: {
     textAlign: 'center',

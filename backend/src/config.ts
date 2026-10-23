@@ -5,6 +5,7 @@ const envSchema = z.object({
   DATABASE_URL: z.url(),
   SUPABASE_URL: z.url(),
   SUPABASE_SECRET_KEY: z.string().min(1),
+  SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
 });
 
 const parsed = envSchema.safeParse(process.env);

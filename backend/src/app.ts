@@ -17,11 +17,7 @@ app.use(express.json());
 
 app.use("/health", healthRouter);
 
-app.use(
-    "/api/v1/me",
-    authenticate,
-    meRouter
-);
+app.use("/api/v1/me", authenticate, meRouter);
 
 app.use(notFound);
 app.use(errorHandler);

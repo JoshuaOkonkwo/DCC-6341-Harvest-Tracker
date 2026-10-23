@@ -1,19 +1,13 @@
 import type { Request, Response, NextFunction } from "express";
 
-import { supabaseAdmin } from "../lib/supabase.js";
+import { supabaseAuth } from "../lib/supabase.js";
 
-export async function authenticate(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
+export async function authenticate(req: Request, res: Response, next: NextFunction): Promise<void> {
   // Read the Authorization header
   const authorization = req.headers.authorization;
 
   // Require exactly: Bearer <token>
-  const match = /^Bearer ([^\s]+)$/.exec(
-    authorization ?? ""
-  );
+  const match = /^Bearer ([^\s]+)$/.exec(authorization ?? "");
 
   if (!match) {
     res.status(401).json({
@@ -26,8 +20,7 @@ export async function authenticate(
 
   try {
     // Ask Supabase to verify the token
-    const { data, error } =
-      await supabaseAdmin.auth.getUser(accessToken);
+    const { data, error } = await supabaseAuth.auth.getUser(accessToken);
 
     if (error || !data.user) {
       res.status(401).json({
@@ -44,7 +37,6 @@ export async function authenticate(
 
     // Continue to the protected route
     next();
-
   } catch {
     // The authentication service may be unreachable.
     // Do not mistake this for invalid credentials.

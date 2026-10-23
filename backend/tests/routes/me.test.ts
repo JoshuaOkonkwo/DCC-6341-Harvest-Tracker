@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 
 // Mock Supabase authentication.
 vi.mock("../../src/lib/supabase.js", () => ({
-  supabaseAdmin: {
+  supabaseAuth: {
     auth: {
       getUser: mocks.getUser,
     },
@@ -23,6 +23,7 @@ vi.mock("../../src/services/profileService.js", () => ({
 
 // Import the real Express app.
 import app from "../../src/app.js";
+import { supabaseAuth } from "../../src/lib/supabase.js";
 
 const ENDPOINT = "/api/v1/me";
 
@@ -67,10 +68,7 @@ function mockInvalidAuthentication() {
 
 // Helper for authenticated POST requests.
 function postProfile(body: Record<string, unknown>) {
-  return request(app)
-    .post(ENDPOINT)
-    .set("Authorization", `Bearer ${VALID_TOKEN}`)
-    .send(body);
+  return request(app).post(ENDPOINT).set("Authorization", `Bearer ${VALID_TOKEN}`).send(body);
 }
 
 describe("POST /api/v1/me", () => {
@@ -90,9 +88,7 @@ describe("POST /api/v1/me", () => {
 
     console.log("Response:", response.status, response.body); // ---
 
-    expect(mocks.getUser).toHaveBeenCalledWith(
-        VALID_TOKEN
-    );                                                                                          // -----
+    expect(mocks.getUser).toHaveBeenCalledWith(VALID_TOKEN); // -----
 
     expect(response.status).toBe(201);
     expect(response.body).toEqual(expectedProfile);
@@ -161,9 +157,7 @@ describe("POST /api/v1/me", () => {
 
   // TEST 5
   it("rejects requests without an access token", async () => {
-    const response = await request(app)
-      .post(ENDPOINT)
-      .send(validProfile);
+    const response = await request(app).post(ENDPOINT).send(validProfile);
 
     expect(response.status).toBe(401);
     expect(response.body).toHaveProperty("error");
@@ -207,11 +201,7 @@ describe("POST /api/v1/me", () => {
     const storedProfiles = new Map<string, typeof expectedProfile>();
 
     mocks.initializeProfile.mockImplementation(
-      async (
-        userId: string,
-        firstName: string,
-        lastName: string
-      ) => {
+      async (userId: string, firstName: string, lastName: string) => {
         const existing = storedProfiles.get(userId);
 
         if (existing) {
@@ -233,7 +223,7 @@ describe("POST /api/v1/me", () => {
           profile,
           created: true,
         };
-      }
+      },
     );
 
     const [response1, response2] = await Promise.all([
@@ -241,10 +231,7 @@ describe("POST /api/v1/me", () => {
       postProfile(validProfile),
     ]);
 
-    const statuses = [
-      response1.status,
-      response2.status,
-    ].sort();
+    const statuses = [response1.status, response2.status].sort();
 
     expect(statuses).toEqual([200, 201]);
 

@@ -10,3 +10,12 @@ export const supabaseAdmin = createClient(config.SUPABASE_URL, config.SUPABASE_S
     detectSessionInUrl: false,
   },
 });
+
+// Only for User Authentication
+export const supabaseAuth = createClient(config.SUPABASE_URL, config.SUPABASE_PUBLISHABLE_KEY, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+  },
+});
