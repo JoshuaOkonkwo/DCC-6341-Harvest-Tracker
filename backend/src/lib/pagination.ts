@@ -13,14 +13,16 @@ const POSTGRES_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?([+-
 
 const cursorSchema = z.object({ createdAt: z.string().regex(POSTGRES_TIMESTAMP), id: z.uuid() });
 
-type Cursor = z.infer<typeof cursorSchema>;
+// Where the previous page ended. createdAt is the database's own text for the timestamp, because a
+// JS Date would drop microseconds and make the last row of a page appear again on the next one.
+export type PageCursor = z.infer<typeof cursorSchema>;
 
 // A cursor is handed to clients as an opaque string, so the position inside it can change later.
-export function encodeCursor(cursor: Cursor) {
+export function encodeCursor(cursor: PageCursor) {
   return Buffer.from(JSON.stringify(cursor)).toString("base64url");
 }
 
-export function decodeCursor(text: string): Cursor {
+export function decodeCursor(text: string): PageCursor {
   try {
     return cursorSchema.parse(JSON.parse(Buffer.from(text, "base64url").toString("utf8")));
   } catch {

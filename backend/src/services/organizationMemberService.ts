@@ -10,9 +10,9 @@ import {
   updateMembershipRole,
   updateMembershipStatus,
   type LockedOrganization,
-  type MemberCursor,
   type Membership,
 } from "../repositories/organizationMemberRepository.js";
+import type { PageCursor } from "../repositories/keysetPage.js";
 import { requireAssignableRole } from "./membershipRoles.js";
 import {
   requireCapability,
@@ -21,7 +21,7 @@ import {
   type CapabilityRequest,
 } from "./organizationAccess.js";
 
-export type MemberPage = { limit: number; after?: MemberCursor; status?: "removed" };
+export type MemberPage = { limit: number; after?: PageCursor; status?: "removed" };
 
 const MANAGE_MEMBERS_DENIED = "Only members who manage the organization can change its members.";
 

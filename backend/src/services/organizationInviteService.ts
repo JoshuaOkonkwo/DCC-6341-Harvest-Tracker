@@ -5,8 +5,8 @@ import {
   findInviteOrganizationId,
   listInvites,
   revokeInvite,
-  type InviteCursor,
 } from "../repositories/organizationInviteRepository.js";
+import type { PageCursor } from "../repositories/keysetPage.js";
 import { requireAssignableRole } from "./membershipRoles.js";
 import { requireCapability, requireCapabilityAndLock } from "./organizationAccess.js";
 
@@ -16,7 +16,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const LIFETIME_MS = { "1d": DAY_MS, "7d": 7 * DAY_MS, "30d": 30 * DAY_MS, never: null } as const;
 
 export type InviteExpiry = keyof typeof LIFETIME_MS;
-export type InvitePage = { limit: number; after?: InviteCursor };
+export type InvitePage = { limit: number; after?: PageCursor };
 
 const MANAGE_MEMBERS_DENIED = "Only members who manage the organization can manage its invites.";
 

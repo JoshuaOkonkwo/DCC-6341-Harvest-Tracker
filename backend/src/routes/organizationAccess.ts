@@ -1,9 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
-import { httpError } from "../lib/httpError.js";
-import { decodeCursor, encodeCursor, pageQuerySchema } from "../lib/pagination.js";
-import { validationError } from "../lib/validation.js";
+import { pageOf, parseBody, parseId, parsePage } from "../lib/requestInput.js";
 import {
   listGardenOverrides,
   removeGardenOverride,
@@ -25,8 +23,6 @@ import {
 // Who belongs to an organization, how they join, and which gardens they can reach: members, invites,
 // and garden-level overrides. Mounted at /api/v1.
 
-const idSchema = z.uuid();
-
 // A member's role changes, or a removed member comes back. The two never mix in one request.
 const updateMemberBody = z.union([
   z.strictObject({ roleId: z.uuid() }),
@@ -41,37 +37,14 @@ const createInviteBody = z.strictObject({
 
 const gardenOverrideBody = z.strictObject({ roleId: z.uuid() });
 
-function parseId(value: unknown, label: string) {
-  const parsed = idSchema.safeParse(value);
-  if (!parsed.success) throw httpError(400, `Invalid ${label}`);
-  return parsed.data;
-}
-
-function parseBody<T>(schema: z.ZodType<T>, body: unknown, summary: string) {
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) throw validationError(summary, parsed.error);
-  return parsed.data;
-}
-
 // The member list can also be asked for removed members, so one can be found and reinstated.
-const memberListQuery = pageQuerySchema.extend({ status: z.literal("removed").optional() });
-
-function parsePage(query: unknown) {
-  const parsed = pageQuerySchema.safeParse(query);
-  if (!parsed.success) throw validationError("Invalid paging options", parsed.error);
-  const { limit, cursor } = parsed.data;
-  return { limit, after: cursor ? decodeCursor(cursor) : undefined };
-}
+const memberListFilter = z.object({ status: z.literal("removed").optional() });
 
 function parseMemberListQuery(query: unknown) {
-  const parsed = memberListQuery.safeParse(query);
-  if (!parsed.success) throw validationError("Invalid paging options", parsed.error);
-  const { limit, cursor, status } = parsed.data;
-  return { limit, after: cursor ? decodeCursor(cursor) : undefined, status };
-}
-
-function pageOf<T>(items: T[], next: { createdAt: string; id: string } | null) {
-  return { items, nextCursor: next ? encodeCursor(next) : null };
+  return {
+    ...parsePage(query),
+    status: parseBody(memberListFilter, query, "Invalid paging options").status,
+  };
 }
 
 const router = Router();

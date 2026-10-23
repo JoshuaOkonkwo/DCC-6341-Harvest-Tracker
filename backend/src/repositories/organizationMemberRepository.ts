@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
 import {
   capability,
   organization,
@@ -8,17 +8,14 @@ import {
   roleCapability,
 } from "../db/schema/index.js";
 import type { Executor } from "./executor.js";
-
-// Where the previous page ended. createdAt is kept as the database's own text because a JS Date
-// would drop microseconds and make the last row of a page appear again on the next one.
-export type MemberCursor = { createdAt: string; id: string };
+import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
 
 // Removed memberships are kept for history, so they are only listed when asked for with
 // status: "removed". Otherwise everyone who isn't removed is listed.
 export async function listMembers(
   executor: Executor,
   organizationId: string,
-  options: { limit: number; after?: MemberCursor; status?: "removed" },
+  options: { limit: number; after?: PageCursor; status?: "removed" },
 ) {
   const { after } = options;
   const rows = await executor
@@ -32,7 +29,7 @@ export async function listMembers(
       status: organizationMembership.status,
       joinedAt: organizationMembership.joinedAt,
       createdAt: organizationMembership.createdAt,
-      createdAtExact: sql<string>`${organizationMembership.createdAt}::text`,
+      createdAtExact: createdAtText(organizationMembership.createdAt),
     })
     .from(organizationMembership)
     .innerJoin(profile, eq(profile.id, organizationMembership.userId))
@@ -43,27 +40,17 @@ export async function listMembers(
         options.status === "removed"
           ? eq(organizationMembership.status, "removed")
           : ne(organizationMembership.status, "removed"),
-        after
-          ? or(
-              gt(organizationMembership.createdAt, sql`${after.createdAt}::timestamptz`),
-              and(
-                eq(organizationMembership.createdAt, sql`${after.createdAt}::timestamptz`),
-                gt(organizationMembership.id, after.id),
-              ),
-            )
-          : undefined,
+        afterCursor(
+          { createdAt: organizationMembership.createdAt, id: organizationMembership.id },
+          after,
+          "asc",
+        ),
       ),
     )
     .orderBy(asc(organizationMembership.createdAt), asc(organizationMembership.id))
     .limit(options.limit + 1);
 
-  const page = rows.slice(0, options.limit);
-  const last = page.at(-1);
-  const next: MemberCursor | null =
-    rows.length > options.limit && last
-      ? { createdAt: last.createdAtExact, id: last.membershipId }
-      : null;
-  return { items: page.map(({ createdAtExact: _exact, ...item }) => item), next };
+  return toPage(rows, options.limit, (row) => row.membershipId);
 }
 
 const membershipWithRole = {

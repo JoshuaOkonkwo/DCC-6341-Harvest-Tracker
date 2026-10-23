@@ -1,7 +1,8 @@
-import { and, desc, eq, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { organizationInvite, resourceRole } from "../db/schema/index.js";
 import { generateInviteToken } from "../lib/inviteToken.js";
 import type { Executor } from "./executor.js";
+import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
 
 export type NewOrganizationInvite = {
   organizationId: string;
@@ -32,15 +33,11 @@ export async function createInvite(
   throw new Error("Failed to generate a unique invite code");
 }
 
-// Where the previous page ended. createdAt is the database's own text, because a JS Date would drop
-// microseconds and make the last row of a page appear again on the next one.
-export type InviteCursor = { createdAt: string; id: string };
-
 // Newest first. Revoked and expired invites are included, so a manager can see them.
 export async function listInvites(
   executor: Executor,
   organizationId: string,
-  options: { limit: number; after?: InviteCursor },
+  options: { limit: number; after?: PageCursor },
 ) {
   const { after } = options;
   const rows = await executor
@@ -55,32 +52,24 @@ export async function listInvites(
       revokedAt: organizationInvite.revokedAt,
       createdByUserId: organizationInvite.createdByUserId,
       createdAt: organizationInvite.createdAt,
-      createdAtExact: sql<string>`${organizationInvite.createdAt}::text`,
+      createdAtExact: createdAtText(organizationInvite.createdAt),
     })
     .from(organizationInvite)
     .innerJoin(resourceRole, eq(resourceRole.id, organizationInvite.resourceRoleId))
     .where(
       and(
         eq(organizationInvite.organizationId, organizationId),
-        after
-          ? or(
-              lt(organizationInvite.createdAt, sql`${after.createdAt}::timestamptz`),
-              and(
-                eq(organizationInvite.createdAt, sql`${after.createdAt}::timestamptz`),
-                lt(organizationInvite.id, after.id),
-              ),
-            )
-          : undefined,
+        afterCursor(
+          { createdAt: organizationInvite.createdAt, id: organizationInvite.id },
+          after,
+          "desc",
+        ),
       ),
     )
     .orderBy(desc(organizationInvite.createdAt), desc(organizationInvite.id))
     .limit(options.limit + 1);
 
-  const page = rows.slice(0, options.limit);
-  const last = page.at(-1);
-  const next: InviteCursor | null =
-    rows.length > options.limit && last ? { createdAt: last.createdAtExact, id: last.id } : null;
-  return { items: page.map(({ createdAtExact: _exact, ...item }) => item), next };
+  return toPage(rows, options.limit, (row) => row.id);
 }
 
 // Revoking twice keeps the first revocation time. Returns undefined when the invite isn't in this
