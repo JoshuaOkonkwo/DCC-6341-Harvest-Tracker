@@ -155,6 +155,7 @@ Collections return `{ "items": [...], "nextCursor": "..." | null }` and take `?l
 | `DELETE /api/v1/organization-members/:membershipId` | Removes the member (`204`) and deletes their garden overrides | `manage_members` |
 | `POST /api/v1/organizations/:organizationId/invites` | Creates an invite (`201`) | `manage_members` |
 | `GET /api/v1/organizations/:organizationId/invites` | Lists invites, newest first, including revoked and expired ones | `manage_members` |
+| `GET /api/v1/organizations/:organizationId/roles` | Lists the roles a manager can choose from: `{ id, name, description, kind }`, where `kind` is `membership` (roles for a member or invite, filtered to the organization type) or `access` (Viewer and Contributor, for garden overrides). Not paged | `manage_members` or `manage_permissions` |
 | `DELETE /api/v1/organization-invites/:inviteId` | Revokes the invite (`204`) | `manage_members` |
 | `GET /api/v1/gardens/:gardenId/permissions` | Lists the overrides on an organization garden | `manage_permissions` |
 | `PUT /api/v1/gardens/:gardenId/permissions/:membershipId` | Body `{ "roleId" }` gives the member that role on this garden, replacing any earlier override | `manage_permissions` |
