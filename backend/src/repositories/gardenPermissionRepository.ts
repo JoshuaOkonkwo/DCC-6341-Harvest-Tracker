@@ -116,3 +116,13 @@ export async function deleteGardenPermissionsForMembership(
     .delete(gardenPermission)
     .where(eq(gardenPermission.organizationMembershipId, organizationMembershipId));
 }
+
+// The organization that owns the garden. null for a personal garden, undefined if there is no such
+// garden.
+export async function findGardenOrganizationId(executor: Executor, gardenId: string) {
+  const [row] = await executor
+    .select({ organizationId: garden.organizationId })
+    .from(garden)
+    .where(eq(garden.id, gardenId));
+  return row?.organizationId;
+}

@@ -46,6 +46,18 @@ describe("listMembers", () => {
     expect(items.map((m) => m.userId)).toEqual([managerId]);
   });
 
+  it("lists only removed members when asked to", async () => {
+    const managerId = await fixtures.user();
+    const { organization } = await fixtures.organizationWithManager(managerId);
+    const removedId = await fixtures.user("Sam", "Chen");
+    await fixtures.member(organization.id, removedId, "Member", "removed");
+    await fixtures.member(organization.id, await fixtures.user("Priya", "Nair"), "Member");
+
+    const { items } = await listMembers(db, organization.id, { limit: 10, status: "removed" });
+
+    expect(items.map((m) => [m.userId, m.status])).toEqual([[removedId, "removed"]]);
+  });
+
   it("pages through members without repeating or skipping any", async () => {
     const managerId = await fixtures.user();
     const { organization } = await fixtures.organizationWithManager(managerId);

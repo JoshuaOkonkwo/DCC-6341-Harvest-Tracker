@@ -25,3 +25,8 @@ export async function listBuiltInMembershipRoles(executor: Executor) {
     .from(resourceRole)
     .where(and(isNull(resourceRole.organizationId), eq(resourceRole.isMembershipRole, true)));
 }
+
+export async function findRoleById(executor: Executor, roleId: string) {
+  const [role] = await executor.select().from(resourceRole).where(eq(resourceRole.id, roleId));
+  return role;
+}

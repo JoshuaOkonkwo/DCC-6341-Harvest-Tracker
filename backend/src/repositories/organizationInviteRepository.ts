@@ -98,3 +98,12 @@ export async function revokeInvite(executor: Executor, organizationId: string, i
     .returning();
   return invite;
 }
+
+// For routes that name an invite without its organization.
+export async function findInviteOrganizationId(executor: Executor, inviteId: string) {
+  const [row] = await executor
+    .select({ organizationId: organizationInvite.organizationId })
+    .from(organizationInvite)
+    .where(eq(organizationInvite.id, inviteId));
+  return row?.organizationId;
+}

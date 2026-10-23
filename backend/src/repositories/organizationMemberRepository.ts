@@ -13,11 +13,12 @@ import type { Executor } from "./executor.js";
 // would drop microseconds and make the last row of a page appear again on the next one.
 export type MemberCursor = { createdAt: string; id: string };
 
-// Removed memberships are kept for history but aren't listed.
+// Removed memberships are kept for history, so they are only listed when asked for with
+// status: "removed". Otherwise everyone who isn't removed is listed.
 export async function listMembers(
   executor: Executor,
   organizationId: string,
-  options: { limit: number; after?: MemberCursor },
+  options: { limit: number; after?: MemberCursor; status?: "removed" },
 ) {
   const { after } = options;
   const rows = await executor
@@ -39,7 +40,9 @@ export async function listMembers(
     .where(
       and(
         eq(organizationMembership.organizationId, organizationId),
-        ne(organizationMembership.status, "removed"),
+        options.status === "removed"
+          ? eq(organizationMembership.status, "removed")
+          : ne(organizationMembership.status, "removed"),
         after
           ? or(
               gt(organizationMembership.createdAt, sql`${after.createdAt}::timestamptz`),
@@ -213,3 +216,15 @@ export async function countMembershipsTowardLimit(executor: Executor, organizati
     );
   return row?.total ?? 0;
 }
+
+// For routes that name a membership without its organization.
+export async function findMembershipOrganizationId(executor: Executor, membershipId: string) {
+  const [row] = await executor
+    .select({ organizationId: organizationMembership.organizationId })
+    .from(organizationMembership)
+    .where(eq(organizationMembership.id, membershipId));
+  return row?.organizationId;
+}
+
+export type Membership = NonNullable<Awaited<ReturnType<typeof findMembershipById>>>;
+export type LockedOrganization = NonNullable<Awaited<ReturnType<typeof lockOrganization>>>;
