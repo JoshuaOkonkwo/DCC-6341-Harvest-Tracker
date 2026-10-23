@@ -47,9 +47,10 @@ Routes are RESTful and resource-oriented: plural nouns and standard HTTP methods
 Expected route groups:
 
 - `/me` — the authenticated user's profile and dashboard
-- `/organizations` — organizations, membership, roles, and invites
+- `/organizations` — organizations, and their members and invites
+- `/organization-members` and `/organization-invites` — one membership or invite by id
 - `/classrooms` — classrooms, activities, and submissions
-- `/gardens` and `/garden-beds` — gardens, beds, plantings, observations, milestones, and harvests
+- `/gardens` and `/garden-beds` — gardens, beds, plantings, observations, milestones, harvests, and who can access a garden
 - `/files` — signed file transfers
 - `/reports` — imports and exports
 
@@ -140,6 +141,50 @@ Responses:
 - `403`: the caller is a member but not a manager
 - `404`: the organization doesn't exist, or the caller isn't a member
 - `409`: the member limit is lower than the current number of invited and active members, or an educational organization was changed back to standard
+
+### Members, invites, and garden access
+
+These endpoints let the people who run an organization decide who belongs to it and which gardens they can reach. Each requires authentication and uses a capability, not a role name: `manage_members` for members and invites, `manage_permissions` for garden access. Every response to a caller who isn't an `active` member says `404`, as if the organization didn't exist. An `active` member without the capability gets `403`.
+
+Collections return `{ "items": [...], "nextCursor": "..." | null }` and take `?limit=` (1 to 100, default 20) and `?cursor=`. The exception is a garden's overrides, which are returned in one page (`nextCursor` is always `null`) because there are never more than the organization has members.
+
+| Endpoint | What it does | Capability |
+| --- | --- | --- |
+| `GET /api/v1/organizations/:organizationId/members` | Lists members that aren't removed, oldest first. `?status=removed` lists removed members instead, so one can be reinstated | `manage_members` |
+| `PATCH /api/v1/organization-members/:membershipId` | Body `{ "roleId" }` changes the role, or `{ "status": "active" }` reinstates a removed member. Exactly one of the two | `manage_members` |
+| `DELETE /api/v1/organization-members/:membershipId` | Removes the member (`204`) and deletes their garden overrides | `manage_members` |
+| `POST /api/v1/organizations/:organizationId/invites` | Creates an invite (`201`) | `manage_members` |
+| `GET /api/v1/organizations/:organizationId/invites` | Lists invites, newest first, including revoked and expired ones | `manage_members` |
+| `DELETE /api/v1/organization-invites/:inviteId` | Revokes the invite (`204`) | `manage_members` |
+| `GET /api/v1/gardens/:gardenId/permissions` | Lists the overrides on an organization garden | `manage_permissions` |
+| `PUT /api/v1/gardens/:gardenId/permissions/:membershipId` | Body `{ "roleId" }` gives the member that role on this garden, replacing any earlier override | `manage_permissions` |
+| `DELETE /api/v1/gardens/:gardenId/permissions/:membershipId` | Removes the override (`204`) | `manage_permissions` |
+
+Create an invite with a body like this (unknown fields are rejected):
+
+```json
+{ "roleId": "…", "expiresIn": "7d", "maxUses": 10 }
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `roleId` | yes | A built-in membership role. Educator and Student are only available in educational organizations |
+| `expiresIn` | no | `1d`, `7d`, `30d`, or `never`. Defaults to `7d` |
+| `maxUses` | no | Whole number, at least 1. Omit for unlimited |
+
+The response includes a 10-character `token` that can be shared as a link or typed as a code.
+
+Rules these endpoints enforce:
+
+- An organization always keeps at least one active member whose role has `manage_members`. Removing that member, or giving them a role without the capability, is a `409`. That includes a manager removing themselves.
+- Roles for a membership or invite must be built-in membership roles that suit the organization type, otherwise `400`. Viewer and Contributor are access levels for garden overrides, not membership roles.
+- Reinstating a removed member is a `409` if the member limit is reached (invited and active members both count), or if the member isn't removed.
+- A garden override only applies to an organization garden, an active member of that organization, and a built-in role. Personal gardens, and gardens that don't exist, are `404`.
+- Membership changes and garden overrides lock the organization for the duration of the request, so two changes can't race each other.
+
+Role changes, removals, and reinstatements all return the membership as `{ id, organizationId, userId, status, roleId, roleName }`.
+
+Other responses: `400` for an invalid body or query (the message names each invalid field), an invalid id (a short message), or an invalid cursor. `401` for a missing or invalid access token. `404` for an unknown membership, invite, or garden, and for callers who aren't active members of the organization that owns it: they get the same message either way. `409` for the conflicts above.
 
 ## Authentication and authorization
 

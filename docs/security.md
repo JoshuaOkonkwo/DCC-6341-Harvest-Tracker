@@ -25,7 +25,7 @@ Access to organization gardens is decided by roles and capabilities, defined in 
 - Each membership has one role (Manager, Member, Educator, Student), and each role is a preset of capabilities (`view`, `add_harvest`, `manage_members`, …). Users choose roles rather than toggling individual actions, keeping permissions simple to configure.
 - Per-garden, per-bed, and per-planting permission rows override a member's role for specific resources.
 - The full precedence is the [authorization rule](data-model.md#authorization-rule).
-- Only roles with `manage_members` can change memberships, roles, and invites, or edit organization settings such as the member limit.
+- Only roles with `manage_members` can see and change memberships, roles, and invites, or edit organization settings such as the member limit. Only roles with `manage_permissions` can see and change which gardens a member can access. `manage_roles` is kept for custom roles, which don't exist yet.
 - Only `active` memberships grant access. Removing a member or changing their role takes effect on their next request. Their past records stay attributed to them but grant no further access.
 
 ### Classrooms
