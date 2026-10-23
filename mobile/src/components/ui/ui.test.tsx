@@ -7,6 +7,7 @@ import { ErrorNote } from "./error-note";
 import { LoadFailed } from "./load-failed";
 import { LoadingNote } from "./loading-note";
 import { OptionPicker } from "./option-picker";
+import { SuccessNote } from "./success-note";
 import { TextField } from "./text-field";
 
 describe("Button", () => {
@@ -66,6 +67,16 @@ describe("TextField", () => {
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent(/Use a whole number of 1 or more\.$/);
+  });
+});
+
+describe("TextField: multiline", () => {
+  it("can take several lines, with room for them", async () => {
+    await render(<TextField label="Description" multiline value="" onChangeText={jest.fn()} />);
+
+    const input = screen.getByLabelText("Description");
+    expect(input.props.multiline).toBe(true);
+    expect(StyleSheet.flatten(input.props.style).minHeight).toBeGreaterThanOrEqual(64);
   });
 });
 
@@ -183,5 +194,14 @@ describe("OptionPicker: tap targets", () => {
 
     const style = StyleSheet.flatten(screen.getByRole("radio", { name: "Member" }).props.style);
     expect(style.minHeight).toBeGreaterThanOrEqual(44);
+  });
+});
+
+describe("SuccessNote", () => {
+  it("announces what worked, politely", async () => {
+    await render(<SuccessNote message="Changes saved." />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/Changes saved\.$/);
+    expect(screen.getByRole("alert").props.accessibilityLiveRegion).toBe("polite");
   });
 });

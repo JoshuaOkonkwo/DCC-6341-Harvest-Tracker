@@ -6,7 +6,7 @@ import { ErrorNote } from "./error-note";
 
 type TextFieldProps = Pick<
   TextInputProps,
-  "value" | "onChangeText" | "placeholder" | "keyboardType" | "autoCapitalize"
+  "value" | "onChangeText" | "placeholder" | "keyboardType" | "autoCapitalize" | "multiline"
 > & {
   label: string;
   optional?: boolean;
@@ -26,7 +26,11 @@ export function TextField({ label, optional, helper, error, ...input }: TextFiel
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={Palette.subtleIcon}
-        style={[styles.input, error ? styles.invalid : undefined]}
+        style={[
+          styles.input,
+          input.multiline && styles.multiline,
+          error ? styles.invalid : undefined,
+        ]}
         {...input}
       />
       {helper && !error ? <Text style={styles.helper}>{helper}</Text> : null}
@@ -50,6 +54,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     paddingHorizontal: 14,
   },
+  multiline: { minHeight: 64, paddingVertical: 10, textAlignVertical: "top" },
   invalid: { backgroundColor: Palette.invalidFill, borderColor: Palette.errorOutline },
   helper: { color: Palette.secondaryText, fontSize: 11, lineHeight: 15 },
 });
