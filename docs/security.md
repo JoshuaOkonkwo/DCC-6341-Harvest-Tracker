@@ -5,7 +5,7 @@ How Harvest Tracker authenticates users, authorizes access, and handles data. Th
 ## 1. Authentication
 
 - **Provider:** Supabase Auth handles sign-up, sign-in, sign-out, password hashing, and sessions.
-- **Client keys:** the mobile app holds only the Supabase URL and **publishable** key. Both are public by design — anything prefixed `EXPO_PUBLIC_` ships inside the app.
+- **Client keys:** the mobile app holds only the Supabase URL, the **publishable** key, and the API's base URL. All three are public by design — anything prefixed `EXPO_PUBLIC_` ships inside the app.
 - **Secret keys:** the Supabase secret (service-role) key and database credentials bypass Row Level Security. They exist only in backend configuration — never in `mobile/`, the repo, or an API response.
 - **Token verification:** every protected API request carries the user's access token as a bearer token. Backend middleware verifies it with Supabase before any handler runs; requests without a valid token get `401`.
 - **Failed sign-in:** errors are generic ("Invalid email or password") and never reveal whether the email exists.
