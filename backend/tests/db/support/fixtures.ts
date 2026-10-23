@@ -78,6 +78,11 @@ export function createFixtures() {
     return created;
   }
 
+  // For gardens a test creates through a service instead of through these helpers.
+  function trackGarden(gardenId: string) {
+    gardenIds.push(gardenId);
+  }
+
   // Gardens first (this cascades to their beds and overrides), then organizations (this cascades to
   // memberships and invites), then users, because a profile can't be deleted while it is referenced.
   async function cleanup() {
@@ -90,5 +95,5 @@ export function createFixtures() {
     for (const id of userIds.splice(0)) await supabaseAdmin.auth.admin.deleteUser(id);
   }
 
-  return { user, organizationWithManager, member, organizationGarden, cleanup };
+  return { user, organizationWithManager, member, organizationGarden, trackGarden, cleanup };
 }
