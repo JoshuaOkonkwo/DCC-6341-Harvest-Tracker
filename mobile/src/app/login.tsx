@@ -65,42 +65,9 @@ export default function LoginPage() {
         return;
       }
 
-      try {
-        await getMyProfile();
-      } catch (profileError) {
-        if (
-          !(profileError instanceof ApiError) ||
-          profileError.status !== 404
-        ) {
-          throw profileError;
-        }
-
-        // Profile missing: recover from incomplete signup.
-        const metadata = data.user.user_metadata;
-
-        const firstName = metadata?.first_name;
-        const lastName = metadata?.last_name;
-
-        if (
-          typeof firstName !== "string" ||
-          !firstName.trim() ||
-          typeof lastName !== "string" ||
-          !lastName.trim()
-        ) {
-          throw new Error("PROFILE_DETAILS_MISSING");
-        }
-
-        await initializeMyProfile({
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-        });
-      }
-
-      router.replace("/(tabs)");
+      if (error) throw error;
 
     } catch (error) {
-      console.log("Login failed:", error);
-
       setErrors((prev) => ({
         ...prev,
         general:

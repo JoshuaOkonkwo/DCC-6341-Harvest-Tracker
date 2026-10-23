@@ -87,15 +87,6 @@ export default function SignupScreen() {
         return;
       }
 
-      // Save the profile through Express.
-      await initializeMyProfile({
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-      });
-
-      // Signup and profile creation succeeded.
-      router.replace("/(tabs)");
-
     } catch {
       setErrors((prev) => ({
         ...prev,
