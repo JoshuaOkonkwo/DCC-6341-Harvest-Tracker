@@ -20,6 +20,8 @@ function localSupabaseEnv() {
     DATABASE_URL: status.DB_URL,
     SUPABASE_URL: status.API_URL,
     SUPABASE_SECRET_KEY: status.SECRET_KEY,
+    // Test-only: lets tests sign in the way the mobile app does. Not part of the app's config.
+    SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY ?? status.ANON_KEY,
   };
 
   for (const url of [env.DATABASE_URL, env.SUPABASE_URL]) {
