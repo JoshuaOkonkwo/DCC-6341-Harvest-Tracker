@@ -81,7 +81,10 @@ npm run test:db   # needs local Supabase: npm run db:local:start (Docker)
 **Mobile** (run from `mobile/`):
 
 ```bash
-npx tsc --noEmit
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
 npx expo-doctor   # after dependency or config changes
 ```
 
@@ -115,7 +118,10 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 ```bash
 npx expo install <package>  # ALWAYS use instead of npm install — resolves SDK-compatible versions
 npx expo start              # start the dev server
-npx tsc --noEmit            # typecheck
+npm run typecheck           # typecheck
+npm run lint                # lint
+npm run format              # format with Prettier
+npm test                    # unit tests (Jest)
 npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```

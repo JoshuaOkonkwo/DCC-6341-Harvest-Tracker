@@ -103,7 +103,10 @@ npm run test:db   # with local Supabase running; see the README
 
 ```bash
 cd mobile
-npx tsc --noEmit
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
 ```
 
 ## Branch protection on `main`
