@@ -135,6 +135,7 @@ Never rewrite history on a shared branch. If you need to update your branch with
 - ES modules: relative imports end in `.js` (e.g. `import app from "./app.js"`), even in `.ts` files.
 - `src/app.ts` builds the Express app; `src/server.ts` only starts it. Tests import `app` directly.
 - Keep route files thin; put shared middleware in `src/middleware/`.
+- Every `/api/v1` route requires a valid access token by default (`requireAuth` in `app.ts`), and handlers get the caller from `req.user`. A public route must be registered before `requireAuth` on purpose and listed in [docs/api.md](docs/api.md).
 - Tests live in `tests/`, mirroring `src/` (e.g. `src/routes/health.ts` → `tests/routes/health.test.ts`).
 - Tests that need a real database are named `*.db.test.ts` and run with `npm run test:db` against local Supabase. `npm test` skips them and stays database-free.
 - TypeScript is pinned to `~6.0` because `typescript-eslint` doesn't support TypeScript 7 yet. Don't upgrade it until it does.

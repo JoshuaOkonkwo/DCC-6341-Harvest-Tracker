@@ -3,6 +3,7 @@ import express from "express";
 import helmet from "helmet";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
+import { requireAuth } from "./middleware/requireAuth.js";
 import gardenBedsRouter from "./routes/gardenBeds.js";
 import gardensRouter from "./routes/gardens.js";
 import healthRouter from "./routes/health.js";
@@ -16,7 +17,11 @@ app.use(cors());
 app.use(express.json());
 
 app.use("/health", healthRouter);
-// TODO: put the auth middleware in front of these routes once it lands.
+
+// Every /api/v1 route below this line requires a valid access token. A route that must be
+// public is registered above it, deliberately, and listed in docs/api.md.
+app.use("/api/v1", requireAuth);
+
 app.use("/api/v1/organizations", organizationsRouter);
 app.use("/api/v1", organizationAccessRouter);
 app.use("/api/v1/gardens", gardensRouter);
