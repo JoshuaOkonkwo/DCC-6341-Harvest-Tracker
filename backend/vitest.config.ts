@@ -11,7 +11,6 @@ export default defineConfig({
       DATABASE_URL: "postgresql://test:test@localhost:5432/test",
       SUPABASE_URL: "http://localhost:54321",
       SUPABASE_SECRET_KEY: "test-secret-key",
-      SUPABASE_PUBLISHABLE_KEY: "test-public-key",
     },
   },
 });

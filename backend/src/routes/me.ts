@@ -1,67 +1,33 @@
 import { Router } from "express";
 import { z } from "zod";
 
-import { initializeProfile } from "../services/profileService.js";
-import { findProfileById } from "../repositories/profileRepository.js";
+import { getAuthenticatedUserId } from "../lib/authUser.js";
+import { validationError } from "../lib/validation.js";
+import { getProfile, initializeProfile } from "../services/profileService.js";
+
+const profileBody = z.strictObject({
+  firstName: z.string().trim().min(1).max(100),
+  lastName: z.string().trim().min(1).max(100),
+});
 
 const router = Router();
 
-const profileSchema = z
-  .object({
-    firstName: z.string().trim().min(1).max(100),
-    lastName: z.string().trim().min(1).max(100),
-  })
-  .strict();
-
+// Fallback for a missing profile. The handle_new_user trigger (drizzle/0002) normally creates
+// it at sign-up, so this usually returns the existing profile with 200.
 router.post("/", async (req, res) => {
-  // Defense in depth: ensure authentication ran.
-  if (!req.user) {
-    res.status(401).json({
-      error: "Authentication required.",
-    });
-    return;
-  }
-
-  // Validate request body.
-  const parsed = profileSchema.safeParse(req.body);
-
+  const userId = getAuthenticatedUserId(req);
+  const parsed = profileBody.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({
-      error: "Invalid profile information.",
-    });
-    return;
+    throw validationError("Invalid profile information", parsed.error);
   }
-
-  // Obtain identity from verified authentication.
-  const userId = req.user.id;
-
-  // Initialize the authenticated user's profile.
   const result = await initializeProfile(userId, parsed.data.firstName, parsed.data.lastName);
-
-  // Determine the correct HTTP status.
-  const statusCode = result.created ? 201 : 200;
-
-  res.status(statusCode).json(result.profile);
+  res.status(result.created ? 201 : 200).json(result.profile);
 });
 
 router.get("/", async (req, res) => {
-  if (!req.user) {
-    res.status(401).json({
-      error: "Authentication required.",
-    });
-    return;
-  }
-
-  const profile = await findProfileById(req.user.id);
-
-  if (!profile) {
-    res.status(404).json({
-      error: "Profile not found.",
-    });
-    return;
-  }
-
-  res.status(200).json(profile);
+  const userId = getAuthenticatedUserId(req);
+  const profile = await getProfile(userId);
+  res.json(profile);
 });
 
 export default router;

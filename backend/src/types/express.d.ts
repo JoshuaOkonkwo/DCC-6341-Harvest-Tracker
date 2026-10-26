@@ -1,12 +1,8 @@
+// Set by requireAuth (src/middleware/requireAuth.ts) on every authenticated request.
 declare global {
   namespace Express {
-    interface User {
-      id: string;
-      email?: string;
-    }
-
     interface Request {
-      user?: User;
+      user?: { id: string };
     }
   }
 }

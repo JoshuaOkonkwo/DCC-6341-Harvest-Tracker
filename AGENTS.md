@@ -89,6 +89,7 @@ npx expo-doctor   # after dependency or config changes
 
 - ES modules with `NodeNext` resolution: relative imports must end in `.js` (`import app from "./app.js"`), even from `.ts` files. Don't "fix" this.
 - `src/app.ts` builds and exports the Express app; `src/server.ts` only calls `listen()`. Register routes and middleware in `app.ts`; keep the 404 and error handlers last. Follow the layering in `docs/api.md`.
+- `requireAuth` protects every `/api/v1` route registered after it, and sets `req.user`. Register new routes after it. Only put a route before it if it must be public, and list it in `docs/api.md`.
 - Express 5 forwards errors thrown in async handlers to the error handler — don't wrap handlers in try/catch just to call `next(err)`.
 - Validate request input and environment config with `zod`.
 - Tests use Vitest + supertest against the exported `app` (no running server, no network). They live in `tests/`, mirroring `src/`.

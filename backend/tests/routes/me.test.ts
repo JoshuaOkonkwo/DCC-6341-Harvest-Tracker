@@ -1,23 +1,21 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Declare mocks before the app is imported.
 const mocks = vi.hoisted(() => ({
-  getUser: vi.fn(),
+  getClaims: vi.fn(),
+  getProfile: vi.fn(),
   initializeProfile: vi.fn(),
 }));
 
-// Mock Supabase authentication.
+// Mock token verification in requireAuth.
 vi.mock("../../src/lib/supabase.js", () => ({
-  supabaseAuth: {
-    auth: {
-      getUser: mocks.getUser,
-    },
-  },
+  supabaseAdmin: { auth: { getClaims: mocks.getClaims } },
 }));
 
 // Mock profile persistence.
 vi.mock("../../src/services/profileService.js", () => ({
+  getProfile: mocks.getProfile,
   initializeProfile: mocks.initializeProfile,
 }));
 
@@ -40,29 +38,14 @@ const expectedProfile = {
   ...validProfile,
 };
 
-// Simulate successful Supabase authentication.
+// Simulate a token Supabase verifies.
 function mockValidAuthentication() {
-  mocks.getUser.mockResolvedValue({
-    data: {
-      user: {
-        id: TEST_USER_ID,
-        email: "maya@example.com",
-      },
-    },
-    error: null,
-  });
+  mocks.getClaims.mockResolvedValue({ data: { claims: { sub: TEST_USER_ID } }, error: null });
 }
 
-// Simulate an invalid Supabase token.
+// Simulate a token Supabase rejects.
 function mockInvalidAuthentication() {
-  mocks.getUser.mockResolvedValue({
-    data: {
-      user: null,
-    },
-    error: {
-      message: "Invalid JWT",
-    },
-  });
+  mocks.getClaims.mockResolvedValue({ data: null, error: new Error("Invalid JWT") });
 }
 
 // Helper for authenticated POST requests.
@@ -70,102 +53,75 @@ function postProfile(body: Record<string, unknown>) {
   return request(app).post(ENDPOINT).set("Authorization", `Bearer ${VALID_TOKEN}`).send(body);
 }
 
-describe("POST /api/v1/me", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-    mockValidAuthentication();
-  });
+beforeEach(() => {
+  vi.resetAllMocks();
+  mockValidAuthentication();
+});
 
-  // TEST 1
-  it("creates a profile and returns 201", async () => {
-    mocks.initializeProfile.mockResolvedValue({
-      profile: expectedProfile,
-      created: true,
-    });
+describe("POST /api/v1/me", () => {
+  it("creates a profile for the verified user and returns 201", async () => {
+    mocks.initializeProfile.mockResolvedValue({ profile: expectedProfile, created: true });
 
     const response = await postProfile(validProfile);
 
-    console.log("Response:", response.status, response.body); // ---
-
-    expect(mocks.getUser).toHaveBeenCalledWith(VALID_TOKEN); // -----
-
     expect(response.status).toBe(201);
     expect(response.body).toEqual(expectedProfile);
-
-    // expect(mocks.initializeProfile).toHaveBeenCalledWith(
-    //   TEST_USER_ID,
-    //   "Maya",
-    //   "Chen"
-    // );
+    expect(mocks.getClaims).toHaveBeenCalledWith(VALID_TOKEN);
+    expect(mocks.initializeProfile).toHaveBeenCalledWith(TEST_USER_ID, "Maya", "Chen");
   });
 
-  // TEST 2
-  it("returns 200 and the original profile when it exists", async () => {
-    const existingProfile = {
-      id: TEST_USER_ID,
-      firstName: "Original",
-      lastName: "Name",
-    };
+  it("returns 200 and the existing profile when one already exists", async () => {
+    const existingProfile = { id: TEST_USER_ID, firstName: "Original", lastName: "Name" };
+    mocks.initializeProfile.mockResolvedValue({ profile: existingProfile, created: false });
 
-    mocks.initializeProfile
-      .mockResolvedValueOnce({
-        profile: existingProfile,
-        created: true,
-      })
-      .mockResolvedValueOnce({
-        profile: existingProfile,
-        created: false,
-      });
+    const response = await postProfile(validProfile);
 
-    const firstResponse = await postProfile(validProfile);
-    const secondResponse = await postProfile(validProfile);
-
-    expect(firstResponse.status).toBe(201);
-    expect(secondResponse.status).toBe(200);
-
-    expect(secondResponse.body).toEqual(existingProfile);
-    expect(mocks.initializeProfile).toHaveBeenCalledTimes(2);
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(existingProfile);
   });
 
-  // TEST 3
-  it("rejects an empty first name with 400", async () => {
-    const response = await postProfile({
-      firstName: "",
-      lastName: "Chen",
-    });
+  it("trims names before saving", async () => {
+    mocks.initializeProfile.mockResolvedValue({ profile: expectedProfile, created: true });
+
+    await postProfile({ firstName: "  Maya ", lastName: " Chen  " });
+
+    expect(mocks.initializeProfile).toHaveBeenCalledWith(TEST_USER_ID, "Maya", "Chen");
+  });
+
+  it("rejects an empty first name with 400 and names the field", async () => {
+    const response = await postProfile({ firstName: "   ", lastName: "Chen" });
 
     expect(response.status).toBe(400);
-    expect(response.body).toHaveProperty("error");
-
+    expect(response.body.error).toContain("firstName");
     expect(mocks.initializeProfile).not.toHaveBeenCalled();
   });
 
-  // TEST 4
   it("rejects unexpected fields with 400", async () => {
-    const response = await postProfile({
-      firstName: "Maya",
-      lastName: "Chen",
-      isAdmin: true,
-    });
+    const response = await postProfile({ ...validProfile, isAdmin: true });
 
     expect(response.status).toBe(400);
-    expect(response.body).toHaveProperty("error");
-
     expect(mocks.initializeProfile).not.toHaveBeenCalled();
   });
 
-  // TEST 5
+  it("rejects a user ID supplied in the request body", async () => {
+    const response = await postProfile({
+      id: "fba3eaca-8098-4d53-adf1-fb7a6c4b9509",
+      ...validProfile,
+    });
+
+    // Unknown fields are rejected, so the body can't override the verified user.
+    expect(response.status).toBe(400);
+    expect(mocks.initializeProfile).not.toHaveBeenCalled();
+  });
+
   it("rejects requests without an access token", async () => {
     const response = await request(app).post(ENDPOINT).send(validProfile);
 
     expect(response.status).toBe(401);
-    expect(response.body).toHaveProperty("error");
-
-    expect(mocks.getUser).not.toHaveBeenCalled();
+    expect(mocks.getClaims).not.toHaveBeenCalled();
     expect(mocks.initializeProfile).not.toHaveBeenCalled();
   });
 
-  // TEST 6
   it("rejects an invalid access token", async () => {
     mockInvalidAuthentication();
 
@@ -175,68 +131,36 @@ describe("POST /api/v1/me", () => {
       .send(validProfile);
 
     expect(response.status).toBe(401);
-    expect(response.body).toHaveProperty("error");
-
-    expect(mocks.getUser).toHaveBeenCalledWith(INVALID_TOKEN);
     expect(mocks.initializeProfile).not.toHaveBeenCalled();
   });
+});
 
-  // TEST 7
-  it("rejects a user ID supplied in the request body", async () => {
-    const response = await postProfile({
-      id: "fba3eaca-8098-4d53-adf1-fb7a6c4b9509",
-      firstName: "Maya",
-      lastName: "Chen",
-    });
+describe("GET /api/v1/me", () => {
+  it("returns the verified user's profile", async () => {
+    mocks.getProfile.mockResolvedValue(expectedProfile);
 
-    expect(response.status).toBe(400);
-    expect(response.body).toHaveProperty("error");
+    const response = await request(app).get(ENDPOINT).set("Authorization", `Bearer ${VALID_TOKEN}`);
 
-    expect(mocks.initializeProfile).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(expectedProfile);
+    expect(mocks.getProfile).toHaveBeenCalledWith(TEST_USER_ID);
   });
 
-  // TEST 8
-  it("handles concurrent profile requests idempotently", async () => {
-    const storedProfiles = new Map<string, typeof expectedProfile>();
-
-    mocks.initializeProfile.mockImplementation(
-      async (userId: string, firstName: string, lastName: string) => {
-        const existing = storedProfiles.get(userId);
-
-        if (existing) {
-          return {
-            profile: existing,
-            created: false,
-          };
-        }
-
-        const profile = {
-          id: userId,
-          firstName,
-          lastName,
-        };
-
-        storedProfiles.set(userId, profile);
-
-        return {
-          profile,
-          created: true,
-        };
-      },
+  it("returns 404 when the user has no profile", async () => {
+    mocks.getProfile.mockRejectedValue(
+      Object.assign(new Error("Profile not found."), { status: 404 }),
     );
 
-    const [response1, response2] = await Promise.all([
-      postProfile(validProfile),
-      postProfile(validProfile),
-    ]);
+    const response = await request(app).get(ENDPOINT).set("Authorization", `Bearer ${VALID_TOKEN}`);
 
-    const statuses = [response1.status, response2.status].sort();
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ error: "Profile not found." });
+  });
 
-    expect(statuses).toEqual([200, 201]);
+  it("rejects requests without an access token", async () => {
+    const response = await request(app).get(ENDPOINT);
 
-    expect(storedProfiles.size).toBe(1);
-
-    expect(response1.body).toEqual(expectedProfile);
-    expect(response2.body).toEqual(expectedProfile);
+    expect(response.status).toBe(401);
+    expect(mocks.getProfile).not.toHaveBeenCalled();
   });
 });
