@@ -145,8 +145,10 @@ Responses:
 
 1. The client signs in through Supabase Auth and persists the returned session securely.
 2. Protected requests send only the short-lived access token as a bearer token. Refresh tokens stay in the client's session store.
-3. Backend middleware verifies the token with Supabase and attaches the user's identity to the request. Services then check ownership, active membership, roles, and permissions.
+3. Backend middleware (`requireAuth`) verifies the token's signature against the project's public signing key and attaches the user's identity to the request as `req.user`. Missing, malformed, invalid, and expired tokens all get the same `401`. Services then check ownership, active membership, roles, and permissions.
 4. Database constraints (foreign keys, unique constraints) back up these checks.
+
+Every `/api/v1` route requires a valid token by default: `requireAuth` runs in front of the whole prefix. A route that must be public is registered before it in `app.ts`, on purpose, and listed here. There are no public `/api/v1` routes yet.
 
 Authentication answers _who_ the caller is; ownership, organization, and classroom checks answer _what_ they may do. A valid token alone never grants access to a record.
 

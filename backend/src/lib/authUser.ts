@@ -1,8 +1,8 @@
 import type { Request } from "express";
 
-// Assumes the auth middleware sets req.user = { id }. Change here if that contract changes.
+// requireAuth (src/middleware/requireAuth.ts) sets req.user on every /api/v1 request.
 export function getAuthenticatedUserId(req: Request): string {
-  const id = (req as Request & { user?: { id: string } }).user?.id;
+  const id = req.user?.id;
   if (!id) {
     throw Object.assign(new Error("Authentication required"), { status: 401 });
   }
