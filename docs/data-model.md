@@ -463,10 +463,15 @@ description                  optional
 
 qr_identifier                unique
 
+grid_row                     optional, from 1
+grid_column                  optional, from 1
+
 created_by_user_id           -> PROFILE
 created_at
 updated_at
 ```
+
+`grid_row` and `grid_column` place the bed in its garden's grid. Both are set or both are empty (a bed that hasn't been placed yet), and they start at 1. Two beds in one garden can't share a cell, but beds in different gardens can. The garden's own size isn't stored yet, so nothing limits how far a position can go.
 
 Editing and deleting a bed both take `edit_bed`, because there is no separate delete capability. Deleting a bed removes everything under it.
 
