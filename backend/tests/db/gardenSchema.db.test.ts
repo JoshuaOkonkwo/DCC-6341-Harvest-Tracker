@@ -179,3 +179,115 @@ describe("garden beds", () => {
     expect(remaining).toHaveLength(0);
   });
 });
+
+describe("garden bed grid positions", () => {
+  const checkViolation = "23514";
+  const uniqueViolation = "23505";
+
+  it("are empty until a bed is placed", async () => {
+    const userId = await createUser();
+    const personalGarden = await createPersonalGarden(userId);
+
+    const [bed] = await db
+      .insert(gardenBed)
+      .values({ gardenId: personalGarden.id, name: "Bed A", createdByUserId: userId })
+      .returning();
+
+    expect(bed?.gridRow).toBeNull();
+    expect(bed?.gridColumn).toBeNull();
+  });
+
+  it("let any number of unplaced beds share a garden", async () => {
+    const userId = await createUser();
+    const personalGarden = await createPersonalGarden(userId);
+
+    const beds = await db
+      .insert(gardenBed)
+      .values([
+        { gardenId: personalGarden.id, name: "Bed A", createdByUserId: userId },
+        { gardenId: personalGarden.id, name: "Bed B", createdByUserId: userId },
+      ])
+      .returning();
+
+    expect(beds).toHaveLength(2);
+  });
+
+  it("can't put two beds in the same cell of one garden", async () => {
+    const userId = await createUser();
+    const personalGarden = await createPersonalGarden(userId);
+    await db.insert(gardenBed).values({
+      gardenId: personalGarden.id,
+      name: "Bed A",
+      gridRow: 2,
+      gridColumn: 3,
+      createdByUserId: userId,
+    });
+
+    const code = await pgErrorCode(
+      db.insert(gardenBed).values({
+        gardenId: personalGarden.id,
+        name: "Bed B",
+        gridRow: 2,
+        gridColumn: 3,
+        createdByUserId: userId,
+      }),
+    );
+
+    expect(code).toBe(uniqueViolation);
+  });
+
+  it("let beds in different gardens use the same cell", async () => {
+    const userId = await createUser();
+    const first = await createPersonalGarden(userId);
+    const second = await createPersonalGarden(userId);
+
+    const beds = await db
+      .insert(gardenBed)
+      .values([
+        { gardenId: first.id, name: "Bed A", gridRow: 1, gridColumn: 1, createdByUserId: userId },
+        { gardenId: second.id, name: "Bed A", gridRow: 1, gridColumn: 1, createdByUserId: userId },
+      ])
+      .returning();
+
+    expect(beds).toHaveLength(2);
+  });
+
+  it.each([
+    ["a row without a column", { gridRow: 1 }],
+    ["a column without a row", { gridColumn: 1 }],
+  ])("must set row and column together, so %s is refused", async (_label, position) => {
+    const userId = await createUser();
+    const personalGarden = await createPersonalGarden(userId);
+
+    const code = await pgErrorCode(
+      db.insert(gardenBed).values({
+        gardenId: personalGarden.id,
+        name: "Bed A",
+        ...position,
+        createdByUserId: userId,
+      }),
+    );
+
+    expect(code).toBe(checkViolation);
+  });
+
+  it.each([
+    ["row 0", { gridRow: 0, gridColumn: 1 }],
+    ["column 0", { gridRow: 1, gridColumn: 0 }],
+    ["a negative row", { gridRow: -1, gridColumn: 1 }],
+  ])("start at 1, so %s is refused", async (_label, position) => {
+    const userId = await createUser();
+    const personalGarden = await createPersonalGarden(userId);
+
+    const code = await pgErrorCode(
+      db.insert(gardenBed).values({
+        gardenId: personalGarden.id,
+        name: "Bed A",
+        ...position,
+        createdByUserId: userId,
+      }),
+    );
+
+    expect(code).toBe(checkViolation);
+  });
+});
