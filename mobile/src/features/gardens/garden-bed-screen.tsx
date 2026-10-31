@@ -21,8 +21,8 @@ import type { GardenBedDetail } from "./types";
 
 type Mode = "viewing" | "editing" | "confirming-delete";
 
-// One bed: its details, edited in place, and deletable. Edit and Delete are left out when the
-// person's capabilities don't include edit_bed. The API refuses them anyway.
+// One bed: its details, edited in place, and deletable, with a way to its QR code. Edit and Delete
+// are left out when the person's capabilities don't include edit_bed. The API refuses them anyway.
 export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
   const router = useRouter();
   const loadBed = useCallback(() => getGardenBed(gardenBedId), [gardenBedId]);
@@ -95,6 +95,15 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
           {bed.description ? <Text style={styles.description}>{bed.description}</Text> : null}
         </Card>
       )}
+
+      {/* Anyone who can see the bed can print its label. Scanning it doesn't get around permissions. */}
+      {mode === "viewing" ? (
+        <Button
+          label="QR code"
+          variant="secondary"
+          onPress={() => router.push(`/garden-beds/${id}/qr`)}
+        />
+      ) : null}
 
       {mode === "viewing" && canEdit ? (
         <View style={styles.actions}>

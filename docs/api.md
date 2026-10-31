@@ -169,7 +169,7 @@ Create a garden with a body like this (unknown fields are rejected). A bed takes
 | `description` | no | Up to 500 characters |
 | `organizationId` | no | Gardens only. Makes it an organization garden |
 
-`PATCH` takes `name` and `description`, sends only the fields to change and at least one. `description: null` clears it. A garden's `qrIdentifier` never changes when a bed is renamed.
+`PATCH` takes `name` and `description`, sends only the fields to change and at least one. `description: null` clears it. A bed's `qrIdentifier` never changes when the bed is renamed.
 
 Gardens and single beds include `capabilities`, the garden capabilities the caller holds on that garden (for example `["view", "create_bed", "edit_bed"]`), so a client can hide actions the caller can't use. The API still enforces them. A list of beds doesn't repeat them: use the garden's.
 
@@ -182,6 +182,19 @@ Rules these endpoints enforce:
 - Access for students through a classroom, and overrides on a single bed or planting, aren't applied yet. Only the owner, the member's role, and the garden override count.
 
 Other responses: `400` for an invalid body, query, cursor, or id, `401` for a missing or invalid access token, and `404` for an organization the caller isn't an active member of when creating an organization garden.
+
+#### Bed QR codes
+
+A bed's printed QR code holds this link, built by the mobile app from the bed's `qrIdentifier` (`mobile/src/features/gardens/qr-link.ts`):
+
+```text
+harvesttracker://beds/qr/<qrIdentifier>
+```
+
+- Printed labels outlive app versions, so this format must never change. A test locks it.
+- The code is drawn on the phone from the bed response; there is no QR endpoint. Anyone with `view` on the bed can show and print it, since the code only names the bed: opening a scanned code will still need `view` on the bed.
+- The identifier never changes, so printing again gives the same code and old labels keep working. There is no way yet to replace a bed's code.
+- Looking a bed up by its `qrIdentifier` (for scanning) isn't built yet.
 
 ### Members, invites, and garden access
 
