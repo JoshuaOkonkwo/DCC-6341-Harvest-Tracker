@@ -1,0 +1,254 @@
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+
+import { ApiError } from "@/lib/api";
+
+import * as api from "./api";
+import { GardenBedScreen } from "./garden-bed-screen";
+import type { GardenBedDetail } from "./types";
+
+jest.mock("./api");
+const mockReplace = jest.fn();
+const mockBack = jest.fn();
+let mockCanGoBack = true;
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ replace: mockReplace, back: mockBack, canGoBack: () => mockCanGoBack }),
+}));
+
+const getGardenBed = jest.mocked(api.getGardenBed);
+const updateGardenBed = jest.mocked(api.updateGardenBed);
+const deleteGardenBed = jest.mocked(api.deleteGardenBed);
+
+function bed(overrides: Partial<GardenBedDetail> = {}): GardenBedDetail {
+  return {
+    id: "b-1",
+    gardenId: "g-1",
+    name: "Bed A",
+    description: "Sunny",
+    qrIdentifier: "qr-1",
+    createdByUserId: "u-1",
+    createdAt: "2026-10-01T00:00:00.000Z",
+    updatedAt: "2026-10-01T00:00:00.000Z",
+    capabilities: ["view", "create_bed", "edit_bed"],
+    ...overrides,
+  };
+}
+
+async function showScreen() {
+  await render(<GardenBedScreen gardenBedId="b-1" />);
+  await screen.findByText("Bed A");
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockCanGoBack = true;
+  getGardenBed.mockResolvedValue(bed());
+  updateGardenBed.mockResolvedValue(bed());
+  deleteGardenBed.mockResolvedValue(undefined);
+});
+
+describe("GardenBedScreen: viewing", () => {
+  it("shows the bed's name and description", async () => {
+    await showScreen();
+
+    expect(screen.getByText("Sunny")).toBeTruthy();
+    expect(getGardenBed).toHaveBeenCalledWith("b-1");
+  });
+
+  it("offers editing and deleting to someone who can edit the garden's beds", async () => {
+    await showScreen();
+
+    expect(screen.getByRole("button", { name: "Edit bed" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete bed" })).toBeTruthy();
+  });
+
+  it("offers neither to someone who can only view", async () => {
+    getGardenBed.mockResolvedValue(bed({ capabilities: ["view"] }));
+
+    await showScreen();
+
+    expect(screen.queryByRole("button", { name: "Edit bed" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete bed" })).toBeNull();
+  });
+
+  it("shows a loading message first", async () => {
+    let finish!: (loaded: GardenBedDetail) => void;
+    getGardenBed.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+
+    await render(<GardenBedScreen gardenBedId="b-1" />);
+
+    expect(screen.getByText("Loading bed…")).toBeTruthy();
+    await act(async () => finish(bed()));
+
+    expect(screen.queryByText("Loading bed…")).toBeNull();
+  });
+
+  it("gives the reason when the bed can't be shown, and lets the person try again", async () => {
+    getGardenBed.mockRejectedValueOnce(new ApiError(404, "Garden bed not found."));
+    await render(<GardenBedScreen gardenBedId="b-1" />);
+
+    expect(await screen.findByText("Garden bed not found.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit bed" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("Bed A")).toBeTruthy();
+  });
+});
+
+describe("GardenBedScreen: editing", () => {
+  it("turns into a form with the bed's details, and goes back on Cancel without saving", async () => {
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    expect(screen.getByLabelText("Name").props.value).toBe("Bed A");
+    expect(screen.getByLabelText("Description").props.value).toBe("Sunny");
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByLabelText("Name")).toBeNull();
+    expect(screen.getByText("Bed A")).toBeTruthy();
+    expect(updateGardenBed).not.toHaveBeenCalled();
+  });
+
+  it("saves the changes, shows the new details, and says it saved", async () => {
+    updateGardenBed.mockResolvedValue(bed({ name: "Raised bed", description: "Shady" }));
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await fireEvent.changeText(screen.getByLabelText("Name"), "  Raised bed ");
+    await fireEvent.changeText(screen.getByLabelText("Description"), "Shady");
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(updateGardenBed).toHaveBeenCalledWith("b-1", {
+      name: "Raised bed",
+      description: "Shady",
+    });
+    expect(await screen.findByText("Raised bed")).toBeTruthy();
+    expect(screen.getByText("Shady")).toBeTruthy();
+    expect(screen.getByText("Changes saved.")).toBeTruthy();
+    expect(screen.queryByLabelText("Name")).toBeNull();
+  });
+
+  it("clears the description when it is emptied", async () => {
+    updateGardenBed.mockResolvedValue(bed({ description: null }));
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await fireEvent.changeText(screen.getByLabelText("Description"), "   ");
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(updateGardenBed).toHaveBeenCalledWith("b-1", { description: null });
+  });
+
+  it("explains a problem with the form and stays in it", async () => {
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await fireEvent.changeText(screen.getByLabelText("Name"), "");
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(screen.getByText("Enter a name for the bed.")).toBeTruthy();
+    expect(updateGardenBed).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's reason when it refuses, keeping what was typed", async () => {
+    updateGardenBed.mockRejectedValue(
+      new ApiError(403, "You do not have permission to update this garden bed."),
+    );
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Hijacked");
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(
+      await screen.findByText("You do not have permission to update this garden bed."),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Name").props.value).toBe("Hijacked");
+  });
+});
+
+describe("GardenBedScreen: saving only what changed", () => {
+  it("sends only the name when only the name was changed", async () => {
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Raised bed");
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(updateGardenBed).toHaveBeenCalledWith("b-1", { name: "Raised bed" });
+  });
+
+  it("sends only the description when only the description was changed", async () => {
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await fireEvent.changeText(screen.getByLabelText("Description"), "Shady");
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(updateGardenBed).toHaveBeenCalledWith("b-1", { description: "Shady" });
+  });
+
+  it("doesn't call the server, or claim to have saved, when nothing changed", async () => {
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await fireEvent.changeText(screen.getByLabelText("Name"), "  Bed A  ");
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(updateGardenBed).not.toHaveBeenCalled();
+    expect(screen.queryByText("Changes saved.")).toBeNull();
+    expect(screen.queryByLabelText("Name")).toBeNull();
+    expect(screen.getByText("Bed A")).toBeTruthy();
+  });
+});
+
+describe("GardenBedScreen: deleting", () => {
+  it("asks first, and can be cancelled", async () => {
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete bed" }));
+    expect(screen.getByText(/Delete Bed A\?/)).toBeTruthy();
+    expect(deleteGardenBed).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel deleting Bed A" }));
+
+    expect(screen.queryByText(/Delete Bed A\?/)).toBeNull();
+    expect(deleteGardenBed).not.toHaveBeenCalled();
+  });
+
+  it("deletes the bed once confirmed, and goes back to the garden it came from", async () => {
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete bed" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Bed A" }));
+
+    expect(deleteGardenBed).toHaveBeenCalledWith("b-1");
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it("opens the garden instead when there is nowhere to go back to", async () => {
+    mockCanGoBack = false;
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete bed" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Bed A" }));
+
+    expect(mockReplace).toHaveBeenCalledWith("/gardens/g-1");
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's reason when it refuses, and stays on the bed", async () => {
+    deleteGardenBed.mockRejectedValue(
+      new ApiError(403, "You do not have permission to delete this garden bed."),
+    );
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete bed" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Bed A" }));
+
+    expect(
+      await screen.findByText("You do not have permission to delete this garden bed."),
+    ).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+});

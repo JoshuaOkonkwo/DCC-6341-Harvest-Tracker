@@ -1,0 +1,21 @@
+// The Harvest Tracker colors by role. See docs/design/ui-spec.md, section 1.
+export const Palette = {
+  forest: "#173B2A",
+  deepGreen: "#28533B",
+  actionGreen: "#3F7B59",
+  secondaryText: "#6A7D72",
+  subtleIcon: "#91A198",
+  border: "#DDE8DF",
+  pageBackground: "#F3F8F2",
+  paleGreen: "#EDF6EC",
+  selectedGreen: "#DCEEDB",
+  white: "#FFFFFF",
+  errorText: "#8F3F37",
+  destructive: "#A24B43",
+  errorOutline: "#B85448",
+  errorBorder: "#E9B7B0",
+  errorSurface: "#FBE9E6",
+  invalidFill: "#FFF3F0",
+  warningText: "#7A6030",
+  warningSurface: "#F7EEDC",
+} as const;

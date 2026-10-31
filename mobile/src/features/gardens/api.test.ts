@@ -1,0 +1,116 @@
+import { apiRequest } from "@/lib/api";
+
+import {
+  createGarden,
+  createGardenBed,
+  deleteGardenBed,
+  getGarden,
+  getGardenBed,
+  listGardenBeds,
+  listGardenOverrides,
+  listGardens,
+  removeGardenOverride,
+  setGardenOverride,
+  updateGardenBed,
+} from "./api";
+
+jest.mock("@/lib/api");
+const request = jest.mocked(apiRequest);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  request.mockResolvedValue({ items: [], nextCursor: null });
+});
+
+describe("garden access", () => {
+  it("lists who has an override on a garden", async () => {
+    await listGardenOverrides("g1");
+
+    expect(request).toHaveBeenCalledWith("/gardens/g1/permissions");
+  });
+
+  it("gives a member a role on a garden", async () => {
+    await setGardenOverride("g1", "m1", "r1");
+
+    expect(request).toHaveBeenCalledWith("/gardens/g1/permissions/m1", {
+      method: "PUT",
+      body: { roleId: "r1" },
+    });
+  });
+
+  it("removes a member's override", async () => {
+    await removeGardenOverride("g1", "m1");
+
+    expect(request).toHaveBeenCalledWith("/gardens/g1/permissions/m1", { method: "DELETE" });
+  });
+});
+
+describe("gardens", () => {
+  it("lists the gardens the person can see, a page at a time", async () => {
+    await listGardens({ cursor: "c1" });
+
+    expect(request).toHaveBeenCalledWith("/gardens", { query: { cursor: "c1" } });
+  });
+
+  it("gets one garden", async () => {
+    await getGarden("g1");
+
+    expect(request).toHaveBeenCalledWith("/gardens/g1");
+  });
+
+  it("creates a personal garden from a name and description", async () => {
+    await createGarden({ name: "Back yard", description: "By the shed" });
+
+    expect(request).toHaveBeenCalledWith("/gardens", {
+      method: "POST",
+      body: { name: "Back yard", description: "By the shed" },
+    });
+  });
+
+  it("leaves the description out when there isn't one", async () => {
+    await createGarden({ name: "Back yard" });
+
+    expect(request).toHaveBeenCalledWith("/gardens", {
+      method: "POST",
+      body: { name: "Back yard" },
+    });
+  });
+});
+
+describe("garden beds", () => {
+  it("lists a garden's beds, a page at a time", async () => {
+    await listGardenBeds("g1", { cursor: "c1" });
+
+    expect(request).toHaveBeenCalledWith("/gardens/g1/garden-beds", { query: { cursor: "c1" } });
+  });
+
+  it("adds a bed to a garden", async () => {
+    await createGardenBed("g1", { name: "Bed A", description: "Sunny" });
+
+    expect(request).toHaveBeenCalledWith("/gardens/g1/garden-beds", {
+      method: "POST",
+      body: { name: "Bed A", description: "Sunny" },
+    });
+  });
+
+  it("gets one bed", async () => {
+    await getGardenBed("b1");
+
+    expect(request).toHaveBeenCalledWith("/garden-beds/b1");
+  });
+
+  it("changes a bed, and can clear its description", async () => {
+    await updateGardenBed("b1", { name: "Raised bed", description: null });
+
+    expect(request).toHaveBeenCalledWith("/garden-beds/b1", {
+      method: "PATCH",
+      body: { name: "Raised bed", description: null },
+    });
+  });
+
+  it("deletes a bed", async () => {
+    await deleteGardenBed("b1");
+
+    expect(request).toHaveBeenCalledWith("/garden-beds/b1", { method: "DELETE" });
+  });
+});

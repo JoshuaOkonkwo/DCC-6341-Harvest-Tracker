@@ -1,0 +1,128 @@
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import {
+  garden,
+  gardenPermission,
+  organizationMembership,
+  profile,
+  resourceRole,
+} from "../db/schema/index.js";
+import type { Executor } from "./executor.js";
+
+type GardenPermissionInput = {
+  organizationMembershipId: string;
+  gardenId: string;
+  resourceRoleId: string;
+};
+
+// Permission rows are never updated, so a new role replaces the old row.
+// Nothing is written, and false is returned, unless the membership and the garden both belong to
+// the organization and the role is built-in or the organization's own. That also rules out
+// personal gardens, which never have permission rows.
+export async function setGardenPermission(
+  executor: Executor,
+  organizationId: string,
+  input: GardenPermissionInput,
+) {
+  const [allowed] = await executor
+    .select({ membershipId: organizationMembership.id })
+    .from(organizationMembership)
+    .innerJoin(
+      garden,
+      and(eq(garden.id, input.gardenId), eq(garden.organizationId, organizationId)),
+    )
+    .innerJoin(
+      resourceRole,
+      and(
+        eq(resourceRole.id, input.resourceRoleId),
+        or(isNull(resourceRole.organizationId), eq(resourceRole.organizationId, organizationId)),
+      ),
+    )
+    .where(
+      and(
+        eq(organizationMembership.id, input.organizationMembershipId),
+        eq(organizationMembership.organizationId, organizationId),
+      ),
+    );
+  if (!allowed) return false;
+
+  await executor
+    .insert(gardenPermission)
+    .values(input)
+    .onConflictDoUpdate({
+      target: [gardenPermission.organizationMembershipId, gardenPermission.gardenId],
+      set: { resourceRoleId: input.resourceRoleId, createdAt: sql`now()` },
+    });
+  return true;
+}
+
+export async function listGardenPermissions(
+  executor: Executor,
+  organizationId: string,
+  gardenId: string,
+) {
+  return executor
+    .select({
+      membershipId: gardenPermission.organizationMembershipId,
+      userId: organizationMembership.userId,
+      firstName: profile.firstName,
+      lastName: profile.lastName,
+      roleId: resourceRole.id,
+      roleName: resourceRole.name,
+      createdAt: gardenPermission.createdAt,
+    })
+    .from(gardenPermission)
+    .innerJoin(garden, eq(garden.id, gardenPermission.gardenId))
+    .innerJoin(
+      organizationMembership,
+      eq(organizationMembership.id, gardenPermission.organizationMembershipId),
+    )
+    .innerJoin(profile, eq(profile.id, organizationMembership.userId))
+    .innerJoin(resourceRole, eq(resourceRole.id, gardenPermission.resourceRoleId))
+    .where(and(eq(gardenPermission.gardenId, gardenId), eq(garden.organizationId, organizationId)));
+}
+
+// Returns whether there was an override to remove.
+export async function removeGardenPermission(
+  executor: Executor,
+  organizationId: string,
+  organizationMembershipId: string,
+  gardenId: string,
+) {
+  const removed = await executor
+    .delete(gardenPermission)
+    .where(
+      and(
+        eq(gardenPermission.organizationMembershipId, organizationMembershipId),
+        eq(gardenPermission.gardenId, gardenId),
+        inArray(
+          gardenPermission.organizationMembershipId,
+          executor
+            .select({ id: organizationMembership.id })
+            .from(organizationMembership)
+            .where(eq(organizationMembership.organizationId, organizationId)),
+        ),
+      ),
+    )
+    .returning({ gardenId: gardenPermission.gardenId });
+  return removed.length > 0;
+}
+
+// Used when a member is removed, so a later re-join starts from the plain organization role.
+export async function deleteGardenPermissionsForMembership(
+  executor: Executor,
+  organizationMembershipId: string,
+) {
+  await executor
+    .delete(gardenPermission)
+    .where(eq(gardenPermission.organizationMembershipId, organizationMembershipId));
+}
+
+// The organization that owns the garden. null for a personal garden, undefined if there is no such
+// garden.
+export async function findGardenOrganizationId(executor: Executor, gardenId: string) {
+  const [row] = await executor
+    .select({ organizationId: garden.organizationId })
+    .from(garden)
+    .where(eq(garden.id, gardenId));
+  return row?.organizationId;
+}
