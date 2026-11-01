@@ -153,6 +153,7 @@ A garden is personal (owned by one person) or belongs to an organization. A bed 
 | `GET /api/v1/gardens/:gardenId` | One garden | `view` |
 | `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) | `create_bed` |
 | `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first | `view` |
+| `GET /api/v1/garden-beds/qr/:qrIdentifier` | The bed a QR code names, the same response as by id | `view` |
 | `GET /api/v1/garden-beds/:gardenBedId` | One bed | `view` |
 | `PATCH /api/v1/garden-beds/:gardenBedId` | Changes a bed | `edit_bed` |
 | `DELETE /api/v1/garden-beds/:gardenBedId` | Deletes a bed and everything under it (`204`) | `edit_bed` |
@@ -169,7 +170,7 @@ Create a garden with a body like this (unknown fields are rejected). A bed takes
 | `description` | no | Up to 500 characters |
 | `organizationId` | no | Gardens only. Makes it an organization garden |
 
-`PATCH` takes `name` and `description`, sends only the fields to change and at least one. `description: null` clears it. A garden's `qrIdentifier` never changes when a bed is renamed.
+`PATCH` takes `name` and `description`, sends only the fields to change and at least one. `description: null` clears it. A bed's `qrIdentifier` never changes when the bed is renamed.
 
 Gardens and single beds include `capabilities`, the garden capabilities the caller holds on that garden (for example `["view", "create_bed", "edit_bed"]`), so a client can hide actions the caller can't use. The API still enforces them. A list of beds doesn't repeat them: use the garden's.
 
@@ -182,6 +183,20 @@ Rules these endpoints enforce:
 - Access for students through a classroom, and overrides on a single bed or planting, aren't applied yet. Only the owner, the member's role, and the garden override count.
 
 Other responses: `400` for an invalid body, query, cursor, or id, `401` for a missing or invalid access token, and `404` for an organization the caller isn't an active member of when creating an organization garden.
+
+#### Bed QR codes
+
+A bed's printed QR code holds this link, built by the mobile app from the bed's `qrIdentifier` (`mobile/src/features/gardens/qr-link.ts`):
+
+```text
+harvesttracker://beds/qr/<qrIdentifier>
+```
+
+- Printed labels outlive app versions, so this format must never change. A test locks it.
+- The code is drawn on the phone from the bed response; no endpoint generates it. Anyone with `view` on the bed can show and print it, since the code only names the bed.
+- The identifier never changes, so printing again gives the same code and old labels keep working. There is no way yet to replace a bed's code.
+- `GET /api/v1/garden-beds/qr/:qrIdentifier` finds the bed a code names. A code gives no extra access: it needs `view` on the bed, and a caller without it gets the same `404` as for a code that doesn't exist. A value that isn't a uuid gets `400`.
+- The app can't scan a code or open its link yet.
 
 ### Members, invites, and garden access
 

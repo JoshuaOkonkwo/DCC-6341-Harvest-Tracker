@@ -9,9 +9,15 @@ import type { GardenBedDetail } from "./types";
 jest.mock("./api");
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
+const mockPush = jest.fn();
 let mockCanGoBack = true;
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ replace: mockReplace, back: mockBack, canGoBack: () => mockCanGoBack }),
+  useRouter: () => ({
+    replace: mockReplace,
+    back: mockBack,
+    push: mockPush,
+    canGoBack: () => mockCanGoBack,
+  }),
 }));
 
 const getGardenBed = jest.mocked(api.getGardenBed);
@@ -59,6 +65,15 @@ describe("GardenBedScreen: viewing", () => {
 
     expect(screen.getByRole("button", { name: "Edit bed" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Delete bed" })).toBeTruthy();
+  });
+
+  it("opens the bed's QR code, also for someone who can only view", async () => {
+    getGardenBed.mockResolvedValue(bed({ capabilities: ["view"] }));
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "QR code" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/garden-beds/b-1/qr");
   });
 
   it("offers neither to someone who can only view", async () => {

@@ -2,6 +2,7 @@ import { httpError } from "../lib/httpError.js";
 import { inTransaction, type Executor } from "../repositories/executor.js";
 import {
   findGardenBed,
+  findGardenBedByQrIdentifier,
   insertGardenBed,
   listBedsInGarden,
   patchGardenBed,
@@ -57,6 +58,23 @@ export async function getGardenBed(userId: string, bedId: string) {
       userId,
       capability: "view",
       denied: "You do not have permission to see this garden bed.",
+    });
+    return { ...bed, capabilities };
+  });
+}
+
+// The bed a QR code names. A code gives no extra access: it takes the same view capability as
+// opening the bed by id, and someone without it can't tell the code belongs to a bed.
+export async function getGardenBedByQrIdentifier(userId: string, qrIdentifier: string) {
+  return inTransaction(async (tx) => {
+    const bed = await findGardenBedByQrIdentifier(tx, qrIdentifier);
+    if (!bed) throw httpError(404, BED_NOT_FOUND);
+    const { capabilities } = await requireGardenCapability(tx, {
+      gardenId: bed.gardenId,
+      userId,
+      capability: "view",
+      denied: "You do not have permission to see this garden bed.",
+      notFound: BED_NOT_FOUND,
     });
     return { ...bed, capabilities };
   });

@@ -11,6 +11,7 @@ const services = vi.hoisted(() => ({
   createGardenBed: vi.fn(),
   listGardenBeds: vi.fn(),
   getGardenBed: vi.fn(),
+  getGardenBedByQrIdentifier: vi.fn(),
   updateGardenBed: vi.fn(),
   deleteGardenBed: vi.fn(),
 }));
@@ -24,6 +25,7 @@ vi.mock("../../src/services/gardenBedService.js", () => ({
   createGardenBed: services.createGardenBed,
   listGardenBeds: services.listGardenBeds,
   getGardenBed: services.getGardenBed,
+  getGardenBedByQrIdentifier: services.getGardenBedByQrIdentifier,
   updateGardenBed: services.updateGardenBed,
   deleteGardenBed: services.deleteGardenBed,
 }));
@@ -33,6 +35,7 @@ import gardensRouter from "../../src/routes/gardens.js";
 
 const GARDEN = "44444444-4444-4444-8444-444444444444";
 const BED = "66666666-6666-4666-8666-666666666666";
+const QR = "77777777-7777-4777-8777-777777777777";
 const ORG = "11111111-1111-4111-8111-111111111111";
 
 // Fakes what the real auth middleware will do: set req.user when a user id is given.
@@ -61,6 +64,7 @@ describe("authentication", () => {
     ["post", `/api/v1/gardens/${GARDEN}/garden-beds`],
     ["get", `/api/v1/gardens/${GARDEN}/garden-beds`],
     ["get", `/api/v1/garden-beds/${BED}`],
+    ["get", `/api/v1/garden-beds/qr/${QR}`],
     ["patch", `/api/v1/garden-beds/${BED}`],
     ["delete", `/api/v1/garden-beds/${BED}`],
   ] as const)("%s %s needs a signed-in user", async (method, path) => {
@@ -240,6 +244,44 @@ describe("garden beds of a garden", () => {
   });
 });
 
+describe("GET /garden-beds/qr/:qrIdentifier", () => {
+  it("returns the bed the code names", async () => {
+    services.getGardenBedByQrIdentifier.mockResolvedValue({ id: BED, qrIdentifier: QR });
+
+    const res = await request(makeApp("u1")).get(`/api/v1/garden-beds/qr/${QR}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: BED, qrIdentifier: QR });
+    expect(services.getGardenBedByQrIdentifier).toHaveBeenCalledWith("u1", QR);
+    expect(services.getGardenBed).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["plain text", "not-a-code"],
+    ["a uuid with extra text", `${QR}-extra`],
+    ["a uuid cut short", QR.slice(0, 35)],
+    ["a whole QR link", encodeURIComponent(`harvesttracker://beds/qr/${QR}`)],
+    ["SQL", encodeURIComponent("' OR 1=1 --")],
+  ])("returns 400 for %s", async (_name, code) => {
+    const res = await request(makeApp("u1")).get(`/api/v1/garden-beds/qr/${code}`);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "Invalid QR code" });
+    expect(services.getGardenBedByQrIdentifier).not.toHaveBeenCalled();
+  });
+
+  it("passes a 404 through", async () => {
+    services.getGardenBedByQrIdentifier.mockRejectedValue(
+      Object.assign(new Error("Garden bed not found."), { status: 404 }),
+    );
+
+    const res = await request(makeApp("u1")).get(`/api/v1/garden-beds/qr/${QR}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Garden bed not found." });
+  });
+});
+
 describe("/garden-beds/:gardenBedId", () => {
   it("GET returns the bed", async () => {
     services.getGardenBed.mockResolvedValue({ id: BED, capabilities: ["view"] });
@@ -276,6 +318,7 @@ describe("/garden-beds/:gardenBedId", () => {
     ["an empty name", { name: "  " }],
     ["a name over 100 characters", { name: "x".repeat(101) }],
     ["unknown fields", { name: "Bed A", gardenId: GARDEN }],
+    ["a new QR identifier", { name: "Bed A", qrIdentifier: QR }],
   ])("PATCH returns 400 for %s", async (_name, body) => {
     const res = await request(makeApp("u1")).patch(`/api/v1/garden-beds/${BED}`).send(body);
 

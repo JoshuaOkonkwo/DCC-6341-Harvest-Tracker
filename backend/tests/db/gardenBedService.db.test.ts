@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "../../src/db/index.js";
-import { setGardenPermission } from "../../src/repositories/gardenPermissionRepository.js";
+import {
+  removeGardenPermission,
+  setGardenPermission,
+} from "../../src/repositories/gardenPermissionRepository.js";
 import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.js";
 import {
   createGardenBed,
   deleteGardenBed,
   getGardenBed,
+  getGardenBedByQrIdentifier,
   listGardenBeds,
   updateGardenBed,
 } from "../../src/services/gardenBedService.js";
@@ -112,6 +116,107 @@ describe("createGardenBed", () => {
     ]);
 
     expect(statuses).toEqual([404, 404, 404, 404]);
+  });
+});
+
+describe("getGardenBedByQrIdentifier", () => {
+  it("finds the bed the code names, with what the caller may do", async () => {
+    const { ownerId, garden } = await personalGardenSetup();
+    const bed = await createGardenBed(ownerId, garden.id, { name: "Bed A" });
+    await createGardenBed(ownerId, garden.id, { name: "Bed B" });
+
+    const found = await getGardenBedByQrIdentifier(ownerId, bed.qrIdentifier);
+
+    expect(found).toMatchObject({ id: bed.id, name: "Bed A", qrIdentifier: bed.qrIdentifier });
+    expect(found.capabilities).toContain("edit_bed");
+  });
+
+  it("still finds the bed after it is renamed", async () => {
+    const { ownerId, garden } = await personalGardenSetup();
+    const bed = await createGardenBed(ownerId, garden.id, { name: "Bed A" });
+    await updateGardenBed(ownerId, bed.id, { name: "Raised bed" });
+
+    const found = await getGardenBedByQrIdentifier(ownerId, bed.qrIdentifier);
+
+    expect(found).toMatchObject({ id: bed.id, name: "Raised bed" });
+  });
+
+  it("still finds the bed after its description changes", async () => {
+    const { ownerId, garden } = await personalGardenSetup();
+    const bed = await createGardenBed(ownerId, garden.id, { name: "Bed A" });
+    await updateGardenBed(ownerId, bed.id, { description: "Shady" });
+
+    const found = await getGardenBedByQrIdentifier(ownerId, bed.qrIdentifier);
+
+    expect(found).toMatchObject({ id: bed.id, description: "Shady" });
+  });
+
+  it("stops finding a bed once it is deleted", async () => {
+    const { ownerId, garden } = await personalGardenSetup();
+    const bed = await createGardenBed(ownerId, garden.id, { name: "Bed A" });
+    await deleteGardenBed(ownerId, bed.id);
+
+    expect(await errorStatus(getGardenBedByQrIdentifier(ownerId, bed.qrIdentifier))).toBe(404);
+  });
+
+  it("gives an organization member no more than their role, and no way to edit", async () => {
+    const { managerId, member, garden } = await organizationGardenSetup();
+    const bed = await createGardenBed(managerId, garden.id, { name: "Bed A" });
+
+    const found = await getGardenBedByQrIdentifier(member, bed.qrIdentifier);
+
+    expect(found.id).toBe(bed.id);
+    expect(found.capabilities).toEqual(["view"]);
+    expect(await errorStatus(updateGardenBed(member, found.id, { name: "Nope" }))).toBe(403);
+  });
+
+  it("follows a garden override, and stops working when it is removed", async () => {
+    const { managerId, organization, garden } = await organizationGardenSetup();
+    const bed = await createGardenBed(managerId, garden.id, { name: "Bed A" });
+    const studentId = await fixtures.user("Priya", "Nair");
+    const membership = await fixtures.member(organization.id, studentId, "Student");
+    await setGardenPermission(db, organization.id, {
+      organizationMembershipId: membership.id,
+      gardenId: garden.id,
+      resourceRoleId: await roleId("Contributor"),
+    });
+
+    const found = await getGardenBedByQrIdentifier(studentId, bed.qrIdentifier);
+    await removeGardenPermission(db, organization.id, membership.id, garden.id);
+
+    expect(found.id).toBe(bed.id);
+    expect(await errorStatus(getGardenBedByQrIdentifier(studentId, bed.qrIdentifier))).toBe(404);
+  });
+
+  it("never opens a bed in someone else's personal garden", async () => {
+    const { ownerId, garden } = await personalGardenSetup();
+    const { managerId } = await organizationGardenSetup();
+    const bed = await createGardenBed(ownerId, garden.id, { name: "Bed A" });
+
+    expect(await errorStatus(getGardenBedByQrIdentifier(managerId, bed.qrIdentifier))).toBe(404);
+  });
+
+  it("doesn't treat a bed's id as its code", async () => {
+    const { ownerId, garden } = await personalGardenSetup();
+    const bed = await createGardenBed(ownerId, garden.id, { name: "Bed A" });
+
+    expect(await errorStatus(getGardenBedByQrIdentifier(ownerId, bed.id))).toBe(404);
+  });
+
+  it("answers the same for a bed the caller can't see as for a code that doesn't exist", async () => {
+    const { managerId, student, outsider, garden } = await organizationGardenSetup();
+    const bed = await createGardenBed(managerId, garden.id, { name: "Greenhouse bed" });
+
+    const statuses = await Promise.all([
+      errorStatus(getGardenBedByQrIdentifier(student, bed.qrIdentifier)),
+      errorStatus(getGardenBedByQrIdentifier(outsider, bed.qrIdentifier)),
+      errorStatus(getGardenBedByQrIdentifier(outsider, MISSING_ID)),
+    ]);
+
+    expect(statuses).toEqual([404, 404, 404]);
+    expect(await errorMessage(getGardenBedByQrIdentifier(outsider, bed.qrIdentifier))).toBe(
+      await errorMessage(getGardenBedByQrIdentifier(outsider, MISSING_ID)),
+    );
   });
 });
 
