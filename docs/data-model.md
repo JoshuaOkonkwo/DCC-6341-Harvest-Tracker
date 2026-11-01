@@ -524,7 +524,15 @@ created_at
 updated_at
 ```
 
-`status` tracks the lifecycle independently of harvests. A planting stays `active` through any number of harvests; the user sets it to `completed`, with `ended_at`, when it is finished.
+`status` tracks the lifecycle independently of harvests. It starts as `active` unless another status is given. A planting stays `active` through any number of harvests; the user sets it to `completed`, with `ended_at`, when it is finished.
+
+The database enforces these rules:
+
+- `ended_at` is set when `status` is `completed`, and empty otherwise.
+- `initial_quantity` is greater than 0.
+- `expected_yield_quantity` and `expected_yield_unit` are set together or both empty, and the quantity is greater than 0.
+
+A planting has one `variety`. Two varieties in the same bed are two plantings, which also keeps their harvests separate.
 
 ```text
 GARDEN_BED --- contains === PLANTING
