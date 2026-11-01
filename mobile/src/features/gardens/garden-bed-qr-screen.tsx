@@ -80,8 +80,8 @@ export function GardenBedQrScreen({ gardenBedId }: { gardenBedId: string }) {
       </Card>
 
       <Text style={styles.hint}>
-        Print this label and attach it to the bed. Scanning it opens the bed for anyone who can see
-        it. The code never changes, so you can print it again at any time.
+        Print this label and attach it to the bed. The code never changes, so you can print it again
+        at any time.
       </Text>
 
       <Button
