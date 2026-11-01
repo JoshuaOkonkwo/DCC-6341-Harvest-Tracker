@@ -3,7 +3,12 @@ import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
 import { descriptionField, nameField } from "../lib/fieldRules.js";
 import { parseBody, parseId } from "../lib/requestInput.js";
-import { deleteGardenBed, getGardenBed, updateGardenBed } from "../services/gardenBedService.js";
+import {
+  deleteGardenBed,
+  getGardenBed,
+  getGardenBedByQrIdentifier,
+  updateGardenBed,
+} from "../services/gardenBedService.js";
 
 // One garden bed by id. Mounted at /api/v1/garden-beds. A bed is created and listed through its
 // garden, in gardens.ts.
@@ -19,6 +24,11 @@ const updateGardenBedBody = z
   });
 
 const router = Router();
+
+router.get("/qr/:qrIdentifier", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  res.json(await getGardenBedByQrIdentifier(userId, parseId(req.params.qrIdentifier, "QR code")));
+});
 
 router.get("/:gardenBedId", async (req, res) => {
   const userId = getAuthenticatedUserId(req);

@@ -12,6 +12,7 @@ describe("garden endpoints require authentication", () => {
     ["post", `/api/v1/gardens/${ID}/garden-beds`],
     ["get", `/api/v1/gardens/${ID}/garden-beds`],
     ["get", `/api/v1/garden-beds/${ID}`],
+    ["get", `/api/v1/garden-beds/qr/${ID}`],
     ["patch", `/api/v1/garden-beds/${ID}`],
     ["delete", `/api/v1/garden-beds/${ID}`],
   ] as const)("%s %s is rejected without a token", async (method, path) => {

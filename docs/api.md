@@ -153,6 +153,7 @@ A garden is personal (owned by one person) or belongs to an organization. A bed 
 | `GET /api/v1/gardens/:gardenId` | One garden | `view` |
 | `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) | `create_bed` |
 | `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first | `view` |
+| `GET /api/v1/garden-beds/qr/:qrIdentifier` | The bed a QR code names, the same response as by id | `view` |
 | `GET /api/v1/garden-beds/:gardenBedId` | One bed | `view` |
 | `PATCH /api/v1/garden-beds/:gardenBedId` | Changes a bed | `edit_bed` |
 | `DELETE /api/v1/garden-beds/:gardenBedId` | Deletes a bed and everything under it (`204`) | `edit_bed` |
@@ -192,9 +193,10 @@ harvesttracker://beds/qr/<qrIdentifier>
 ```
 
 - Printed labels outlive app versions, so this format must never change. A test locks it.
-- The code is drawn on the phone from the bed response; there is no QR endpoint. Anyone with `view` on the bed can show and print it, since the code only names the bed: opening a scanned code will still need `view` on the bed.
+- The code is drawn on the phone from the bed response; no endpoint generates it. Anyone with `view` on the bed can show and print it, since the code only names the bed.
 - The identifier never changes, so printing again gives the same code and old labels keep working. There is no way yet to replace a bed's code.
-- Looking a bed up by its `qrIdentifier` (for scanning) isn't built yet.
+- `GET /api/v1/garden-beds/qr/:qrIdentifier` finds the bed a code names. A code gives no extra access: it needs `view` on the bed, and a caller without it gets the same `404` as for a code that doesn't exist. A value that isn't a uuid gets `400`.
+- The app can't scan a code or open its link yet.
 
 ### Members, invites, and garden access
 

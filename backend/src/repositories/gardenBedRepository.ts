@@ -24,6 +24,14 @@ export async function findGardenBed(executor: Executor, bedId: string) {
   return found;
 }
 
+export async function findGardenBedByQrIdentifier(executor: Executor, qrIdentifier: string) {
+  const [found] = await executor
+    .select()
+    .from(gardenBed)
+    .where(eq(gardenBed.qrIdentifier, qrIdentifier));
+  return found;
+}
+
 // A garden's beds, oldest first.
 export async function listBedsInGarden(
   executor: Executor,
