@@ -178,7 +178,7 @@ Rules these endpoints enforce:
 
 - A caller who can't see a garden, or a bed in it, gets `404`, the same as for one that doesn't exist, so private gardens aren't revealed. That includes someone whose role has no `view` (a Student) and anyone who isn't the owner of a personal garden.
 - A caller who can see it but lacks the capability gets `403`.
-- Deleting a bed removes everything under it. Plantings, photos and the rest are removed by their own tables as those arrive.
+- Deleting a bed removes everything under it, including the Storage files of its plantings' photos. If Storage fails, the bed is kept and the delete can be retried. The rest are removed by their own tables as those arrive.
 - There is no endpoint yet to change or delete a garden.
 - Access for students through a classroom, and overrides on a single bed or planting, aren't applied yet. Only the owner, the member's role, and the garden override count.
 
@@ -197,6 +197,30 @@ harvesttracker://beds/qr/<qrIdentifier>
 - The identifier never changes, so printing again gives the same code and old labels keep working. There is no way yet to replace a bed's code.
 - `GET /api/v1/garden-beds/qr/:qrIdentifier` finds the bed a code names. A code gives no extra access: it needs `view` on the bed, and a caller without it gets the same `404` as for a code that doesn't exist. A value that isn't a uuid gets `400`.
 - The app can't scan a code or open its link yet.
+
+### Planting photos
+
+| Endpoint | What it does | Needs |
+| --- | --- | --- |
+| `POST /api/v1/plantings/:plantingId/photo-uploads` | Records a pending file and returns where to upload it (`201`) | `upload_photo` |
+| `POST /api/v1/plantings/:plantingId/photos` | Checks the upload and attaches it to the planting (`201`) | `upload_photo` |
+| `GET /api/v1/plantings/:plantingId/photos` | Lists the planting's photos with links to view them, oldest first | `view` |
+| `DELETE /api/v1/photos/:photoId` | Deletes the photo and its file (`204`) | `edit_planting`, or having added the photo |
+
+To add a photo:
+
+1. Send `POST .../photo-uploads` with `filename` (1 to 255 characters), `mediaType` (`image/jpeg` or `image/png`), and `byteSize` (up to `PHOTO_MAX_BYTES`, 10 MB by default). The response is `{ "storedFileId": "…", "uploadUrl": "…" }`.
+2. Send the file to `uploadUrl` with `PUT` and a matching `Content-Type`.
+3. Send `POST .../photos` with `storedFileId` and an optional `caption` (up to 500 characters).
+
+Rules these endpoints enforce:
+
+- A caller who can't see the planting or photo gets `404`, the same as for one that doesn't exist. A caller who can see it but lacks the capability gets `403`.
+- Only the person who started an upload can attach it, and only to the planting it was started for. Anyone else gets `404`.
+- Attaching a file that hasn't arrived gets `409`, and so does attaching one twice. A file whose size or type doesn't match what was promised gets `400`, and the file is removed.
+- The API checks the declared type and size. It doesn't open the file to confirm it is really an image.
+- View links last 15 minutes and aren't stored, so ask for the list again once one expires. `url` is `null` if Storage can't find the file.
+- A pending upload that is never attached stays until its bed is deleted. Nothing removes them sooner yet.
 
 ### Members, invites, and garden access
 

@@ -727,6 +727,10 @@ created_at
 
 **Constraint:** exactly one of `planting_id`, `growth_observation_id`, and `harvest_id` is set. The uploader is `STORED_FILE.uploaded_by_user_id`.
 
+Only `planting_id` exists so far, and it is required. The other two, and this constraint, arrive with the growth observation and harvest tables.
+
+A stored file with no photo pointing at it is a pending upload. A photo's file is stored at `plantings/<planting_id>/<random id>.<extension>`, so a pending file can still be traced to its planting.
+
 ```text
 STORED_FILE --- backs === PHOTO
               1       1
