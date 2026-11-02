@@ -1,4 +1,5 @@
 import { httpError } from "../lib/httpError.js";
+import { PHOTO_BUCKET, removePhotoFiles } from "../lib/photoStorage.js";
 import { inTransaction, type Executor } from "../repositories/executor.js";
 import {
   findGardenBed,
@@ -10,6 +11,7 @@ import {
   type GardenBedChanges,
 } from "../repositories/gardenBedRepository.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
+import { listStoredFilesInBed, removeStoredFiles } from "../repositories/storedFileRepository.js";
 import { requireGardenCapability } from "./gardenAccess.js";
 
 export type GardenBedPage = { limit: number; after?: PageCursor };
@@ -114,6 +116,14 @@ export async function deleteGardenBed(userId: string, bedId: string) {
       capability: "edit_bed",
       denied: "You do not have permission to delete this garden bed.",
     });
+    const files = await listStoredFilesInBed(tx, bed.id, PHOTO_BUCKET);
     if (!(await removeGardenBed(tx, bed.id))) throw httpError(404, BED_NOT_FOUND);
+    await removeStoredFiles(
+      tx,
+      files.map((file) => file.id),
+    );
+    // Storage is outside the database, so deleting the bed can't remove the files by itself. This
+    // goes last: if Storage fails, the transaction undoes the rest and the delete can be retried.
+    await removePhotoFiles(files.map((file) => file.storageObjectKey));
   });
 }
