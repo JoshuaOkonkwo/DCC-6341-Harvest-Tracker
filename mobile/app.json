@@ -34,7 +34,15 @@
         }
       ],
       "expo-sqlite",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Harvest Tracker uses your photos so you can add them to your plantings.",
+          "cameraPermission": "Harvest Tracker uses your camera so you can take photos of your plantings.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

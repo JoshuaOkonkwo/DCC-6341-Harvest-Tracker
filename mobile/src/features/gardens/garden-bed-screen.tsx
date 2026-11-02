@@ -11,6 +11,7 @@ import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
 import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
+import { PlantingList } from "@/features/plantings/planting-list";
 import { useAction } from "@/hooks/use-action";
 import { useResource } from "@/hooks/use-resource";
 
@@ -139,6 +140,10 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
           />
           {deleting.error ? <ErrorNote message={deleting.error} /> : null}
         </Card>
+      ) : null}
+
+      {mode === "viewing" ? (
+        <PlantingList gardenBedId={id} capabilities={bed.capabilities} />
       ) : null}
     </Screen>
   );

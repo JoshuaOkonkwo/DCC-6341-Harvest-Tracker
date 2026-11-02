@@ -7,6 +7,8 @@ import { GardenBedScreen } from "./garden-bed-screen";
 import type { GardenBedDetail } from "./types";
 
 jest.mock("./api");
+// The list has its own tests.
+jest.mock("@/features/plantings/planting-list", () => ({ PlantingList: () => null }));
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
 const mockPush = jest.fn();
