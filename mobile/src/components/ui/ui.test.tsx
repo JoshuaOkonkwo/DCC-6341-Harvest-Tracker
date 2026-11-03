@@ -4,11 +4,14 @@ import { StyleSheet } from "react-native";
 import { Button } from "./button";
 import { ConfirmPanel } from "./confirm-panel";
 import { ErrorNote } from "./error-note";
+import { FormSection } from "./form-section";
 import { LoadFailed } from "./load-failed";
 import { LoadingNote } from "./loading-note";
 import { OptionPicker } from "./option-picker";
+import { SuccessDialog } from "./success-dialog";
 import { SuccessNote } from "./success-note";
 import { TextField } from "./text-field";
+import { Toggle } from "./toggle";
 
 describe("Button", () => {
   it("calls onPress when pressed", async () => {
@@ -234,5 +237,90 @@ describe("SuccessNote", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent(/Changes saved\.$/);
     expect(screen.getByRole("alert").props.accessibilityLiveRegion).toBe("polite");
+  });
+});
+
+describe("Toggle", () => {
+  it("is a switch that says whether it is on, and flips when pressed", async () => {
+    const onChange = jest.fn();
+    const { rerender } = await render(
+      <Toggle label="Public organization" value={false} onChange={onChange} />,
+    );
+
+    const toggle = screen.getByRole("switch", { name: "Public organization" });
+    expect(toggle).not.toBeChecked();
+    await fireEvent.press(toggle);
+    expect(onChange).toHaveBeenCalledWith(true);
+
+    await rerender(<Toggle label="Public organization" value onChange={onChange} />);
+    expect(screen.getByRole("switch", { name: "Public organization" })).toBeChecked();
+  });
+
+  it("shows what turning it on does", async () => {
+    await render(
+      <Toggle label="Reminders" description="Get a nudge to water." value onChange={jest.fn()} />,
+    );
+
+    expect(screen.getByText("Get a nudge to water.")).toBeTruthy();
+  });
+
+  it("ignores presses when disabled", async () => {
+    const onChange = jest.fn();
+    await render(<Toggle label="Reminders" value={false} onChange={onChange} disabled />);
+
+    await fireEvent.press(screen.getByRole("switch", { name: "Reminders" }));
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("SuccessDialog", () => {
+  it("confirms the result and offers one way forward", async () => {
+    const onAction = jest.fn();
+    await render(
+      <SuccessDialog
+        visible
+        title="Organization created"
+        outcome="You are the manager of this organization."
+        detail="Invite people whenever you're ready."
+        actionLabel="Continue"
+        onAction={onAction}
+      />,
+    );
+
+    expect(screen.getByRole("header", { name: "Organization created" })).toBeTruthy();
+    expect(screen.getByText("You are the manager of this organization.")).toBeTruthy();
+    expect(screen.getByText("Invite people whenever you're ready.")).toBeTruthy();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows nothing until it is visible", async () => {
+    await render(
+      <SuccessDialog
+        visible={false}
+        title="Organization created"
+        outcome="You are the manager of this organization."
+        actionLabel="Continue"
+        onAction={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByText("Organization created")).toBeNull();
+  });
+});
+
+describe("FormSection", () => {
+  it("heads a group of fields with its title and purpose", async () => {
+    await render(
+      <FormSection title="Members" description="Invited members count toward the limit.">
+        <TextField label="Member limit" value="" onChangeText={jest.fn()} />
+      </FormSection>,
+    );
+
+    expect(screen.getByRole("header", { name: "Members" })).toBeTruthy();
+    expect(screen.getByText("Invited members count toward the limit.")).toBeTruthy();
+    expect(screen.getByLabelText("Member limit")).toBeTruthy();
   });
 });

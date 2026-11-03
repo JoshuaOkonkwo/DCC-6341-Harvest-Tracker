@@ -9,7 +9,11 @@ export const Palette = {
   pageBackground: "#F3F8F2",
   paleGreen: "#EDF6EC",
   selectedGreen: "#DCEEDB",
+  greenHighlight: "#CDE5D0",
+  softGreen: "#EAF4EC",
   white: "#FFFFFF",
+  // The forest green at 60% opacity, behind dialogs. See ui-spec.md, section 6.
+  scrim: "#173B2A99",
   errorText: "#8F3F37",
   destructive: "#A24B43",
   errorOutline: "#B85448",
