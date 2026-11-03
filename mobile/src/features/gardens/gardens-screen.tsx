@@ -20,7 +20,8 @@ import { ownerLabel } from "./garden-form";
 const loadPage = (cursor?: string) => listGardens({ cursor });
 
 // The gardens the person can see: their own, and the organization gardens they can view. Creating
-// one is the header's action, or the empty state's main button when there are none yet.
+// one is the header's action, or the empty state's main button when there are none yet. Scanning a
+// bed's QR code opens that bed, so someone at the bed doesn't have to find it in the list.
 export function GardensScreen() {
   const router = useRouter();
   const gardens = usePagedResource(loadPage);
@@ -57,6 +58,11 @@ export function GardensScreen() {
 
   return (
     <Screen header={header}>
+      <Button
+        label="Scan a bed's QR code"
+        variant="secondary"
+        onPress={() => router.push("/scan")}
+      />
       {/* A refresh that failed. The gardens below are from before it. */}
       {gardens.error ? (
         <LoadFailed message={gardens.error.message} onRetry={gardens.reload} />
