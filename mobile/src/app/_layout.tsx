@@ -77,6 +77,9 @@ function RootNavigator() {
         <Stack.Screen name="gardens/[gardenId]/garden-beds/new" />
         <Stack.Screen name="garden-beds/[gardenBedId]/index" />
         <Stack.Screen name="garden-beds/[gardenBedId]/qr" />
+        <Stack.Screen name="organizations/new" />
+        <Stack.Screen name="organizations/[organizationId]/index" />
+        <Stack.Screen name="organizations/[organizationId]/settings" />
         <Stack.Screen name="organizations/[organizationId]/members" />
         <Stack.Screen name="organizations/[organizationId]/invites" />
       </Stack.Protected>

@@ -1,12 +1,20 @@
 import { render, screen } from "@testing-library/react-native";
 
 import GardenAccessRoute from "@/app/gardens/[gardenId]/access";
+import OrganizationRoute from "@/app/organizations/[organizationId]/index";
 import InvitesRoute from "@/app/organizations/[organizationId]/invites";
 import MembersRoute from "@/app/organizations/[organizationId]/members";
+import OrganizationSettingsRoute from "@/app/organizations/[organizationId]/settings";
+import NewOrganizationRoute from "@/app/organizations/new";
+import OrganizationsTab from "@/app/(tabs)/organizations";
 import { GardenAccessScreen } from "@/features/gardens/garden-access-screen";
 
 import { InvitesScreen } from "./invites-screen";
 import { MembersScreen } from "./members-screen";
+import { NewOrganizationScreen } from "./new-organization-screen";
+import { OrganizationScreen } from "./organization-screen";
+import { OrganizationSettingsScreen } from "./organization-settings-screen";
+import { OrganizationsScreen } from "./organizations-screen";
 
 const mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
@@ -17,6 +25,12 @@ jest.mock("expo-router", () => ({
 // The screens have their own tests. Here they only record what the routes pass them.
 jest.mock("./members-screen", () => ({ MembersScreen: jest.fn(() => null) }));
 jest.mock("./invites-screen", () => ({ InvitesScreen: jest.fn(() => null) }));
+jest.mock("./organizations-screen", () => ({ OrganizationsScreen: jest.fn(() => null) }));
+jest.mock("./new-organization-screen", () => ({ NewOrganizationScreen: jest.fn(() => null) }));
+jest.mock("./organization-screen", () => ({ OrganizationScreen: jest.fn(() => null) }));
+jest.mock("./organization-settings-screen", () => ({
+  OrganizationSettingsScreen: jest.fn(() => null),
+}));
 jest.mock("@/features/gardens/garden-access-screen", () => ({
   GardenAccessScreen: jest.fn(() => null),
 }));
@@ -32,6 +46,34 @@ beforeEach(() => {
 });
 
 describe("routes", () => {
+  it("shows the person's organizations on the Organizations tab", async () => {
+    await render(<OrganizationsTab />);
+
+    expect(OrganizationsScreen).toHaveBeenCalled();
+  });
+
+  it("creates an organization at /organizations/new", async () => {
+    await render(<NewOrganizationRoute />);
+
+    expect(NewOrganizationScreen).toHaveBeenCalled();
+  });
+
+  it("shows an organization at /organizations/:organizationId", async () => {
+    mockParams.organizationId = "org-9";
+
+    await render(<OrganizationRoute />);
+
+    expect(lastProps(OrganizationScreen)).toEqual({ organizationId: "org-9" });
+  });
+
+  it("shows an organization's settings at /organizations/:organizationId/settings", async () => {
+    mockParams.organizationId = "org-9";
+
+    await render(<OrganizationSettingsRoute />);
+
+    expect(lastProps(OrganizationSettingsScreen)).toEqual({ organizationId: "org-9" });
+  });
+
   it("shows an organization's members at /organizations/:organizationId/members", async () => {
     mockParams.organizationId = "org-9";
 
