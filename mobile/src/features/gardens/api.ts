@@ -57,6 +57,12 @@ export function getGardenBed(gardenBedId: string) {
   return apiRequest<GardenBedDetail>(`/garden-beds/${gardenBedId}`);
 }
 
+// The bed a scanned QR code names. A bed the person can't see is a 404, the same as one that
+// doesn't exist.
+export function getGardenBedByQrIdentifier(qrIdentifier: string) {
+  return apiRequest<GardenBedDetail>(`/garden-beds/qr/${encodeURIComponent(qrIdentifier)}`);
+}
+
 // A field left out stays as it is. A null description clears it.
 export function updateGardenBed(
   gardenBedId: string,

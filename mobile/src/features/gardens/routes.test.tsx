@@ -6,6 +6,7 @@ import GardenRoute from "@/app/gardens/[gardenId]/index";
 import NewGardenBedRoute from "@/app/gardens/[gardenId]/garden-beds/new";
 import GardenBedRoute from "@/app/garden-beds/[gardenBedId]/index";
 import GardenBedQrRoute from "@/app/garden-beds/[gardenBedId]/qr";
+import ScanRoute from "@/app/scan";
 
 import { GardenBedQrScreen } from "./garden-bed-qr-screen";
 import { GardenBedScreen } from "./garden-bed-screen";
@@ -13,6 +14,7 @@ import { GardenScreen } from "./garden-screen";
 import { GardensScreen } from "./gardens-screen";
 import { NewGardenBedScreen } from "./new-garden-bed-screen";
 import { NewGardenScreen } from "./new-garden-screen";
+import { ScanBedScreen } from "./scan-bed-screen";
 
 const mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
@@ -27,6 +29,7 @@ jest.mock("./garden-screen", () => ({ GardenScreen: jest.fn(() => null) }));
 jest.mock("./new-garden-bed-screen", () => ({ NewGardenBedScreen: jest.fn(() => null) }));
 jest.mock("./garden-bed-screen", () => ({ GardenBedScreen: jest.fn(() => null) }));
 jest.mock("./garden-bed-qr-screen", () => ({ GardenBedQrScreen: jest.fn(() => null) }));
+jest.mock("./scan-bed-screen", () => ({ ScanBedScreen: jest.fn(() => null) }));
 
 function lastProps(screenComponent: unknown) {
   const calls = jest.mocked(screenComponent as jest.Mock).mock.calls;
@@ -89,5 +92,11 @@ describe("garden routes", () => {
     await render(<GardenBedQrRoute />);
 
     expect(lastProps(GardenBedQrScreen)).toEqual({ gardenBedId: "b-7" });
+  });
+
+  it("scans a bed's QR code at /scan", async () => {
+    await render(<ScanRoute />);
+
+    expect(ScanBedScreen).toHaveBeenCalled();
   });
 });
