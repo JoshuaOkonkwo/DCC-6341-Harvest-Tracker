@@ -71,6 +71,13 @@
       "when": 1793561772545,
       "tag": "0009_create-planting-table",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793576761308,
+      "tag": "0010_create-photo-tables",
+      "breakpoints": true
     }
   ]
 }

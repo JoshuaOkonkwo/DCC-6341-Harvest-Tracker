@@ -1,3 +1,4 @@
+import { AuthRetryableFetchError } from "@supabase/supabase-js";
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -52,6 +53,21 @@ describe("requireAuth", () => {
 
     expect(res.status).toBe(401);
     expect(res.body).toEqual(unauthorized);
+  });
+
+  it("returns 503, not 401, when Supabase can't be reached", async () => {
+    getClaims.mockResolvedValue({
+      data: null,
+      error: new AuthRetryableFetchError("fetch failed", 0),
+    });
+    // The error handler logs every 5xx; keep the test output clean.
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await request(makeApp()).get("/whoami").set("Authorization", "Bearer good");
+    consoleError.mockRestore();
+
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ error: "Internal server error" });
   });
 
   it("rejects verified claims that have no user id", async () => {

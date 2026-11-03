@@ -35,6 +35,7 @@ Errors use standard HTTP status codes and a single body shape:
 | `404` | The resource doesn't exist, **or** the caller isn't allowed to see it |
 | `409` | The request conflicts with current state (duplicate membership, member limit reached, removing the last manager) |
 | `500` | Unexpected server error — the message is always the generic `"Internal server error"` and details are only logged |
+| `503` | A service the API depends on (e.g. Supabase Auth while checking a token) couldn't be reached. Safe to retry; the message is the same generic one as `500` |
 
 Returning `404` for resources the caller can't see avoids revealing that private records exist. Messages may name invalid fields but must never reveal private data.
 
@@ -77,6 +78,55 @@ Every route needs input validation, authorization, and tests.
 
 ## Endpoints
 
+### Get your profile
+
+`GET /api/v1/me`
+
+Returns the caller's profile. Requires authentication.
+
+```json
+{
+  "id": "8ed216a7-27bb-4afe-a3eb-5b57b8fc3a32",
+  "firstName": "Maya",
+  "lastName": "Chen",
+  "createdAt": "2026-10-25T14:03:00.000Z",
+  "updatedAt": "2026-10-25T14:03:00.000Z"
+}
+```
+
+Responses:
+
+- `200`: the caller's profile
+- `401`: missing or invalid access token
+- `404`: the caller has no profile
+
+### Create your profile if missing
+
+`POST /api/v1/me`
+
+A fallback for a missing profile. The database creates the profile at sign-up (see [data-model.md](data-model.md#1-profile)), so this normally returns the existing profile unchanged. Idempotent: it never overwrites an existing profile. Requires authentication.
+
+Request body (unknown fields are rejected):
+
+```json
+{
+  "firstName": "Maya",
+  "lastName": "Chen"
+}
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `firstName` | yes | 1 to 100 characters, whitespace trimmed |
+| `lastName` | yes | 1 to 100 characters, whitespace trimmed |
+
+Responses:
+
+- `201`: the profile was created
+- `200`: the profile already existed; it is returned unchanged
+- `400`: invalid body or unknown fields. The message names each invalid field
+- `401`: missing or invalid access token
+
 ### Create an organization
 
 `POST /api/v1/organizations`
@@ -97,11 +147,11 @@ Request body (unknown fields are rejected):
 
 | Field | Required | Notes |
 | --- | --- | --- |
-| `name` | yes | 1 to 100 characters, whitespace trimmed |
+| `name` | yes | 1 to 75 characters, whitespace trimmed |
 | `organizationType` | yes | `standard` or `educational` |
 | `description` | no | Up to 500 characters |
 | `isPublic` | no | Defaults to `false` |
-| `memberLimit` | no | Whole number, at least 1. Omit for no limit |
+| `memberLimit` | no | Whole number, from 1 to 2147483647. Omit for no limit |
 
 Responses:
 
@@ -113,7 +163,7 @@ Responses:
 
 `PATCH /api/v1/organizations/:organizationId`
 
-Changes an organization's settings. Only an `active` member with the `Manager` role can do this. Requires authentication. Send only the fields to change, and at least one (unknown fields are rejected).
+Changes an organization's settings. Only an `active` member whose role has the `manage_members` capability can do this (Manager and Educator today). Requires authentication. Send only the fields to change, and at least one (unknown fields are rejected).
 
 ```json
 {
@@ -127,10 +177,10 @@ Changes an organization's settings. Only an `active` member with the `Manager` r
 
 | Field | Notes |
 | --- | --- |
-| `name` | 1 to 100 characters, whitespace trimmed |
+| `name` | 1 to 75 characters, whitespace trimmed. Only checked when sent, so an older organization with a longer name can still change other settings |
 | `description` | Up to 500 characters. `null` clears it |
 | `isPublic` | `true` or `false` |
-| `memberLimit` | Whole number, at least 1. `null` removes the limit. Can't be lower than the number of `invited` and `active` members |
+| `memberLimit` | Whole number, from 1 to 2147483647. `null` removes the limit. Can't be lower than the number of `invited` and `active` members |
 | `organizationType` | `standard` or `educational`. A standard organization can be changed to educational, but an educational one can't be changed back |
 
 Responses:
@@ -138,9 +188,55 @@ Responses:
 - `200`: the updated organization
 - `400`: invalid id or body, unknown fields, or an empty body. The message names each invalid field
 - `401`: missing or invalid access token
-- `403`: the caller is a member but not a manager
+- `403`: the caller is an active member whose role doesn't have `manage_members`
 - `404`: the organization doesn't exist, or the caller isn't a member
 - `409`: the member limit is lower than the current number of invited and active members, or an educational organization was changed back to standard
+
+### List your organizations
+
+`GET /api/v1/organizations`
+
+Lists the organizations the caller is an `active` member of, newest first. Invited and removed memberships aren't included. Requires authentication. Takes `?limit=` (1 to 100, default 20) and `?cursor=`, and returns `{ "items": [...], "nextCursor": "..." | null }`. Each item has the same shape as [one organization](#get-an-organization).
+
+Responses:
+
+- `200`: a page of organizations (empty when the caller belongs to none)
+- `400`: an invalid `limit` or `cursor`
+- `401`: missing or invalid access token
+
+### Get an organization
+
+`GET /api/v1/organizations/:organizationId`
+
+Returns one organization the caller is an `active` member of. Requires authentication.
+
+```json
+{
+  "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "name": "Garden Club",
+  "description": null,
+  "organizationType": "standard",
+  "isPublic": false,
+  "memberLimit": 25,
+  "createdByUserId": "8ed216a7-27bb-4afe-a3eb-5b57b8fc3a32",
+  "createdAt": "2026-10-25T14:03:00.000Z",
+  "updatedAt": "2026-10-25T14:03:00.000Z",
+  "memberCount": 3,
+  "role": { "id": "…", "name": "Manager" },
+  "capabilities": ["add_harvest", "manage_members", "view", "…"]
+}
+```
+
+- `memberCount` is the number of `invited` and `active` members, which is what `memberLimit` counts.
+- `role` is the caller's own membership role, and `capabilities` lists every capability it has (garden, organization, and classroom), sorted. A client can use them to hide actions the caller can't take, such as editing settings without `manage_members`. The API still enforces them.
+- `isPublic` is stored and returned, but nothing uses it yet: public organizations aren't designed.
+
+Responses:
+
+- `200`: the organization
+- `400`: an invalid id
+- `401`: missing or invalid access token
+- `404`: the organization doesn't exist, or the caller isn't an active member of it
 
 ### Gardens and garden beds
 
@@ -149,7 +245,7 @@ A garden is personal (owned by one person) or belongs to an organization. A bed 
 | Endpoint | What it does | Needs |
 | --- | --- | --- |
 | `POST /api/v1/gardens` | Creates a garden (`201`). Personal unless `organizationId` is given | Anyone for a personal garden. `manage_members` in the organization for an organization garden |
-| `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first | Signed in |
+| `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first. `?organizationId=` narrows it to that organization's gardens, under the same rule | Signed in. With `organizationId`, an `active` member of that organization |
 | `GET /api/v1/gardens/:gardenId` | One garden | `view` |
 | `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) | `create_bed` |
 | `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first | `view` |
@@ -178,7 +274,8 @@ Rules these endpoints enforce:
 
 - A caller who can't see a garden, or a bed in it, gets `404`, the same as for one that doesn't exist, so private gardens aren't revealed. That includes someone whose role has no `view` (a Student) and anyone who isn't the owner of a personal garden.
 - A caller who can see it but lacks the capability gets `403`.
-- Deleting a bed removes everything under it. Plantings, photos and the rest are removed by their own tables as those arrive.
+- `GET /api/v1/gardens?organizationId=` never includes personal gardens. A caller who isn't an `active` member of the organization, or asks about one that doesn't exist, gets `404` "Organization not found." either way. A member whose role can't view gardens (a Student) gets an empty page. A value that isn't a uuid gets `400`.
+- Deleting a bed removes everything under it, including the Storage files of its plantings' photos. If Storage fails, the bed is kept and the delete can be retried. The rest are removed by their own tables as those arrive.
 - There is no endpoint yet to change or delete a garden.
 - Access for students through a classroom, and overrides on a single bed or planting, aren't applied yet. Only the owner, the member's role, and the garden override count.
 
@@ -197,6 +294,30 @@ harvesttracker://beds/qr/<qrIdentifier>
 - The identifier never changes, so printing again gives the same code and old labels keep working. There is no way yet to replace a bed's code.
 - `GET /api/v1/garden-beds/qr/:qrIdentifier` finds the bed a code names. A code gives no extra access: it needs `view` on the bed, and a caller without it gets the same `404` as for a code that doesn't exist. A value that isn't a uuid gets `400`.
 - The app can't scan a code or open its link yet.
+
+### Planting photos
+
+| Endpoint | What it does | Needs |
+| --- | --- | --- |
+| `POST /api/v1/plantings/:plantingId/photo-uploads` | Records a pending file and returns where to upload it (`201`) | `upload_photo` |
+| `POST /api/v1/plantings/:plantingId/photos` | Checks the upload and attaches it to the planting (`201`) | `upload_photo` |
+| `GET /api/v1/plantings/:plantingId/photos` | Lists the planting's photos with links to view them, oldest first | `view` |
+| `DELETE /api/v1/photos/:photoId` | Deletes the photo and its file (`204`) | `edit_planting`, or having added the photo |
+
+To add a photo:
+
+1. Send `POST .../photo-uploads` with `filename` (1 to 255 characters), `mediaType` (`image/jpeg` or `image/png`), and `byteSize` (up to `PHOTO_MAX_BYTES`, 10 MB by default). The response is `{ "storedFileId": "…", "uploadUrl": "…" }`.
+2. Send the file to `uploadUrl` with `PUT` and a matching `Content-Type`.
+3. Send `POST .../photos` with `storedFileId` and an optional `caption` (up to 500 characters).
+
+Rules these endpoints enforce:
+
+- A caller who can't see the planting or photo gets `404`, the same as for one that doesn't exist. A caller who can see it but lacks the capability gets `403`.
+- Only the person who started an upload can attach it, and only to the planting it was started for. Anyone else gets `404`.
+- Attaching a file that hasn't arrived gets `409`, and so does attaching one twice. A file whose size or type doesn't match what was promised gets `400`, and the file is removed.
+- The API checks the declared type and size. It doesn't open the file to confirm it is really an image.
+- View links last 15 minutes and aren't stored, so ask for the list again once one expires. `url` is `null` if Storage can't find the file.
+- A pending upload that is never attached stays until its bed is deleted. Nothing removes them sooner yet.
 
 ### Members, invites, and garden access
 
@@ -247,7 +368,7 @@ Other responses: `400` for an invalid body or query (the message names each inva
 
 1. The client signs in through Supabase Auth and persists the returned session securely.
 2. Protected requests send only the short-lived access token as a bearer token. Refresh tokens stay in the client's session store.
-3. Backend middleware (`requireAuth`) verifies the token's signature against the project's public signing key and attaches the user's identity to the request as `req.user`. Missing, malformed, invalid, and expired tokens all get the same `401`. Services then check ownership, active membership, roles, and permissions.
+3. Backend middleware (`requireAuth`) verifies the token's signature against the project's public signing key and attaches the user's identity to the request as `req.user`. Missing, malformed, invalid, and expired tokens all get the same `401`. If Supabase can't be reached to fetch the signing key, the request gets `503` instead, because the token may still be valid. Services then check ownership, active membership, roles, and permissions.
 4. Database constraints (foreign keys, unique constraints) back up these checks.
 
 Every `/api/v1` route requires a valid token by default: `requireAuth` runs in front of the whole prefix. A route that must be public is registered before it in `app.ts`, on purpose, and listed here. There are no public `/api/v1` routes yet.

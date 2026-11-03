@@ -55,7 +55,9 @@ beforeEach(() => {
     maxUses: null,
   });
   revokeInvite.mockResolvedValue(undefined);
-  jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction });
+  jest
+    .spyOn(Share, "share")
+    .mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
 });
 
 describe("InvitesScreen: creating an invite", () => {

@@ -2,6 +2,29 @@
 
 export type { Page } from "@/lib/api";
 
+export type OrganizationType = "standard" | "educational";
+
+// What creating or changing an organization returns.
+export type Organization = {
+  id: string;
+  name: string;
+  description: string | null;
+  organizationType: OrganizationType;
+  isPublic: boolean;
+  memberLimit: number | null;
+  createdByUserId: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+// An organization as one of its members sees it: with how many seats are taken (invited and active
+// members, which is what the member limit counts), and the caller's own role and its capabilities.
+export type OrganizationView = Organization & {
+  memberCount: number;
+  role: { id: string; name: string };
+  capabilities: string[];
+};
+
 export type MembershipStatus = "invited" | "active" | "removed";
 
 export type Member = {

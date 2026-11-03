@@ -1,2 +1,6 @@
 .vscode
 .env
+.expo
+expo-env.d.ts
+CLAUDE.md
+HANDOFF.md

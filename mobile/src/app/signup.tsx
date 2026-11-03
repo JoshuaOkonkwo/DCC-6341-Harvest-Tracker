@@ -1,83 +1,226 @@
-import { ThemedText } from "@/components/themed-text";
-import { ThemedView } from "@/components/themed-view";
-import { supabase } from "@/lib/supabase";
-import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Button, StyleSheet, TextInput } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
+
+import { ThemedText } from "@/components/themed-text";
+import { Button } from "@/components/ui/button";
+import { ErrorNote } from "@/components/ui/error-note";
+import { TextField } from "@/components/ui/text-field";
+import { Palette } from "@/constants/palette";
+import { Spacing } from "@/constants/theme";
+import { supabase } from "@/lib/supabase";
+import { validateEmail, validateName, validateNewPassword } from "@/lib/validation";
 
 export default function SignupScreen() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [errors, setErrors] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+    general: "",
+  });
+
   const [loading, setLoading] = useState(false);
 
   async function handleSignup() {
-    // The database rejects signups without both names, so catch it here with a clear message.
-    if (!firstName.trim() || !lastName.trim()) {
-      Alert.alert("Signup failed", "Enter your first and last name.");
+    if (loading) return;
+
+    const newErrors = {
+      firstName: validateName(firstName, "First name"),
+      lastName: validateName(lastName, "Last name"),
+      email: validateEmail(email),
+      password: validateNewPassword(password),
+      confirmPassword: !confirmPassword
+        ? "Please confirm your password."
+        : confirmPassword !== password
+          ? "Passwords do not match."
+          : "",
+      general: "",
+    };
+
+    setErrors(newErrors);
+
+    // Don't submit if any field has an error.
+    if (Object.values(newErrors).some(Boolean)) {
       return;
     }
 
     setLoading(true);
 
-    // A database trigger creates the profile row from this metadata.
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { first_name: firstName.trim(), last_name: lastName.trim() },
-      },
-    });
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: {
+            first_name: firstName.trim(),
+            last_name: lastName.trim(),
+          },
+        },
+      });
 
-    setLoading(false);
+      if (error) {
+        setErrors((prev) => ({
+          ...prev,
+          general: error.message,
+        }));
+        return;
+      }
 
-    if (error) {
-      Alert.alert("Signup failed", error.message);
-      return;
+      if (!data.session) {
+        setErrors((prev) => ({
+          ...prev,
+          general: "Account created, but no session is available. Please log in.",
+        }));
+        return;
+      }
+    } catch {
+      setErrors((prev) => ({
+        ...prev,
+        general: "Unable to complete account setup. Please try again.",
+      }));
+    } finally {
+      setLoading(false);
     }
-
-    Alert.alert("Account created");
-
-    router.replace("/login");
   }
 
   return (
-    <ThemedView style={styles.container}>
-      <ThemedText type="title">First Name</ThemedText>
-      <TextInput placeholder="First Name" value={firstName} onChangeText={setFirstName} />
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.header}>
+          <ThemedText type="onboarding">Create your garden space</ThemedText>
 
-      <ThemedText type="title">Last Name</ThemedText>
-      <TextInput placeholder="Last Name" value={lastName} onChangeText={setLastName} />
+          <ThemedText type="body" color={Palette.secondaryText}>
+            A gentle place to check in, reset, and build your gardens.
+          </ThemedText>
+        </View>
 
-      <ThemedText type="title">Email</ThemedText>
-      <TextInput
-        placeholder="Email"
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-        keyboardType="email-address"
-      />
+        <View style={styles.form}>
+          <TextField
+            label="First name"
+            size="account"
+            placeholder="Maya"
+            value={firstName}
+            onChangeText={(value) => {
+              setFirstName(value);
+              setErrors((prev) => ({
+                ...prev,
+                firstName: "",
+              }));
+            }}
+            error={errors.firstName}
+          />
 
-      <ThemedText type="title">Password</ThemedText>
-      <TextInput
-        placeholder="Password"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-        autoCapitalize="none"
-      />
+          <TextField
+            label="Last name"
+            size="account"
+            placeholder="Chen"
+            value={lastName}
+            onChangeText={(value) => {
+              setLastName(value);
+              setErrors((prev) => ({
+                ...prev,
+                lastName: "",
+              }));
+            }}
+            error={errors.lastName}
+          />
 
-      <Button title="Create Account" onPress={handleSignup} disabled={loading} />
-    </ThemedView>
+          <TextField
+            label="Email address"
+            size="account"
+            placeholder="maya@example.com"
+            value={email}
+            onChangeText={(value) => {
+              setEmail(value);
+              setErrors((prev) => ({
+                ...prev,
+                email: "",
+              }));
+            }}
+            error={errors.email}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+          />
+
+          <TextField
+            label="Password"
+            size="account"
+            placeholder="••••••••"
+            value={password}
+            onChangeText={(value) => {
+              setPassword(value);
+              setErrors((prev) => ({
+                ...prev,
+                password: "",
+              }));
+            }}
+            error={errors.password}
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete="current-password"
+          />
+
+          <TextField
+            label="Confirm password"
+            size="account"
+            placeholder="••••••••"
+            value={confirmPassword}
+            onChangeText={(value) => {
+              setConfirmPassword(value);
+              setErrors((prev) => ({
+                ...prev,
+                confirmPassword: "",
+              }));
+            }}
+            error={errors.confirmPassword}
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete="current-password"
+          />
+
+          {errors.general ? <ErrorNote message={errors.general} /> : null}
+
+          <View style={styles.submit}>
+            <Button label="Sign Up" onPress={handleSignup} />
+          </View>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: Palette.pageBackground,
+  },
+
+  content: {
+    flexGrow: 1,
     justifyContent: "center",
-    alignItems: "center",
+    padding: Spacing.xl,
+    gap: Spacing.xxl,
+  },
+
+  header: {
+    gap: Spacing.sm,
+  },
+
+  form: {
+    gap: Spacing.lg,
+  },
+
+  submit: {
+    marginTop: Spacing.sm,
   },
 });

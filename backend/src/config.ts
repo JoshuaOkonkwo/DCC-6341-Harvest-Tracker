@@ -5,6 +5,11 @@ const envSchema = z.object({
   DATABASE_URL: z.url(),
   SUPABASE_URL: z.url(),
   SUPABASE_SECRET_KEY: z.string().min(1),
+  PHOTO_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(10 * 1024 * 1024),
 });
 
 const parsed = envSchema.safeParse(process.env);

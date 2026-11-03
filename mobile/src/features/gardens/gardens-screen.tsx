@@ -2,10 +2,12 @@ import { useRouter } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LinkCard } from "@/components/ui/link-card";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
+import { PageHeader } from "@/components/ui/page-header";
 import { Pill } from "@/components/ui/pill";
 import { Screen } from "@/components/ui/screen";
 import { Palette } from "@/constants/palette";
@@ -17,15 +19,29 @@ import { ownerLabel } from "./garden-form";
 
 const loadPage = (cursor?: string) => listGardens({ cursor });
 
-// The gardens the person can see: their own, and the organization gardens they can view.
+// The gardens the person can see: their own, and the organization gardens they can view. Creating
+// one is the header's action, or the empty state's main button when there are none yet.
 export function GardensScreen() {
   const router = useRouter();
   const gardens = usePagedResource(loadPage);
   useRefreshOnFocus(gardens.reload);
+  const create = () => router.push("/gardens/new");
+  const isEmpty = gardens.items?.length === 0;
+
+  const header = (
+    <PageHeader
+      title="Gardens"
+      action={
+        gardens.items && !isEmpty
+          ? { label: "New", accessibilityLabel: "Create garden", onPress: create }
+          : undefined
+      }
+    />
+  );
 
   if (gardens.error && !gardens.items) {
     return (
-      <Screen>
+      <Screen header={header}>
         <LoadFailed message={gardens.error.message} onRetry={gardens.reload} />
       </Screen>
     );
@@ -33,23 +49,28 @@ export function GardensScreen() {
 
   if (!gardens.items) {
     return (
-      <Screen>
+      <Screen header={header}>
         <LoadingNote label="Loading gardens…" />
       </Screen>
     );
   }
 
   return (
-    <Screen>
-      <Button label="New garden" onPress={() => router.push("/gardens/new")} />
+    <Screen header={header}>
       {/* A refresh that failed. The gardens below are from before it. */}
       {gardens.error ? (
         <LoadFailed message={gardens.error.message} onRetry={gardens.reload} />
       ) : null}
-      {gardens.items.length === 0 ? (
-        <Text style={styles.empty}>
-          {"You don't have any gardens yet. Create one to start tracking what you grow."}
-        </Text>
+      {isEmpty ? (
+        <Card>
+          <Text accessibilityRole="header" style={styles.emptyTitle}>
+            No gardens yet
+          </Text>
+          <Text style={styles.emptyText}>
+            Create one to start tracking what you grow. You can add beds to it next.
+          </Text>
+          <Button label="Create garden" onPress={create} />
+        </Card>
       ) : null}
       {gardens.items.map((garden) => (
         <LinkCard
@@ -82,5 +103,6 @@ const styles = StyleSheet.create({
   name: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
   description: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   pills: { flexDirection: "row", gap: 6 },
-  empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
+  emptyTitle: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
+  emptyText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
 });

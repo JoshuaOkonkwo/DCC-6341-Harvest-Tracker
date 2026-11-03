@@ -1,6 +1,56 @@
 import { apiRequest } from "@/lib/api";
 
-import type { Invite, InviteExpiry, Member, Membership, Page, Role } from "./types";
+import type {
+  Invite,
+  InviteExpiry,
+  Member,
+  Membership,
+  Organization,
+  OrganizationType,
+  OrganizationView,
+  Page,
+  Role,
+} from "./types";
+
+// The organizations the person is an active member of, newest first.
+export function listOrganizations(options: { cursor?: string } = {}) {
+  return apiRequest<Page<OrganizationView>>("/organizations", {
+    query: { cursor: options.cursor },
+  });
+}
+
+export function getOrganization(organizationId: string) {
+  return apiRequest<OrganizationView>(`/organizations/${organizationId}`);
+}
+
+// The person who creates it becomes its manager. A field left undefined isn't sent.
+export function createOrganization(input: {
+  name: string;
+  organizationType: OrganizationType;
+  description?: string;
+  isPublic: boolean;
+  memberLimit?: number;
+}) {
+  return apiRequest<Organization>("/organizations", { method: "POST", body: input });
+}
+
+// A field left out stays as it is. A null description clears it, and a null member limit removes
+// the limit.
+export function updateOrganization(
+  organizationId: string,
+  changes: {
+    name?: string;
+    description?: string | null;
+    organizationType?: OrganizationType;
+    isPublic?: boolean;
+    memberLimit?: number | null;
+  },
+) {
+  return apiRequest<Organization>(`/organizations/${organizationId}`, {
+    method: "PATCH",
+    body: changes,
+  });
+}
 
 export function listMembers(
   organizationId: string,

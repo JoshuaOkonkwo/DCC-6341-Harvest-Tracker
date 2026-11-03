@@ -84,7 +84,7 @@ created_at
 updated_at
 ```
 
-A database trigger on `auth.users` creates the profile in the same transaction as the Auth user, using the `first_name` and `last_name` the app passes as user metadata at sign-up. Sign-up fails if either name is missing or blank. Later reads and updates go through the API.
+A database trigger on `auth.users` creates the profile in the same transaction as the Auth user, using the `first_name` and `last_name` the app passes as user metadata at sign-up. Sign-up fails if either name is missing or blank. Later reads and updates go through the API. `POST /api/v1/me` is an idempotent fallback that creates the profile only if it's missing, and never overwrites one (see [api.md](api.md#create-your-profile-if-missing)).
 
 ---
 
@@ -726,6 +726,10 @@ created_at
 ```
 
 **Constraint:** exactly one of `planting_id`, `growth_observation_id`, and `harvest_id` is set. The uploader is `STORED_FILE.uploaded_by_user_id`.
+
+Only `planting_id` exists so far, and it is required. The other two, and this constraint, arrive with the growth observation and harvest tables.
+
+A stored file with no photo pointing at it is a pending upload. A photo's file is stored at `plantings/<planting_id>/<random id>.<extension>`, so a pending file can still be traced to its planting.
 
 ```text
 STORED_FILE --- backs === PHOTO

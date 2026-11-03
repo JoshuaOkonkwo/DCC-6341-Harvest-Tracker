@@ -1,15 +1,97 @@
+import { ActivityIndicator, View, Text, Pressable } from "react-native";
 import { Stack } from "expo-router";
-import * as SplashScreen from "expo-splash-screen";
 
-SplashScreen.preventAutoHideAsync();
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/lib/supabase";
+import { ThemedText } from "@/components/themed-text";
+
+function RootNavigator() {
+  const { session, isLoading, profileStatus, retryProfile } = useAuth();
+
+  const isAuthenticated = !!session;
+  const canAccessApp = isAuthenticated && profileStatus === "ready";
+
+  // Initial session restoration or profile initialization
+  if (isLoading || (isAuthenticated && (profileStatus === "idle" || profileStatus === "loading"))) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+        }}
+      >
+        <ActivityIndicator size="large" />
+        <Text>Preparing your account...</Text>
+      </View>
+    );
+  }
+
+  // Session exists, but profile initialization failed.
+  if (isAuthenticated && profileStatus === "error") {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+          padding: 24,
+          gap: 16,
+        }}
+      >
+        <ThemedText>Unable to load your profile.</ThemedText>
+
+        <Pressable onPress={retryProfile}>
+          <ThemedText>Try Again</ThemedText>
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            void supabase.auth.signOut({ scope: "local" });
+          }}
+        >
+          <ThemedText>Sign Out</ThemedText>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      {/* Signed-out users. Signing in leaves the user on one of these screens, so send them to
+          Home: no signed-in screen lives at "/", and the default fallback would show Unmatched Route. */}
+      <Stack.Protected guard={!isAuthenticated} redirectTo="/home">
+        <Stack.Screen name="index" />
+        <Stack.Screen name="login" />
+        <Stack.Screen name="signup" />
+        <Stack.Screen name="verify-email" />
+      </Stack.Protected>
+
+      {/* Signed-in users with initialized profiles. Expo Router leaves any route not listed in a
+          Stack.Protected open, so every signed-in screen must be listed here. */}
+      <Stack.Protected guard={canAccessApp} redirectTo="/">
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="gardens/new" />
+        <Stack.Screen name="gardens/[gardenId]/index" />
+        <Stack.Screen name="gardens/[gardenId]/access" />
+        <Stack.Screen name="gardens/[gardenId]/garden-beds/new" />
+        <Stack.Screen name="garden-beds/[gardenBedId]/index" />
+        <Stack.Screen name="garden-beds/[gardenBedId]/qr" />
+        <Stack.Screen name="organizations/new" />
+        <Stack.Screen name="organizations/[organizationId]/index" />
+        <Stack.Screen name="organizations/[organizationId]/details" />
+        <Stack.Screen name="organizations/[organizationId]/settings" />
+        <Stack.Screen name="organizations/[organizationId]/members" />
+        <Stack.Screen name="organizations/[organizationId]/invites" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
 
 export default function RootLayout() {
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="index" />
-      <Stack.Screen name="login" />
-      <Stack.Screen name="signup" />
-      <Stack.Screen name="(tabs)" />
-    </Stack>
+    <AuthProvider>
+      <RootNavigator />
+    </AuthProvider>
   );
 }
