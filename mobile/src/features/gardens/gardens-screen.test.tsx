@@ -79,9 +79,15 @@ describe("GardensScreen", () => {
     await render(<GardensScreen />);
     await screen.findByText("Back yard");
 
-    await fireEvent.press(screen.getByRole("button", { name: "New garden" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Create garden" }));
 
     expect(mockPush).toHaveBeenCalledWith("/gardens/new");
+  });
+
+  it("starts the page with its title", async () => {
+    await render(<GardensScreen />);
+
+    expect(await screen.findByRole("header", { name: "Gardens" })).toBeTruthy();
   });
 
   it("encourages the first garden when there are none", async () => {
@@ -89,12 +95,11 @@ describe("GardensScreen", () => {
 
     await render(<GardensScreen />);
 
-    expect(
-      await screen.findByText(
-        "You don't have any gardens yet. Create one to start tracking what you grow.",
-      ),
-    ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "New garden" })).toBeTruthy();
+    expect(await screen.findByText("No gardens yet")).toBeTruthy();
+    // The empty state's button is the only way to create one, so there aren't two of the same.
+    expect(screen.getAllByRole("button", { name: "Create garden" })).toHaveLength(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Create garden" }));
+    expect(mockPush).toHaveBeenCalledWith("/gardens/new");
   });
 
   it("gives the reason when gardens can't be loaded, and lets the person try again", async () => {

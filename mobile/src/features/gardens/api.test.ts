@@ -52,6 +52,14 @@ describe("gardens", () => {
     expect(request).toHaveBeenCalledWith("/gardens", { query: { cursor: "c1" } });
   });
 
+  it("can list only one organization's gardens", async () => {
+    await listGardens({ organizationId: "o1" });
+
+    expect(request).toHaveBeenCalledWith("/gardens", {
+      query: { cursor: undefined, organizationId: "o1" },
+    });
+  });
+
   it("gets one garden", async () => {
     await getGarden("g1");
 
@@ -73,6 +81,17 @@ describe("gardens", () => {
     expect(request).toHaveBeenCalledWith("/gardens", {
       method: "POST",
       body: { name: "Back yard" },
+    });
+  });
+});
+
+describe("organization gardens", () => {
+  it("creates a garden for an organization", async () => {
+    await createGarden({ name: "North plot", organizationId: "o1" });
+
+    expect(request).toHaveBeenCalledWith("/gardens", {
+      method: "POST",
+      body: { name: "North plot", organizationId: "o1" },
     });
   });
 });

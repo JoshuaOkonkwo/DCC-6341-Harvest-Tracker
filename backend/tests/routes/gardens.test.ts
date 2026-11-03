@@ -158,6 +158,38 @@ describe("GET /gardens", () => {
 
     expect(res.status).toBe(400);
   });
+
+  it("narrows the list to one organization when asked", async () => {
+    services.listGardens.mockResolvedValue({ items: [], next: null });
+
+    const res = await request(makeApp("u1"))
+      .get("/api/v1/gardens")
+      .query({ organizationId: ORG, limit: "5" });
+
+    expect(res.status).toBe(200);
+    expect(services.listGardens).toHaveBeenCalledWith("u1", { limit: 5, organizationId: ORG });
+  });
+
+  it("returns 400, naming the field, for an organization id that isn't a uuid", async () => {
+    const res = await request(makeApp("u1"))
+      .get("/api/v1/gardens")
+      .query({ organizationId: "not-a-uuid" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain("organizationId");
+    expect(services.listGardens).not.toHaveBeenCalled();
+  });
+
+  it("passes a 404 through for an organization the caller isn't in", async () => {
+    services.listGardens.mockRejectedValue(
+      Object.assign(new Error("Organization not found."), { status: 404 }),
+    );
+
+    const res = await request(makeApp("u1")).get("/api/v1/gardens").query({ organizationId: ORG });
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Organization not found." });
+  });
 });
 
 describe("GET /gardens/:gardenId", () => {

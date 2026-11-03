@@ -1,6 +1,8 @@
-import { and, count, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { organization, organizationMembership, resourceRole } from "../db/schema/index.js";
+import type { Executor } from "./executor.js";
+import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
 
 export type NewOrganization = {
   name: string;
@@ -57,68 +59,105 @@ export async function createOrganizationWithManager(userId: string, input: NewOr
   });
 }
 
-export type OrganizationUpdateContext = {
-  organization: typeof organization.$inferSelect | undefined;
-  caller:
-    | {
-        status: "invited" | "active" | "removed";
-        roleName: string;
-        roleOrganizationId: string | null;
-      }
-    | undefined;
-  occupiedSeats: number;
+// Applies the changes and returns the updated row, or undefined if the organization is gone. The
+// caller checks permission and locks the row first.
+export async function patchOrganization(
+  executor: Executor,
+  organizationId: string,
+  changes: OrganizationChanges,
+) {
+  const [updated] = await executor
+    .update(organization)
+    .set(changes)
+    .where(eq(organization.id, organizationId))
+    .returning();
+  return updated;
+}
+
+// An organization's own columns, and the role the user holds in it.
+const organizationWithRole = {
+  id: organization.id,
+  organizationType: organization.organizationType,
+  name: organization.name,
+  description: organization.description,
+  isPublic: organization.isPublic,
+  memberLimit: organization.memberLimit,
+  createdByUserId: organization.createdByUserId,
+  createdAt: organization.createdAt,
+  updatedAt: organization.updatedAt,
+  roleId: resourceRole.id,
+  roleName: resourceRole.name,
 };
 
-// Locks the organization row, gathers the facts, lets the service's `authorize` callback
-// accept or reject them (by throwing), then applies the changes, all in one transaction.
-export async function changeOrganization(
+function activeMembershipOf(userId: string) {
+  return and(
+    eq(organizationMembership.userId, userId),
+    eq(organizationMembership.status, "active"),
+  );
+}
+
+// The organizations the user is an active member of, newest organization first.
+export async function listOrganizationsOf(
+  executor: Executor,
+  userId: string,
+  options: { limit: number; after?: PageCursor },
+) {
+  const rows = await executor
+    .select({ ...organizationWithRole, createdAtExact: createdAtText(organization.createdAt) })
+    .from(organizationMembership)
+    .innerJoin(organization, eq(organization.id, organizationMembership.organizationId))
+    .innerJoin(resourceRole, eq(resourceRole.id, organizationMembership.resourceRoleId))
+    .where(
+      and(
+        activeMembershipOf(userId),
+        afterCursor(
+          { createdAt: organization.createdAt, id: organization.id },
+          options.after,
+          "desc",
+        ),
+      ),
+    )
+    .orderBy(desc(organization.createdAt), desc(organization.id))
+    .limit(options.limit + 1);
+
+  return toPage(rows, options.limit, (row) => row.id);
+}
+
+// One organization, if the user is an active member of it.
+export async function findOrganizationOf(
+  executor: Executor,
   organizationId: string,
   userId: string,
-  changes: OrganizationChanges,
-  authorize: (context: OrganizationUpdateContext) => void,
 ) {
-  return db.transaction(async (tx) => {
-    const [org] = await tx
-      .select()
-      .from(organization)
-      .where(eq(organization.id, organizationId))
-      .for("update");
+  const [found] = await executor
+    .select(organizationWithRole)
+    .from(organizationMembership)
+    .innerJoin(organization, eq(organization.id, organizationMembership.organizationId))
+    .innerJoin(resourceRole, eq(resourceRole.id, organizationMembership.resourceRoleId))
+    .where(
+      and(eq(organizationMembership.organizationId, organizationId), activeMembershipOf(userId)),
+    );
+  return found;
+}
 
-    const [caller] = await tx
-      .select({
-        status: organizationMembership.status,
-        roleName: resourceRole.name,
-        roleOrganizationId: resourceRole.organizationId,
-      })
-      .from(organizationMembership)
-      .innerJoin(resourceRole, eq(organizationMembership.resourceRoleId, resourceRole.id))
-      .where(
-        and(
-          eq(organizationMembership.organizationId, organizationId),
-          eq(organizationMembership.userId, userId),
-        ),
-      );
-
-    const [seats] = await tx
-      .select({ count: count() })
-      .from(organizationMembership)
-      .where(
-        and(
-          eq(organizationMembership.organizationId, organizationId),
-          inArray(organizationMembership.status, ["invited", "active"]),
-        ),
-      );
-
-    authorize({ organization: org, caller, occupiedSeats: seats?.count ?? 0 });
-
-    const [updated] = await tx
-      .update(organization)
-      .set(changes)
-      .where(eq(organization.id, organizationId))
-      .returning();
-    if (!updated) {
-      throw new Error("Failed to update organization");
-    }
-    return updated;
-  });
+// How many invited and active members each organization has, which is what the member limit counts.
+// Organizations with none are left out of the map.
+export async function countMembershipsTowardLimitByOrganization(
+  executor: Executor,
+  organizationIds: string[],
+) {
+  const counts = new Map<string, number>();
+  if (organizationIds.length === 0) return counts;
+  const rows = await executor
+    .select({ organizationId: organizationMembership.organizationId, total: count() })
+    .from(organizationMembership)
+    .where(
+      and(
+        inArray(organizationMembership.organizationId, organizationIds),
+        inArray(organizationMembership.status, ["invited", "active"]),
+      ),
+    )
+    .groupBy(organizationMembership.organizationId);
+  for (const row of rows) counts.set(row.organizationId, row.total);
+  return counts;
 }

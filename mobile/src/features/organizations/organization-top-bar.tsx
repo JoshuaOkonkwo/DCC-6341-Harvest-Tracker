@@ -1,0 +1,113 @@
+import { Ionicons } from "@react-native-vector-icons/ionicons";
+import type { ComponentProps } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Palette } from "@/constants/palette";
+
+// How tall the bar is below the status bar.
+export const TOP_BAR_HEIGHT = 52;
+
+type IconName = ComponentProps<typeof Ionicons>["name"];
+
+type TopBarProps = {
+  title: string;
+  // 0 over the banner (transparent, light icons on dark circles), 1 once the banner has scrolled
+  // away (a solid bar with the name). Anything between fades from one to the other.
+  progress: SharedValue<number>;
+  onBack: () => void;
+  // Left out until there is something to open, such as while the organization loads.
+  onDetails?: () => void;
+};
+
+// The organization page's own header, drawn over its banner. It starts see-through so the banner
+// shows, then turns into an ordinary bar with the organization's name as the page scrolls, the way
+// Facebook group pages do. A long name is cut to one line with "…" to fit.
+export function OrganizationTopBar({ title, progress, onBack, onDetails }: TopBarProps) {
+  const insets = useSafeAreaInsets();
+  const solid = useAnimatedStyle(() => ({ opacity: progress.value }));
+
+  return (
+    <View style={[styles.bar, { paddingTop: insets.top, height: insets.top + TOP_BAR_HEIGHT }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.background, solid]} />
+      <BarButton icon="chevron-back" label="Back" progress={progress} onPress={onBack} />
+      {/* The page already says the name in its own heading, so a screen reader skips this copy. */}
+      <Animated.Text
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        numberOfLines={1}
+        style={[styles.title, solid]}
+      >
+        {title}
+      </Animated.Text>
+      {onDetails ? (
+        <BarButton
+          icon="information-circle-outline"
+          label="Organization details"
+          progress={progress}
+          onPress={onDetails}
+        />
+      ) : (
+        <View style={styles.button} />
+      )}
+    </View>
+  );
+}
+
+// A round icon button that reads over a photo or the dark banner (white on a translucent dark
+// circle) and over the solid bar (green, no circle), crossfading between the two.
+function BarButton({
+  icon,
+  label,
+  progress,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  progress: SharedValue<number>;
+  onPress: () => void;
+}) {
+  const overBanner = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
+  const overBar = useAnimatedStyle(() => ({ opacity: progress.value }));
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      onPress={onPress}
+      style={styles.button}
+    >
+      <Animated.View style={[StyleSheet.absoluteFill, styles.circle, overBanner]} />
+      <Animated.View style={[styles.icon, overBanner]}>
+        <Ionicons name={icon} size={22} color={Palette.white} />
+      </Animated.View>
+      <Animated.View style={[styles.icon, overBar]}>
+        <Ionicons name={icon} size={22} color={Palette.deepGreen} />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 8,
+  },
+  background: {
+    backgroundColor: Palette.pageBackground,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Palette.border,
+  },
+  title: { flex: 1, color: Palette.forest, fontSize: 17, fontWeight: "600", textAlign: "center" },
+  button: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  circle: { borderRadius: 20, backgroundColor: Palette.scrim },
+  icon: { position: "absolute" },
+});

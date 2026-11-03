@@ -3,12 +3,16 @@ import { apiRequest } from "@/lib/api";
 import {
   changeMemberRole,
   createInvite,
+  createOrganization,
+  getOrganization,
   listInvites,
   listMembers,
+  listOrganizations,
   listRoles,
   reinstateMember,
   removeMember,
   revokeInvite,
+  updateOrganization,
 } from "./api";
 
 jest.mock("@/lib/api");
@@ -100,5 +104,40 @@ describe("roles", () => {
     await listRoles("o1");
 
     expect(request).toHaveBeenCalledWith("/organizations/o1/roles");
+  });
+});
+
+describe("organizations", () => {
+  it("lists the person's organizations, a page at a time", async () => {
+    await listOrganizations({ cursor: "c1" });
+
+    expect(request).toHaveBeenCalledWith("/organizations", { query: { cursor: "c1" } });
+  });
+
+  it("gets one organization", async () => {
+    await getOrganization("o1");
+
+    expect(request).toHaveBeenCalledWith("/organizations/o1");
+  });
+
+  it("creates an organization", async () => {
+    const input = {
+      name: "Garden Club",
+      organizationType: "standard" as const,
+      isPublic: false,
+      memberLimit: 25,
+    };
+    await createOrganization(input);
+
+    expect(request).toHaveBeenCalledWith("/organizations", { method: "POST", body: input });
+  });
+
+  it("changes an organization's settings", async () => {
+    await updateOrganization("o1", { memberLimit: null, description: null });
+
+    expect(request).toHaveBeenCalledWith("/organizations/o1", {
+      method: "PATCH",
+      body: { memberLimit: null, description: null },
+    });
   });
 });

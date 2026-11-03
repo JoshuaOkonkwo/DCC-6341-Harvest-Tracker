@@ -8,6 +8,7 @@ import {
   createOrganizationWithManager,
   type NewOrganization,
 } from "../../src/repositories/organizationRepository.js";
+import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.js";
 import { updateOrganization } from "../../src/services/organizationService.js";
 
 const createdUserIds: string[] = [];
@@ -48,6 +49,19 @@ async function addMember(organizationId: string, userId: string, status: "active
     resourceRoleId: role!.id,
     status,
     joinedAt: status === "active" ? new Date() : null,
+  });
+}
+
+// Adds an active member with one of the built-in roles.
+async function addBuiltInMember(organizationId: string, userId: string, roleName: string) {
+  const role = await findBuiltInRole(db, roleName);
+  if (!role) throw new Error(`Built-in role ${roleName} is missing`);
+  await db.insert(organizationMembership).values({
+    organizationId,
+    userId,
+    resourceRoleId: role.id,
+    status: "active",
+    joinedAt: new Date(),
   });
 }
 
@@ -124,6 +138,50 @@ describe("updateOrganization settings", () => {
     ).rejects.toMatchObject({ status: 404 });
 
     expect((await currentOrganization(org.id)).description).toBe("Original");
+  });
+});
+
+describe("updateOrganization permission", () => {
+  it("lets any role with manage_members change the settings, such as an Educator", async () => {
+    const { org } = await createOrganization({ organizationType: "educational" });
+    const educatorId = await createUser();
+    await addBuiltInMember(org.id, educatorId, "Educator");
+
+    const updated = await updateOrganization(educatorId, org.id, { memberLimit: 30 });
+
+    expect(updated.memberLimit).toBe(30);
+  });
+
+  it("refuses roles without manage_members, such as Member and Student", async () => {
+    const { org } = await createOrganization({ organizationType: "educational" });
+    const memberId = await createUser();
+    await addBuiltInMember(org.id, memberId, "Member");
+    const studentId = await createUser();
+    await addBuiltInMember(org.id, studentId, "Student");
+
+    for (const userId of [memberId, studentId]) {
+      await expect(
+        updateOrganization(userId, org.id, { name: "Taken over" }),
+      ).rejects.toMatchObject({
+        status: 403,
+        message: "Only a manager can change organization settings.",
+      });
+    }
+    expect((await currentOrganization(org.id)).name).toBe(org.name);
+  });
+
+  it("treats a removed manager as a stranger", async () => {
+    const { managerId, org } = await createOrganization();
+    const otherManagerId = await createUser();
+    await addBuiltInMember(org.id, otherManagerId, "Manager");
+    await db
+      .update(organizationMembership)
+      .set({ status: "removed" })
+      .where(eq(organizationMembership.userId, managerId));
+
+    await expect(
+      updateOrganization(managerId, org.id, { name: "Taken over" }),
+    ).rejects.toMatchObject({ status: 404 });
   });
 });
 
