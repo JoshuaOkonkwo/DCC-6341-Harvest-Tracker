@@ -30,6 +30,18 @@ describe("organization endpoints require authentication", () => {
     expect(res.status).toBe(401);
   });
 
+  it("rejects listing organizations without a token", async () => {
+    const res = await request(app).get("/api/v1/organizations");
+
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects reading an organization without a token", async () => {
+    const res = await request(app).get(`/api/v1/organizations/${ORG_ID}`);
+
+    expect(res.status).toBe(401);
+  });
+
   it("rejects a request with an invalid token", async () => {
     getClaims.mockResolvedValue({ data: null, error: new Error("invalid JWT") });
 

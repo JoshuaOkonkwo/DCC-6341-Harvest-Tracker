@@ -3,13 +3,19 @@ import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { errorHandler } from "../../src/middleware/errorHandler.js";
 
-const { createOrganization, updateOrganization } = vi.hoisted(() => ({
-  createOrganization: vi.fn(),
-  updateOrganization: vi.fn(),
-}));
+const { createOrganization, getOrganization, listOrganizations, updateOrganization } = vi.hoisted(
+  () => ({
+    createOrganization: vi.fn(),
+    getOrganization: vi.fn(),
+    listOrganizations: vi.fn(),
+    updateOrganization: vi.fn(),
+  }),
+);
 
 vi.mock("../../src/services/organizationService.js", () => ({
   createOrganization,
+  getOrganization,
+  listOrganizations,
   updateOrganization,
 }));
 
@@ -88,6 +94,26 @@ describe("POST /api/v1/organizations", () => {
     });
   });
 
+  it("returns 400 for a member limit larger than the database can store", async () => {
+    const res = await request(makeApp("u1"))
+      .post("/api/v1/organizations")
+      .send({ name: "Garden Club", organizationType: "standard", memberLimit: 2147483648 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain("memberLimit");
+    expect(createOrganization).not.toHaveBeenCalled();
+  });
+
+  it("accepts the largest member limit the database can store", async () => {
+    createOrganization.mockResolvedValue({ id: "o1" });
+
+    const res = await request(makeApp("u1"))
+      .post("/api/v1/organizations")
+      .send({ name: "Garden Club", organizationType: "standard", memberLimit: 2147483647 });
+
+    expect(res.status).toBe(201);
+  });
+
   it("ignores a user id sent in the request body", async () => {
     const res = await request(makeApp("u1"))
       .post("/api/v1/organizations")
@@ -116,6 +142,7 @@ describe("PATCH /api/v1/organizations/:organizationId", () => {
   it.each([
     ["a malformed id", "not-a-uuid", { memberLimit: 10 }],
     ["a limit of zero", ORG_ID, { memberLimit: 0 }],
+    ["a limit too large to store", ORG_ID, { memberLimit: 2147483648 }],
     ["an empty body", ORG_ID, {}],
     ["an empty name", ORG_ID, { name: "   " }],
     ["an invalid type", ORG_ID, { organizationType: "school" }],
@@ -166,5 +193,96 @@ describe("PATCH /api/v1/organizations/:organizationId", () => {
       description: null,
       memberLimit: null,
     });
+  });
+});
+
+describe("GET /api/v1/organizations", () => {
+  beforeEach(() => {
+    listOrganizations.mockReset();
+  });
+
+  it("returns 401 without an authenticated user", async () => {
+    const res = await request(makeApp()).get("/api/v1/organizations");
+
+    expect(res.status).toBe(401);
+    expect(listOrganizations).not.toHaveBeenCalled();
+  });
+
+  it("lists the caller's organizations in the collection envelope", async () => {
+    listOrganizations.mockResolvedValue({
+      items: [{ id: ORG_ID, name: "Garden Club" }],
+      next: null,
+    });
+
+    const res = await request(makeApp("u1")).get("/api/v1/organizations");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ items: [{ id: ORG_ID, name: "Garden Club" }], nextCursor: null });
+    expect(listOrganizations).toHaveBeenCalledWith("u1", { limit: 20, after: undefined });
+  });
+
+  it("passes the limit through and hands back an opaque cursor", async () => {
+    listOrganizations.mockResolvedValue({
+      items: [],
+      next: { createdAt: "2026-10-22 17:01:34.123456+00", id: ORG_ID },
+    });
+
+    const res = await request(makeApp("u1")).get("/api/v1/organizations?limit=5");
+
+    expect(res.status).toBe(200);
+    expect(typeof res.body.nextCursor).toBe("string");
+    expect(listOrganizations).toHaveBeenCalledWith("u1", { limit: 5, after: undefined });
+  });
+
+  it.each([
+    ["a limit of zero", "limit=0"],
+    ["a limit over 100", "limit=101"],
+    ["a cursor that wasn't issued", "cursor=nonsense"],
+  ])("returns 400 for %s", async (_case, query) => {
+    const res = await request(makeApp("u1")).get(`/api/v1/organizations?${query}`);
+
+    expect(res.status).toBe(400);
+    expect(listOrganizations).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/v1/organizations/:organizationId", () => {
+  beforeEach(() => {
+    getOrganization.mockReset();
+  });
+
+  it("returns 401 without an authenticated user", async () => {
+    const res = await request(makeApp()).get(`/api/v1/organizations/${ORG_ID}`);
+
+    expect(res.status).toBe(401);
+    expect(getOrganization).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for a malformed id", async () => {
+    const res = await request(makeApp("u1")).get("/api/v1/organizations/not-a-uuid");
+
+    expect(res.status).toBe(400);
+    expect(getOrganization).not.toHaveBeenCalled();
+  });
+
+  it("returns the organization for the authenticated user", async () => {
+    getOrganization.mockResolvedValue({ id: ORG_ID, name: "Garden Club" });
+
+    const res = await request(makeApp("u1")).get(`/api/v1/organizations/${ORG_ID}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: ORG_ID, name: "Garden Club" });
+    expect(getOrganization).toHaveBeenCalledWith("u1", ORG_ID);
+  });
+
+  it("passes on the service's 404", async () => {
+    getOrganization.mockRejectedValue(
+      Object.assign(new Error("Organization not found."), { status: 404 }),
+    );
+
+    const res = await request(makeApp("u1")).get(`/api/v1/organizations/${ORG_ID}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Organization not found." });
   });
 });
