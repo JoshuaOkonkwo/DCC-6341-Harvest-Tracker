@@ -30,7 +30,9 @@ export default function AppTabs() {
   );
 }
 
-export function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
+// The trigger's ref is typed for its own slot component, which RN 0.88's stricter types won't
+// pass to Pressable, so it is left out.
+export function TabButton({ children, isFocused, ref: _ref, ...props }: TabTriggerSlotProps) {
   return (
     <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
       <ThemedView style={styles.tabButtonView}>

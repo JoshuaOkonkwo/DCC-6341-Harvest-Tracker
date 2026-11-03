@@ -58,8 +58,9 @@ function RootNavigator() {
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      {/* Signed-out users */}
-      <Stack.Protected guard={!isAuthenticated}>
+      {/* Signed-out users. Signing in leaves the user on one of these screens, so send them to
+          Home: no signed-in screen lives at "/", and the default fallback would show Unmatched Route. */}
+      <Stack.Protected guard={!isAuthenticated} redirectTo="/home">
         <Stack.Screen name="index" />
         <Stack.Screen name="login" />
         <Stack.Screen name="signup" />
@@ -68,7 +69,7 @@ function RootNavigator() {
 
       {/* Signed-in users with initialized profiles. Expo Router leaves any route not listed in a
           Stack.Protected open, so every signed-in screen must be listed here. */}
-      <Stack.Protected guard={canAccessApp}>
+      <Stack.Protected guard={canAccessApp} redirectTo="/">
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="gardens/new" />
         <Stack.Screen name="gardens/[gardenId]/index" />
