@@ -64,11 +64,12 @@ export async function findRoleOnGarden(
 
 // The gardens a user can see: their own personal gardens, and organization gardens where their role
 // (or their override for that garden) has the view capability. Newest first. For an organization
-// garden, roleId is the role the user holds on it; for a personal garden it is null.
+// garden, roleId is the role the user holds on it; for a personal garden it is null. Given an
+// organizationId, only that organization's gardens are listed, under the same rule.
 export async function listGardensVisibleTo(
   executor: Executor,
   userId: string,
-  options: { limit: number; after?: PageCursor },
+  options: { limit: number; after?: PageCursor; organizationId?: string },
 ) {
   const rolesThatCanView = executor
     .select({ id: roleCapability.resourceRoleId })
@@ -111,6 +112,7 @@ export async function listGardensVisibleTo(
           eq(garden.ownerUserId, userId),
           and(isNotNull(organizationMembership.id), inArray(heldRoleId, rolesThatCanView)),
         ),
+        options.organizationId ? eq(garden.organizationId, options.organizationId) : undefined,
         afterCursor({ createdAt: garden.createdAt, id: garden.id }, options.after, "desc"),
       ),
     )

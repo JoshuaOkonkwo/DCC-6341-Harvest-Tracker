@@ -147,7 +147,7 @@ Request body (unknown fields are rejected):
 
 | Field | Required | Notes |
 | --- | --- | --- |
-| `name` | yes | 1 to 100 characters, whitespace trimmed |
+| `name` | yes | 1 to 75 characters, whitespace trimmed |
 | `organizationType` | yes | `standard` or `educational` |
 | `description` | no | Up to 500 characters |
 | `isPublic` | no | Defaults to `false` |
@@ -177,7 +177,7 @@ Changes an organization's settings. Only an `active` member whose role has the `
 
 | Field | Notes |
 | --- | --- |
-| `name` | 1 to 100 characters, whitespace trimmed |
+| `name` | 1 to 75 characters, whitespace trimmed. Only checked when sent, so an older organization with a longer name can still change other settings |
 | `description` | Up to 500 characters. `null` clears it |
 | `isPublic` | `true` or `false` |
 | `memberLimit` | Whole number, from 1 to 2147483647. `null` removes the limit. Can't be lower than the number of `invited` and `active` members |
@@ -245,7 +245,7 @@ A garden is personal (owned by one person) or belongs to an organization. A bed 
 | Endpoint | What it does | Needs |
 | --- | --- | --- |
 | `POST /api/v1/gardens` | Creates a garden (`201`). Personal unless `organizationId` is given | Anyone for a personal garden. `manage_members` in the organization for an organization garden |
-| `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first | Signed in |
+| `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first. `?organizationId=` narrows it to that organization's gardens, under the same rule | Signed in. With `organizationId`, an `active` member of that organization |
 | `GET /api/v1/gardens/:gardenId` | One garden | `view` |
 | `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) | `create_bed` |
 | `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first | `view` |
@@ -274,6 +274,7 @@ Rules these endpoints enforce:
 
 - A caller who can't see a garden, or a bed in it, gets `404`, the same as for one that doesn't exist, so private gardens aren't revealed. That includes someone whose role has no `view` (a Student) and anyone who isn't the owner of a personal garden.
 - A caller who can see it but lacks the capability gets `403`.
+- `GET /api/v1/gardens?organizationId=` never includes personal gardens. A caller who isn't an `active` member of the organization, or asks about one that doesn't exist, gets `404` "Organization not found." either way. A member whose role can't view gardens (a Student) gets an empty page. A value that isn't a uuid gets `400`.
 - Deleting a bed removes everything under it, including the Storage files of its plantings' photos. If Storage fails, the bed is kept and the delete can be retried. The rest are removed by their own tables as those arrive.
 - There is no endpoint yet to change or delete a garden.
 - Access for students through a classroom, and overrides on a single bed or planting, aren't applied yet. Only the owner, the member's role, and the garden override count.

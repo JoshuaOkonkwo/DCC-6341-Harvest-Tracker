@@ -104,6 +104,22 @@ describe("POST /api/v1/organizations", () => {
     expect(createOrganization).not.toHaveBeenCalled();
   });
 
+  it("accepts a name of 75 characters and refuses one of 76", async () => {
+    createOrganization.mockResolvedValue({ id: "o1" });
+
+    const longest = await request(makeApp("u1"))
+      .post("/api/v1/organizations")
+      .send({ name: "a".repeat(75), organizationType: "standard" });
+    const tooLong = await request(makeApp("u1"))
+      .post("/api/v1/organizations")
+      .send({ name: "a".repeat(76), organizationType: "standard" });
+
+    expect(longest.status).toBe(201);
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.body.error).toContain("name");
+    expect(createOrganization).toHaveBeenCalledTimes(1);
+  });
+
   it("accepts the largest member limit the database can store", async () => {
     createOrganization.mockResolvedValue({ id: "o1" });
 
@@ -145,6 +161,7 @@ describe("PATCH /api/v1/organizations/:organizationId", () => {
     ["a limit too large to store", ORG_ID, { memberLimit: 2147483648 }],
     ["an empty body", ORG_ID, {}],
     ["an empty name", ORG_ID, { name: "   " }],
+    ["a name of 76 characters", ORG_ID, { name: "a".repeat(76) }],
     ["an invalid type", ORG_ID, { organizationType: "school" }],
     ["unknown fields", ORG_ID, { memberLimit: 10, createdByUserId: "u2" }],
   ])("returns 400 for %s", async (_case, id, body) => {
@@ -152,6 +169,16 @@ describe("PATCH /api/v1/organizations/:organizationId", () => {
 
     expect(res.status).toBe(400);
     expect(updateOrganization).not.toHaveBeenCalled();
+  });
+
+  it("accepts a name of 75 characters", async () => {
+    updateOrganization.mockResolvedValue({ id: ORG_ID });
+
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/organizations/${ORG_ID}`)
+      .send({ name: "a".repeat(75) });
+
+    expect(res.status).toBe(200);
   });
 
   it("names the invalid fields in the error message", async () => {

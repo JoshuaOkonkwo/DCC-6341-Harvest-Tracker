@@ -13,8 +13,12 @@ import {
 // member_limit is a Postgres integer, so anything larger would fail in the database instead.
 const MAX_MEMBER_LIMIT = 2147483647;
 
+// Organization names are shorter than garden and bed names, because they head the organization's
+// page and its card in lists.
+const organizationName = z.string().trim().min(1).max(75);
+
 const createOrganizationBody = z.strictObject({
-  name: z.string().trim().min(1).max(100),
+  name: organizationName,
   organizationType: z.enum(["standard", "educational"]),
   description: z.string().trim().max(500).optional(),
   isPublic: z.boolean().optional(),
@@ -27,7 +31,7 @@ const organizationIdParam = z.uuid();
 // and removes the member limit.
 const updateOrganizationBody = z
   .strictObject({
-    name: z.string().trim().min(1).max(100).optional(),
+    name: organizationName.optional(),
     description: z.string().trim().max(500).nullable().optional(),
     isPublic: z.boolean().optional(),
     memberLimit: z.number().int().positive().max(MAX_MEMBER_LIMIT).nullable().optional(),
