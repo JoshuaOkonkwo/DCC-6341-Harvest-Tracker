@@ -58,20 +58,31 @@ describe("validateOrganization", () => {
 
   it("refuses a name or description that is too long", () => {
     const checked = validateOrganization(
-      fields({ name: "a".repeat(101), description: "b".repeat(501) }),
+      fields({ name: "a".repeat(76), description: "b".repeat(501) }),
     );
 
     expect(checked).toEqual({
       errors: {
-        name: "Use 100 characters or fewer for the name.",
+        name: "Use 75 characters or fewer for the name.",
         description: "Use 500 characters or fewer for the description.",
       },
     });
   });
 
-  it("accepts exactly 100 and 500 characters", () => {
+  it("doesn't hold an unchanged name to the limit, so other settings can still be saved", () => {
+    const longName = "a".repeat(90);
+
     expect(
-      validateOrganization(fields({ name: "a".repeat(100), description: "b".repeat(500) })),
+      validateOrganization(fields({ name: longName }), { currentName: longName }),
+    ).toHaveProperty("values");
+    expect(
+      validateOrganization(fields({ name: `${longName}b` }), { currentName: longName }),
+    ).toEqual({ errors: { name: "Use 75 characters or fewer for the name." } });
+  });
+
+  it("accepts exactly 75 and 500 characters", () => {
+    expect(
+      validateOrganization(fields({ name: "a".repeat(75), description: "b".repeat(500) })),
     ).toHaveProperty("values");
   });
 

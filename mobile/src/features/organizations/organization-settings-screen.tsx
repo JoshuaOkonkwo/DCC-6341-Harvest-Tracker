@@ -67,6 +67,7 @@ export function OrganizationSettingsScreen({ organizationId }: { organizationId:
         initial={fieldsFrom(organization)}
         typeLocked={organization.organizationType === "educational"}
         memberCount={organization.memberCount}
+        currentName={organization.name}
         submitLabel="Save changes"
         onSubmit={save}
         onCancel={() => router.back()}

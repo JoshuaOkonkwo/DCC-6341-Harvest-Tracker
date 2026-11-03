@@ -18,3 +18,7 @@ jest.mock(
   "react-native-safe-area-context",
   () => jest.requireActual("react-native-safe-area-context/jest/mock").default,
 );
+
+// Reanimated runs its animations on the JavaScript thread in tests. See its testing guide; it also
+// needs the resolver set in package.json's jest config.
+require("react-native-reanimated").setUpTests();

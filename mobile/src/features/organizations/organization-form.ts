@@ -28,6 +28,10 @@ export type OrganizationFieldErrors = {
 
 type Validated = { values: OrganizationValues } | { errors: OrganizationFieldErrors };
 
+// The API's limit on an organization's name. Gardens and beds allow 100.
+export const MAX_NAME_LENGTH = 75;
+export const MAX_DESCRIPTION_LENGTH = 500;
+
 // The member limit is stored as a Postgres integer, and the API refuses anything larger.
 export const MAX_MEMBER_LIMIT = 2_147_483_647;
 
@@ -56,10 +60,12 @@ function seats(count: number) {
 
 // The same rules the API applies (see docs/api.md), written as words that say how to fix each one.
 // Lengths are counted after trimming, as the API does. memberCount, when given, is how many seats
-// are already taken, since the API refuses a limit below it.
+// are already taken, since the API refuses a limit below it. currentName, when given, is the name the
+// organization has now: it is only checked for length if it changes, so an organization named before
+// the limit was lowered can still save its other settings.
 export function validateOrganization(
   input: OrganizationFields,
-  options: { memberCount?: number } = {},
+  options: { memberCount?: number; currentName?: string } = {},
 ): Validated {
   const name = input.name.trim();
   const description = input.description.trim();
@@ -67,10 +73,12 @@ export function validateOrganization(
   const errors: OrganizationFieldErrors = {};
 
   if (name === "") errors.name = "Enter a name for the organization.";
-  else if (name.length > 100) errors.name = "Use 100 characters or fewer for the name.";
+  else if (name.length > MAX_NAME_LENGTH && name !== options.currentName) {
+    errors.name = `Use ${MAX_NAME_LENGTH} characters or fewer for the name.`;
+  }
 
-  if (description.length > 500) {
-    errors.description = "Use 500 characters or fewer for the description.";
+  if (description.length > MAX_DESCRIPTION_LENGTH) {
+    errors.description = `Use ${MAX_DESCRIPTION_LENGTH} characters or fewer for the description.`;
   }
 
   let memberLimit: number | undefined;

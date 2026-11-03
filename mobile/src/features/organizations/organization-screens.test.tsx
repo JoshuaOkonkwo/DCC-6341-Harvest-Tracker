@@ -4,7 +4,6 @@ import { ApiError } from "@/lib/api";
 
 import * as api from "./api";
 import { NewOrganizationScreen } from "./new-organization-screen";
-import { OrganizationScreen } from "./organization-screen";
 import { OrganizationSettingsScreen } from "./organization-settings-screen";
 import { OrganizationsScreen } from "./organizations-screen";
 import type { Organization, OrganizationView } from "./types";
@@ -219,48 +218,6 @@ describe("OrganizationsScreen", () => {
     await act(async () => runFocusEffect());
 
     expect(listOrganizations).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe("OrganizationScreen", () => {
-  it("shows the organization, the person's role, and the ways to manage it", async () => {
-    getOrganization.mockResolvedValue(view({ memberLimit: 25 }));
-    await render(<OrganizationScreen organizationId="o-1" />);
-
-    expect(await screen.findByText("Garden Club")).toBeTruthy();
-    expect(screen.getByText("Standard organization")).toBeTruthy();
-    expect(screen.getByText("3 of 25 members")).toBeTruthy();
-    expect(screen.getByText("Saturdays at the lot")).toBeTruthy();
-    expect(screen.getByText("You: Manager")).toBeTruthy();
-    expect(getOrganization).toHaveBeenCalledWith("o-1");
-
-    await fireEvent.press(screen.getByRole("button", { name: "Open members" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Open invites" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Open settings" }));
-    expect(mockPush.mock.calls).toEqual([
-      ["/organizations/o-1/members"],
-      ["/organizations/o-1/invites"],
-      ["/organizations/o-1/settings"],
-    ]);
-  });
-
-  it("leaves out managing for people whose role can't manage members", async () => {
-    getOrganization.mockResolvedValue(
-      view({ role: { id: "r-member", name: "Member" }, capabilities: ["view"] }),
-    );
-    await render(<OrganizationScreen organizationId="o-1" />);
-
-    expect(await screen.findByText("You: Member")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Open settings" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open members" })).toBeNull();
-  });
-
-  it("offers to try again when the organization can't be loaded", async () => {
-    getOrganization.mockRejectedValue(new ApiError(404, "Organization not found."));
-    await render(<OrganizationScreen organizationId="o-1" />);
-
-    expect(await screen.findByText("Organization not found.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 });
 

@@ -15,6 +15,7 @@ import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 
 import { listOrganizations } from "./api";
+import { OrganizationThumbnail } from "./organization-art";
 import { membersLabel } from "./organization-form";
 
 const loadPage = (cursor?: string) => listOrganizations({ cursor });
@@ -80,13 +81,21 @@ export function OrganizationsScreen() {
           label={`Open ${organization.name}`}
           onPress={() => router.push(`/organizations/${organization.id}`)}
         >
-          <Text style={styles.name}>{organization.name}</Text>
-          <Text style={styles.context}>{membersLabel(organization)}</Text>
-          <View style={styles.pills}>
-            <Pill label={organization.role.name} />
-            {organization.organizationType === "educational" ? (
-              <Pill label="Educational" tone="quiet" />
-            ) : null}
+          <View style={styles.row}>
+            <OrganizationThumbnail name={organization.name} size={48} />
+            <View style={styles.rowText}>
+              {/* Two lines at most here; the organization's own page shows the whole name. */}
+              <Text style={styles.name} numberOfLines={2}>
+                {organization.name}
+              </Text>
+              <Text style={styles.context}>{membersLabel(organization)}</Text>
+              <View style={styles.pills}>
+                <Pill label={organization.role.name} />
+                {organization.organizationType === "educational" ? (
+                  <Pill label="Educational" tone="quiet" />
+                ) : null}
+              </View>
+            </View>
           </View>
         </LinkCard>
       ))}
@@ -106,7 +115,9 @@ export function OrganizationsScreen() {
 const styles = StyleSheet.create({
   name: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
   context: { color: Palette.secondaryText, fontSize: 12 },
-  pills: { flexDirection: "row", gap: 6 },
+  row: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  rowText: { flex: 1, gap: 4 },
+  pills: { flexDirection: "row", gap: 6, marginTop: 2 },
   emptyTitle: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
   emptyText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
 });

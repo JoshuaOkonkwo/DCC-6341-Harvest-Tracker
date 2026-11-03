@@ -7,7 +7,8 @@ export default function OrganizationRoute() {
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: true, title: "Organization" }} />
+      {/* The page draws its own header over its banner. */}
+      <Stack.Screen options={{ headerShown: false }} />
       <OrganizationScreen organizationId={organizationId} />
     </>
   );

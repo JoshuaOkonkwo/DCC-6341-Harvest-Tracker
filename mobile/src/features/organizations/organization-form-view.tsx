@@ -14,6 +14,8 @@ import { useAction } from "@/hooks/use-action";
 
 import {
   EMPTY_ORGANIZATION_FIELDS,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_NAME_LENGTH,
   validateOrganization,
   type OrganizationFieldErrors,
   type OrganizationFields,
@@ -42,6 +44,8 @@ type OrganizationFormProps = {
   typeLocked?: boolean;
   // How many seats are taken, when the organization exists. The limit can't go below it.
   memberCount?: number;
+  // The name the organization has now, when it exists. See validateOrganization.
+  currentName?: string;
   submitLabel: string;
   // Gets the checked values. If it rejects, the reason is shown and what was typed stays.
   onSubmit: (values: OrganizationValues) => Promise<unknown>;
@@ -59,6 +63,7 @@ export function OrganizationForm({
   initial = EMPTY_ORGANIZATION_FIELDS,
   typeLocked,
   memberCount,
+  currentName,
   submitLabel,
   onSubmit,
   onCancel,
@@ -75,7 +80,7 @@ export function OrganizationForm({
   }
 
   async function submit() {
-    const checked = validateOrganization(fields, { memberCount });
+    const checked = validateOrganization(fields, { memberCount, currentName });
     if ("errors" in checked) {
       setErrors(checked.errors);
       return;
@@ -96,6 +101,7 @@ export function OrganizationForm({
         <TextField
           label="Name"
           placeholder="e.g. Maple Street Garden Club"
+          maxLength={MAX_NAME_LENGTH}
           value={fields.name}
           onChangeText={(value) => set("name", value)}
           error={errors.name}
@@ -105,6 +111,7 @@ export function OrganizationForm({
           optional
           multiline
           placeholder="What the organization grows, and who it's for"
+          maxLength={MAX_DESCRIPTION_LENGTH}
           value={fields.description}
           onChangeText={(value) => set("description", value)}
           error={errors.description}

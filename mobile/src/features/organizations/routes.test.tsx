@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react-native";
 
 import GardenAccessRoute from "@/app/gardens/[gardenId]/access";
+import OrganizationDetailsRoute from "@/app/organizations/[organizationId]/details";
 import OrganizationRoute from "@/app/organizations/[organizationId]/index";
 import InvitesRoute from "@/app/organizations/[organizationId]/invites";
 import MembersRoute from "@/app/organizations/[organizationId]/members";
@@ -12,6 +13,7 @@ import { GardenAccessScreen } from "@/features/gardens/garden-access-screen";
 import { InvitesScreen } from "./invites-screen";
 import { MembersScreen } from "./members-screen";
 import { NewOrganizationScreen } from "./new-organization-screen";
+import { OrganizationDetailsScreen } from "./organization-details-screen";
 import { OrganizationScreen } from "./organization-screen";
 import { OrganizationSettingsScreen } from "./organization-settings-screen";
 import { OrganizationsScreen } from "./organizations-screen";
@@ -28,6 +30,9 @@ jest.mock("./invites-screen", () => ({ InvitesScreen: jest.fn(() => null) }));
 jest.mock("./organizations-screen", () => ({ OrganizationsScreen: jest.fn(() => null) }));
 jest.mock("./new-organization-screen", () => ({ NewOrganizationScreen: jest.fn(() => null) }));
 jest.mock("./organization-screen", () => ({ OrganizationScreen: jest.fn(() => null) }));
+jest.mock("./organization-details-screen", () => ({
+  OrganizationDetailsScreen: jest.fn(() => null),
+}));
 jest.mock("./organization-settings-screen", () => ({
   OrganizationSettingsScreen: jest.fn(() => null),
 }));
@@ -64,6 +69,14 @@ describe("routes", () => {
     await render(<OrganizationRoute />);
 
     expect(lastProps(OrganizationScreen)).toEqual({ organizationId: "org-9" });
+  });
+
+  it("shows an organization's details at /organizations/:organizationId/details", async () => {
+    mockParams.organizationId = "org-9";
+
+    await render(<OrganizationDetailsRoute />);
+
+    expect(lastProps(OrganizationDetailsScreen)).toEqual({ organizationId: "org-9" });
   });
 
   it("shows an organization's settings at /organizations/:organizationId/settings", async () => {
