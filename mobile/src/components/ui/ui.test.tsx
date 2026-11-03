@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { StyleSheet, Text } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { Button } from "./button";
 import { ConfirmPanel } from "./confirm-panel";
@@ -8,6 +9,8 @@ import { FormSection } from "./form-section";
 import { LoadFailed } from "./load-failed";
 import { LoadingNote } from "./loading-note";
 import { OptionPicker } from "./option-picker";
+import { PageHeader } from "./page-header";
+import { Screen } from "./screen";
 import { SuccessDialog } from "./success-dialog";
 import { SuccessNote } from "./success-note";
 import { TextField } from "./text-field";
@@ -322,5 +325,57 @@ describe("FormSection", () => {
     expect(screen.getByRole("header", { name: "Members" })).toBeTruthy();
     expect(screen.getByText("Invited members count toward the limit.")).toBeTruthy();
     expect(screen.getByLabelText("Member limit")).toBeTruthy();
+  });
+});
+
+describe("PageHeader", () => {
+  it("titles the page and offers its add action, named for what it creates", async () => {
+    const onPress = jest.fn();
+    await render(
+      <PageHeader
+        title="Gardens"
+        action={{ label: "New", accessibilityLabel: "Create garden", onPress }}
+      />,
+    );
+
+    expect(screen.getByRole("header", { name: "Gardens" })).toBeTruthy();
+    expect(screen.getByText("New")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Create garden" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("can have no action", async () => {
+    await render(<PageHeader title="Gardens" />);
+
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("starts below the status bar and any notch", async () => {
+    await render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 390, height: 844 },
+          insets: { top: 47, left: 0, right: 0, bottom: 34 },
+        }}
+      >
+        <PageHeader title="Gardens" />
+      </SafeAreaProvider>,
+    );
+
+    const header = screen.getByRole("header", { name: "Gardens" }).parent;
+    expect(StyleSheet.flatten(header?.props.style).paddingTop).toBeGreaterThanOrEqual(47);
+  });
+});
+
+describe("Screen", () => {
+  it("shows a header above its content when given one", async () => {
+    await render(
+      <Screen header={<PageHeader title="Gardens" />}>
+        <Text>Back yard</Text>
+      </Screen>,
+    );
+
+    expect(screen.getByRole("header", { name: "Gardens" })).toBeTruthy();
+    expect(screen.getByText("Back yard")).toBeTruthy();
   });
 });

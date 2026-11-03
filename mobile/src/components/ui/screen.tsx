@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
 import { Palette } from "@/constants/palette";
 
@@ -7,9 +7,16 @@ import { Palette } from "@/constants/palette";
 // file pulls in a web-only stylesheet, which these components shouldn't depend on.
 const MAX_CONTENT_WIDTH = 800;
 
+type ScreenProps = {
+  // Stays put above the scrolling content. Tab screens, which have no navigation header, pass a
+  // PageHeader here so their content starts below the status bar.
+  header?: ReactNode;
+  children: ReactNode;
+};
+
 // A page on the app canvas, scrolling when its content is long.
-export function Screen({ children }: { children: ReactNode }) {
-  return (
+export function Screen({ header, children }: ScreenProps) {
+  const scroll = (
     <ScrollView
       style={styles.page}
       contentContainerStyle={styles.content}
@@ -18,10 +25,20 @@ export function Screen({ children }: { children: ReactNode }) {
       {children}
     </ScrollView>
   );
+
+  if (!header) return scroll;
+
+  return (
+    <View style={styles.page}>
+      <View style={styles.header}>{header}</View>
+      {scroll}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Palette.pageBackground },
+  header: { width: "100%", maxWidth: MAX_CONTENT_WIDTH, alignSelf: "center" },
   content: {
     gap: 12,
     padding: 16,
