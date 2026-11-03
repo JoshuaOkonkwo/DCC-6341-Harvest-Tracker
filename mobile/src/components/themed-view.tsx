@@ -1,10 +1,7 @@
 import { View, type ViewProps } from "react-native";
-import { Colors } from "@/constants/theme";
+import { Palette } from "@/constants/palette";
 
-type ViewVariant =
-  | "background"
-  | "surface"
-  | "muted";
+type ViewVariant = "background" | "surface" | "muted";
 
 type ThemedViewProps = ViewProps & {
   variant?: ViewVariant;
@@ -12,15 +9,10 @@ type ThemedViewProps = ViewProps & {
 
 export function ThemedView({ style, variant = "background", ...rest }: ThemedViewProps) {
   const backgroundColor = {
-    background: Colors.background,
-    surface: Colors.surface,
-    muted: Colors.surfaceMuted,
+    background: Palette.pageBackground,
+    surface: Palette.white,
+    muted: Palette.paleGreen,
   }[variant];
 
-  return (
-    <View
-      style={[{ backgroundColor }, style]}
-      {...rest}
-    />
-  );
+  return <View style={[{ backgroundColor }, style]} {...rest} />;
 }

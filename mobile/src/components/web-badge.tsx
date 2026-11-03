@@ -1,22 +1,15 @@
-import { version } from 'expo/package.json';
-import { Image } from 'expo-image';
-import { useColorScheme, StyleSheet } from 'react-native';
+import { version } from "expo/package.json";
+import { Image } from "expo-image";
+import { StyleSheet } from "react-native";
 
-import { ThemedText } from './themed-text';
-import { ThemedView } from './themed-view';
-
-import { Spacing } from '@/constants/theme';
+import { ThemedText } from "./themed-text";
+import { ThemedView } from "./themed-view";
 
 export function WebBadge() {
   return (
     <ThemedView style={styles.container}>
-      <ThemedText style={styles.versionText}>
-        v{version}
-      </ThemedText>
-      <Image
-        source={require('@/assets/images/expo-badge-white.png')}
-        style={styles.badgeImage}
-      />
+      <ThemedText style={styles.versionText}>v{version}</ThemedText>
+      <Image source={require("@/assets/images/expo-badge-white.png")} style={styles.badgeImage} />
     </ThemedView>
   );
 }
@@ -24,11 +17,11 @@ export function WebBadge() {
 const styles = StyleSheet.create({
   container: {
     padding: 20,
-    alignItems: 'center',
+    alignItems: "center",
     gap: 4,
   },
   versionText: {
-    textAlign: 'center',
+    textAlign: "center",
   },
   badgeImage: {
     width: 123,

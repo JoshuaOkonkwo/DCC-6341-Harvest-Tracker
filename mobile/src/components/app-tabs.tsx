@@ -1,12 +1,12 @@
 import { NativeTabs } from "expo-router/unstable-native-tabs";
-import { Colors } from "@/constants/theme";
+import { Palette } from "@/constants/palette";
 
 export default function AppTabs() {
   return (
     <NativeTabs
-      backgroundColor={Colors.background}
-      indicatorColor={Colors.selected}
-      labelStyle={{ selected: { color: Colors.text } }}
+      backgroundColor={Palette.pageBackground}
+      indicatorColor={Palette.selectedGreen}
+      labelStyle={{ selected: { color: Palette.forest } }}
     >
       <NativeTabs.Trigger name="home">
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>

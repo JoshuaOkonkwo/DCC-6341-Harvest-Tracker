@@ -1,6 +1,7 @@
-import { Platform, StyleSheet, Text, type TextProps } from 'react-native';
+import { StyleSheet, Text, type TextProps } from "react-native";
 
-import { Fonts, Colors, Typography } from '@/constants/theme';
+import { Palette } from "@/constants/palette";
+import { Typography } from "@/constants/theme";
 
 type TextType =
   | "onboarding"
@@ -18,23 +19,14 @@ export type ThemedTextProps = TextProps & {
   color?: string;
 };
 
-export function ThemedText({ style, type = 'body', color, ...rest }: ThemedTextProps) {
-
+export function ThemedText({ style, type = "body", color, ...rest }: ThemedTextProps) {
   return (
-    <Text
-      style={[
-        styles.base,
-        Typography[type],
-        color ? { color } : undefined,
-        style,
-      ]}
-      {...rest}
-    />
+    <Text style={[styles.base, Typography[type], color ? { color } : undefined, style]} {...rest} />
   );
 }
 
 const styles = StyleSheet.create({
   base: {
-    color: Colors.text,
+    color: Palette.forest,
   },
 });

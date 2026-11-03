@@ -1,9 +1,10 @@
-import { ThemedButton } from "@/components/themed-button";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
-import { Alert, StyleSheet } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Spacing } from "@/constants/theme";
 import { supabase } from "@/lib/supabase";
 
 export default function ProfileScreen() {
@@ -28,10 +29,7 @@ export default function ProfileScreen() {
     } catch (error) {
       console.error("Sign out failed:", error);
 
-      Alert.alert(
-        "Sign out failed",
-        "Unable to sign out. Please try again."
-      );
+      Alert.alert("Sign out failed", "Unable to sign out. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -40,7 +38,9 @@ export default function ProfileScreen() {
   return (
     <ThemedView style={styles.container}>
       <ThemedText>This is the Profile page</ThemedText>
-        <ThemedButton title="Sign out" variant="secondary" onPress={handleSignOut} loading={loading} />
+      <View style={styles.actions}>
+        <Button label="Sign out" variant="secondary" onPress={handleSignOut} loading={loading} />
+      </View>
     </ThemedView>
   );
 }
@@ -50,5 +50,10 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    gap: Spacing.lg,
+  },
+  actions: {
+    alignSelf: "stretch",
+    paddingHorizontal: Spacing.xl,
   },
 });

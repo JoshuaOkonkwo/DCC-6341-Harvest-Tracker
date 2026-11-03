@@ -17,9 +17,7 @@ export function getMyProfile() {
 }
 
 // Calls the endpoint you just implemented.
-export function initializeMyProfile(
-  input: CreateProfileInput
-) {
+export function initializeMyProfile(input: CreateProfileInput) {
   return apiRequest<Profile>("/me", {
     method: "POST",
     body: input,

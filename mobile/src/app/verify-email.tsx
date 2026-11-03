@@ -1,6 +1,6 @@
 // TODO: IMPLEMENT PROPER EMAIL CONFIRMATION
 import { useState } from "react";
-import { supabase  } from "@/lib/supabase";
+import { supabase } from "@/lib/supabase";
 import { router, useLocalSearchParams } from "expo-router";
 
 import { initializeMyProfile } from "@/services/profile";
@@ -35,9 +35,7 @@ export default function VerifyEmailScreen() {
       if (error) throw error;
 
       if (!data.session) {
-        setError(
-          "Verification completed, but no session was returned. Please log in."
-        );
+        setError("Verification completed, but no session was returned. Please log in.");
         return;
       }
 
@@ -45,11 +43,8 @@ export default function VerifyEmailScreen() {
       // Profile initialization happens next.
 
       router.replace("/(tabs)/home");
-
     } catch {
-      setError(
-        "Invalid or expired verification code. Please try again."
-      );
+      setError("Invalid or expired verification code. Please try again.");
     } finally {
       setLoading(false);
     }

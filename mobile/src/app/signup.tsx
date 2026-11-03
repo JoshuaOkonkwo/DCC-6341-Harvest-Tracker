@@ -1,21 +1,16 @@
-import FormInput from "@/components/form-input";
-import { ThemedButton } from "@/components/themed-button";
-import { ThemedText } from "@/components/themed-text";
-import { ThemedView } from "@/components/themed-view";
-import { Colors, Radius, Spacing } from "@/constants/theme";
-import { supabase } from "@/lib/supabase";
-import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput } from "react-native";
-import {
-  validateEmail,
-  validateNewPassword,
-  validateName,
-} from "@/lib/validation";
-import { initializeMyProfile } from "@/services/profile";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
+
+import { ThemedText } from "@/components/themed-text";
+import { Button } from "@/components/ui/button";
+import { ErrorNote } from "@/components/ui/error-note";
+import { TextField } from "@/components/ui/text-field";
+import { Palette } from "@/constants/palette";
+import { Spacing } from "@/constants/theme";
+import { supabase } from "@/lib/supabase";
+import { validateEmail, validateName, validateNewPassword } from "@/lib/validation";
 
 export default function SignupScreen() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -40,12 +35,11 @@ export default function SignupScreen() {
       lastName: validateName(lastName, "Last name"),
       email: validateEmail(email),
       password: validateNewPassword(password),
-      confirmPassword:
-        !confirmPassword
-          ? "Please confirm your password."
-          : confirmPassword !== password
-            ? "Passwords do not match."
-            : "",
+      confirmPassword: !confirmPassword
+        ? "Please confirm your password."
+        : confirmPassword !== password
+          ? "Passwords do not match."
+          : "",
       general: "",
     };
 
@@ -81,17 +75,14 @@ export default function SignupScreen() {
       if (!data.session) {
         setErrors((prev) => ({
           ...prev,
-          general:
-            "Account created, but no session is available. Please log in.",
+          general: "Account created, but no session is available. Please log in.",
         }));
         return;
       }
-
     } catch {
       setErrors((prev) => ({
         ...prev,
-        general:
-          "Unable to complete account setup. Please try again.",
+        general: "Unable to complete account setup. Please try again.",
       }));
     } finally {
       setLoading(false);
@@ -99,138 +90,119 @@ export default function SignupScreen() {
   }
 
   return (
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-        >
-          <ThemedView style={styles.header}>
-            <ThemedText type="onboarding">
-              Create your garden space
-            </ThemedText>
-  
-            <ThemedText
-              type="body"
-              color={Colors.textSecondary}
-            >
-              A gentle place to check in, reset, and build your gardens.
-            </ThemedText>
-          </ThemedView>
-  
-          <ThemedView style={styles.form}>
-            <FormInput
-              label="First name"
-              placeholder="Maya"
-              value={firstName}
-              onChangeText={(value) => {
-                setFirstName(value);
-                setErrors((prev) => ({
-                  ...prev,
-                  firstName: "",
-                }));
-              }}
-              error={errors.firstName}
-            />
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.header}>
+          <ThemedText type="onboarding">Create your garden space</ThemedText>
 
-            <FormInput
-              label="Last name"
-              placeholder="Chen"
-              value={lastName}
-              onChangeText={(value) => {
-                setLastName(value);
-                setErrors((prev) => ({
-                  ...prev,
-                  lastName: "",
-                }));
-              }}
-              error={errors.lastName}
-            />
+          <ThemedText type="body" color={Palette.secondaryText}>
+            A gentle place to check in, reset, and build your gardens.
+          </ThemedText>
+        </View>
 
-            <FormInput
-              label="Email address"
-              placeholder="maya@example.com"
-              value={email}
-              onChangeText={(value) => {
-                setEmail(value);
-                setErrors((prev) => ({
-                  ...prev,
-                  email: "",
-                }));
-              }}
-              error={errors.email}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-            />
-  
+        <View style={styles.form}>
+          <TextField
+            label="First name"
+            size="account"
+            placeholder="Maya"
+            value={firstName}
+            onChangeText={(value) => {
+              setFirstName(value);
+              setErrors((prev) => ({
+                ...prev,
+                firstName: "",
+              }));
+            }}
+            error={errors.firstName}
+          />
 
-            <FormInput
-              label="Password"
-              placeholder="••••••••"
-              value={password}
-              onChangeText={(value) => {
-                setPassword(value);
-                setErrors((prev) => ({
-                  ...prev,
-                  password: "",
-                }));
-              }}
-              error={errors.password}
-              secureTextEntry={true}
-              autoCapitalize="none"
-              autoComplete="current-password"
-            />
+          <TextField
+            label="Last name"
+            size="account"
+            placeholder="Chen"
+            value={lastName}
+            onChangeText={(value) => {
+              setLastName(value);
+              setErrors((prev) => ({
+                ...prev,
+                lastName: "",
+              }));
+            }}
+            error={errors.lastName}
+          />
 
-            <FormInput
-              label="Confirm password"
-              placeholder="••••••••"
-              value={confirmPassword}
-              onChangeText={(value) => {
-                setConfirmPassword(value);
-                setErrors((prev) => ({
-                  ...prev,
-                  confirmPassword: "",
-                }));
-              }}
-              error={errors.confirmPassword}
-              secureTextEntry={true}
-              autoCapitalize="none"
-              autoComplete="current-password"
-            />
+          <TextField
+            label="Email address"
+            size="account"
+            placeholder="maya@example.com"
+            value={email}
+            onChangeText={(value) => {
+              setEmail(value);
+              setErrors((prev) => ({
+                ...prev,
+                email: "",
+              }));
+            }}
+            error={errors.email}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+          />
 
-            {errors.general ? (
-              <ThemedView 
-                style={styles.errorContainer}
-                >
+          <TextField
+            label="Password"
+            size="account"
+            placeholder="••••••••"
+            value={password}
+            onChangeText={(value) => {
+              setPassword(value);
+              setErrors((prev) => ({
+                ...prev,
+                password: "",
+              }));
+            }}
+            error={errors.password}
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete="current-password"
+          />
 
-                  <ThemedText
-                    type="body"
-                    color={Colors.error}
-                    accessibilityRole="alert"
-                    >
-                      {errors.general}
-                    </ThemedText>
-                </ThemedView>
-            ) : null}
-  
-            <ThemedButton
-              title="Sign Up"
-              onPress={handleSignup}
-              style={styles.submitButton}
-            />
-          </ThemedView>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    );
+          <TextField
+            label="Confirm password"
+            size="account"
+            placeholder="••••••••"
+            value={confirmPassword}
+            onChangeText={(value) => {
+              setConfirmPassword(value);
+              setErrors((prev) => ({
+                ...prev,
+                confirmPassword: "",
+              }));
+            }}
+            error={errors.confirmPassword}
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete="current-password"
+          />
+
+          {errors.general ? <ErrorNote message={errors.general} /> : null}
+
+          <View style={styles.submit}>
+            <Button label="Sign Up" onPress={handleSignup} />
+          </View>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: Palette.pageBackground,
   },
 
   content: {
@@ -248,16 +220,7 @@ const styles = StyleSheet.create({
     gap: Spacing.lg,
   },
 
-  submitButton: {
+  submit: {
     marginTop: Spacing.sm,
   },
-
-  errorContainer: {
-    backgroundColor: Colors.errorSurface,
-    borderColor: Colors.errorBorder,
-    borderWidth: 1,
-    borderRadius: Radius.lg,
-    padding: Spacing.lg,
-  },
 });
-

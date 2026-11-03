@@ -12,17 +12,11 @@ export function validateEmail(email: string): string {
   return "";
 }
 
-export function validateRequiredPassword(
-  password: string
-): string {
-  return password
-    ? ""
-    : "Password is required.";
+export function validateRequiredPassword(password: string): string {
+  return password ? "" : "Password is required.";
 }
 
-export function validateNewPassword(
-  password: string
-): string {
+export function validateNewPassword(password: string): string {
   if (password.length < 8) {
     return "Use at least 8 characters.";
   }
@@ -42,10 +36,7 @@ export function validateNewPassword(
   return "";
 }
 
-export function validateName(
-  name: string,
-  label: string
-): string {
+export function validateName(name: string, label: string): string {
   if (!name.trim()) {
     return `${label} is required.`;
   }

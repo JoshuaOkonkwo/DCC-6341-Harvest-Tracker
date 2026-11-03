@@ -6,24 +6,13 @@ import { supabase } from "@/lib/supabase";
 import { ThemedText } from "@/components/themed-text";
 
 function RootNavigator() {
-  const {
-    session,
-    isLoading,
-    profileStatus,
-    retryProfile,
-  } = useAuth();
+  const { session, isLoading, profileStatus, retryProfile } = useAuth();
 
   const isAuthenticated = !!session;
   const canAccessApp = isAuthenticated && profileStatus === "ready";
 
   // Initial session restoration or profile initialization
-  if (
-    isLoading ||
-    (isAuthenticated && (
-      profileStatus === "idle" ||
-      profileStatus === "loading"
-    ))
-  ) {
+  if (isLoading || (isAuthenticated && (profileStatus === "idle" || profileStatus === "loading"))) {
     return (
       <View
         style={{
@@ -74,11 +63,21 @@ function RootNavigator() {
         <Stack.Screen name="index" />
         <Stack.Screen name="login" />
         <Stack.Screen name="signup" />
+        <Stack.Screen name="verify-email" />
       </Stack.Protected>
 
-      {/* Signed-in users with initialized profiles */}
+      {/* Signed-in users with initialized profiles. Expo Router leaves any route not listed in a
+          Stack.Protected open, so every signed-in screen must be listed here. */}
       <Stack.Protected guard={canAccessApp}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="gardens/new" />
+        <Stack.Screen name="gardens/[gardenId]/index" />
+        <Stack.Screen name="gardens/[gardenId]/access" />
+        <Stack.Screen name="gardens/[gardenId]/garden-beds/new" />
+        <Stack.Screen name="garden-beds/[gardenBedId]/index" />
+        <Stack.Screen name="garden-beds/[gardenBedId]/qr" />
+        <Stack.Screen name="organizations/[organizationId]/members" />
+        <Stack.Screen name="organizations/[organizationId]/invites" />
       </Stack.Protected>
     </Stack>
   );

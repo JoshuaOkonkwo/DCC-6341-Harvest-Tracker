@@ -1,22 +1,16 @@
-import FormInput from "@/components/form-input";
-import { ThemedButton } from "@/components/themed-button";
-import { ThemedText } from "@/components/themed-text";
-import { ThemedView } from "@/components/themed-view";
-import { Colors, Radius, Spacing } from "@/constants/theme";
-import { supabase } from "@/lib/supabase";
-import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Button, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
 
-import { ApiError } from "@/lib/api";
-import { getMyProfile, initializeMyProfile } from "@/services/profile";
-import {
-  validateEmail,
-  validateRequiredPassword,
-} from "@/lib/validation";
+import { ThemedText } from "@/components/themed-text";
+import { Button } from "@/components/ui/button";
+import { ErrorNote } from "@/components/ui/error-note";
+import { TextField } from "@/components/ui/text-field";
+import { Palette } from "@/constants/palette";
+import { Spacing } from "@/constants/theme";
+import { supabase } from "@/lib/supabase";
+import { validateEmail, validateRequiredPassword } from "@/lib/validation";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -51,29 +45,22 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const { data, error } =
-        await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
 
       if (error) {
         setErrors((prev) => ({
           ...prev,
           general: "Invalid email or password.",
         }));
-        return;
       }
-
-      if (error) throw error;
-
     } catch (error) {
       setErrors((prev) => ({
         ...prev,
         general:
-          error instanceof Error
-            ? error.message
-            : "Unable to finish logging in. Please try again.",
+          error instanceof Error ? error.message : "Unable to finish logging in. Please try again.",
       }));
     } finally {
       setLoading(false);
@@ -85,26 +72,19 @@ export default function LoginPage() {
       style={styles.container}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
-        <ThemedView style={styles.header}>
-          <ThemedText type="onboarding">
-            Welcome back
-          </ThemedText>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.header}>
+          <ThemedText type="onboarding">Welcome back</ThemedText>
 
-          <ThemedText
-            type="body"
-            color={Colors.textSecondary}
-          >
+          <ThemedText type="body" color={Palette.secondaryText}>
             Pick up where you left off. Your quiet moment is ready.
           </ThemedText>
-        </ThemedView>
+        </View>
 
-        <ThemedView style={styles.form}>
-          <FormInput
+        <View style={styles.form}>
+          <TextField
             label="Email address"
+            size="account"
             placeholder="maya@example.com"
             value={email}
             onChangeText={(value) => {
@@ -122,8 +102,9 @@ export default function LoginPage() {
             autoComplete="email"
           />
 
-          <FormInput
+          <TextField
             label="Password"
+            size="account"
             placeholder="••••••••"
             value={password}
             onChangeText={(value) => {
@@ -136,34 +117,17 @@ export default function LoginPage() {
               }));
             }}
             error={errors.password}
-            secureTextEntry={true}
-            showPasswordToggle
+            secureTextEntry
             autoCapitalize="none"
             autoComplete="current-password"
           />
 
-          {errors.general ? (
-            <ThemedView 
-              style={styles.errorContainer}
-              >
+          {errors.general ? <ErrorNote message={errors.general} /> : null}
 
-                <ThemedText
-                  type="body"
-                  color={Colors.error}
-                  accessibilityRole="alert"
-                  >
-                    {errors.general}
-                  </ThemedText>
-              </ThemedView>
-          ) : null}
-
-          <ThemedButton
-            title="Log In"
-            onPress={handleLogin}
-            loading={loading}
-            style={styles.submitButton}
-          />
-        </ThemedView>
+          <View style={styles.submit}>
+            <Button label="Log In" onPress={handleLogin} loading={loading} />
+          </View>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -172,7 +136,7 @@ export default function LoginPage() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: Palette.pageBackground,
   },
 
   content: {
@@ -190,15 +154,7 @@ const styles = StyleSheet.create({
     gap: Spacing.lg,
   },
 
-  submitButton: {
+  submit: {
     marginTop: Spacing.sm,
-  },
-
-  errorContainer: {
-    backgroundColor: Colors.errorSurface,
-    borderColor: Colors.errorBorder,
-    borderWidth: 1,
-    borderRadius: Radius.lg,
-    padding: Spacing.lg,
   },
 });
