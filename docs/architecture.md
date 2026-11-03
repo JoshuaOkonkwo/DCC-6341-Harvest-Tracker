@@ -29,7 +29,7 @@ See [api.md](api.md) for the request, response, and error contract.
 
 - **Authorization lives in the API.** The mobile client may hide actions the user can't take, but the API must independently reject unauthorized requests.
 - **All application data goes through the API.** The client talks directly to Supabase only for Auth and for file transfers using signed URLs the API issues.
-- **Secrets stay on the backend.** The mobile app holds only the Supabase URL and publishable key. Database credentials and the Supabase secret (service-role) key exist only in backend configuration.
+- **Secrets stay on the backend.** The mobile app holds only public values: the Supabase URL, the publishable key, and the API's base URL. Database credentials and the Supabase secret (service-role) key exist only in backend configuration.
 - **PostgreSQL is the source of truth.** Schema changes go through Drizzle schema definitions and committed migrations, never manual edits to a deployed database.
 - **Files live in private Storage buckets.** PostgreSQL stores only file metadata and relationships.
 - **Classrooms build on organizations.** A classroom belongs to an educational organization and reuses its membership and permission model, with classroom-level permissions applying only to resources shared with that classroom.

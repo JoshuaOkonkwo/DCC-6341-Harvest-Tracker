@@ -36,6 +36,48 @@
       "when": 1792550292458,
       "tag": "0004_seed-manager-role",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792703057701,
+      "tag": "0005_create-garden-tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792704231004,
+      "tag": "0006_create-membership-management-tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792704231771,
+      "tag": "0007_seed-capabilities-and-roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793409059977,
+      "tag": "0008_add-garden-bed-grid-position",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793561772545,
+      "tag": "0009_create-planting-table",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793576761308,
+      "tag": "0010_create-photo-tables",
+      "breakpoints": true
     }
   ]
 }

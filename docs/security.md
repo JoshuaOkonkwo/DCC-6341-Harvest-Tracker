@@ -5,7 +5,7 @@ How Harvest Tracker authenticates users, authorizes access, and handles data. Th
 ## 1. Authentication
 
 - **Provider:** Supabase Auth handles sign-up, sign-in, sign-out, password hashing, and sessions.
-- **Client keys:** the mobile app holds only the Supabase URL and **publishable** key. Both are public by design — anything prefixed `EXPO_PUBLIC_` ships inside the app.
+- **Client keys:** the mobile app holds only the Supabase URL, the **publishable** key, and the API's base URL. All three are public by design — anything prefixed `EXPO_PUBLIC_` ships inside the app.
 - **Secret keys:** the Supabase secret (service-role) key and database credentials bypass Row Level Security. They exist only in backend configuration — never in `mobile/`, the repo, or an API response.
 - **Token verification:** every protected API request carries the user's access token as a bearer token. Backend middleware verifies it with Supabase before any handler runs; requests without a valid token get `401`.
 - **Failed sign-in:** errors are generic ("Invalid email or password") and never reveal whether the email exists.
@@ -25,7 +25,7 @@ Access to organization gardens is decided by roles and capabilities, defined in 
 - Each membership has one role (Manager, Member, Educator, Student), and each role is a preset of capabilities (`view`, `add_harvest`, `manage_members`, …). Users choose roles rather than toggling individual actions, keeping permissions simple to configure.
 - Per-garden, per-bed, and per-planting permission rows override a member's role for specific resources.
 - The full precedence is the [authorization rule](data-model.md#authorization-rule).
-- Only roles with `manage_members` can change memberships, roles, and invites, or edit organization settings such as the member limit.
+- Only roles with `manage_members` can see and change memberships, roles, and invites, or edit organization settings such as the member limit. Only roles with `manage_permissions` can see and change which gardens a member can access. `manage_roles` is kept for custom roles, which don't exist yet.
 - Only `active` memberships grant access. Removing a member or changing their role takes effect on their next request. Their past records stay attributed to them but grant no further access.
 
 ### Classrooms

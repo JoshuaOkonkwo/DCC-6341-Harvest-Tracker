@@ -54,6 +54,7 @@ cp backend/.env.example backend/.env
 | --- | --- | --- |
 | `mobile/.env` | `EXPO_PUBLIC_SUPABASE_URL` | Supabase project URL |
 | | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase **publishable** key — never a secret key |
+| | `EXPO_PUBLIC_API_URL` | Base URL of the backend API, for example `http://localhost:3000`. On a physical phone use your computer's address on the local network, and in the Android emulator `http://10.0.2.2:3000` |
 | `backend/.env` | `PORT` | Port for the API (default `3000`) |
 | | `DATABASE_URL` | Supabase dashboard → **Connect** → **Session pooler** connection string |
 | | `SUPABASE_URL` | Supabase project URL |

@@ -157,7 +157,7 @@ Every error pairs color with an icon and text (see [ui-spec.md](ui-spec.md)).
 
 ## Open questions
 
-1. **Garden layout.** Should a garden be shown as a grid of spaces (with a size limit and a "garden full" state) or as a list of named beds? A grid needs dimensions on `GARDEN` and a position on `GARDEN_BED`, which the data model doesn't have yet.
+1. **Garden layout.** A garden is shown as a grid of spaces. `GARDEN_BED` now has a position (`grid_row`, `grid_column`); `GARDEN` still has no dimensions, so there is no size limit or "garden full" state yet.
 2. **Classroom discussions.** Discussion screens for classrooms have been sketched, but nothing in the data model supports them. In scope or not?
 3. **Joining public organizations.** Does Join add the user immediately, or send a request for a manager to approve? Today the data model only supports joining by invite.
 4. **Student side of Classroom Mode.** Viewing assignments and submitting work still need flows.

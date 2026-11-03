@@ -22,6 +22,6 @@ export function initializeMyProfile(
 ) {
   return apiRequest<Profile>("/me", {
     method: "POST",
-    body: JSON.stringify(input),
+    body: input,
   });
 }

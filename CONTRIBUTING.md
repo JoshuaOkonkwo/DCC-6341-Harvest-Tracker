@@ -103,7 +103,10 @@ npm run test:db   # with local Supabase running; see the README
 
 ```bash
 cd mobile
-npx tsc --noEmit
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
 ```
 
 ## Branch protection on `main`
@@ -180,7 +183,7 @@ To make conflicts rarer, generate the migration just before opening the PR, keep
 ## Secrets and environment variables
 
 - Never commit `.env` files. Update the matching `.env.example` when you add a variable.
-- `EXPO_PUBLIC_*` variables are bundled into the app and **public**. Only the Supabase URL and **publishable** key belong there.
+- `EXPO_PUBLIC_*` variables are bundled into the app and **public**. Only public values belong there: the Supabase URL and **publishable** key, and the API's base URL.
 - The Supabase **secret / service-role key** bypasses Row Level Security. It lives only in `backend/.env` and deployed backend config — never in the mobile app or the repo.
 - Deployed secrets live in two places:
   - **Render** (the backend service's environment): `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`.

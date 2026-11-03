@@ -48,9 +48,10 @@ Routes are RESTful and resource-oriented: plural nouns and standard HTTP methods
 Expected route groups:
 
 - `/me` — the authenticated user's profile and dashboard
-- `/organizations` — organizations, membership, roles, and invites
+- `/organizations` — organizations, and their members and invites
+- `/organization-members` and `/organization-invites` — one membership or invite by id
 - `/classrooms` — classrooms, activities, and submissions
-- `/gardens` and `/garden-beds` — gardens, beds, plantings, observations, milestones, and harvests
+- `/gardens` and `/garden-beds` — gardens, beds, plantings, observations, milestones, harvests, and who can access a garden
 - `/files` — signed file transfers
 - `/reports` — imports and exports
 
@@ -190,6 +191,131 @@ Responses:
 - `403`: the caller is a member but not a manager
 - `404`: the organization doesn't exist, or the caller isn't a member
 - `409`: the member limit is lower than the current number of invited and active members, or an educational organization was changed back to standard
+
+### Gardens and garden beds
+
+A garden is personal (owned by one person) or belongs to an organization. A bed lives in one garden. These endpoints require authentication. What a caller may do on a garden comes from the [authorization rule](data-model.md#authorization-rule): the owner of a personal garden has full control and nobody else has any access, and on an organization garden it is the capabilities of the member's role, or of their [garden override](#members-invites-and-garden-access). Only the garden capabilities are involved here, never organization ones like `manage_members`.
+
+| Endpoint | What it does | Needs |
+| --- | --- | --- |
+| `POST /api/v1/gardens` | Creates a garden (`201`). Personal unless `organizationId` is given | Anyone for a personal garden. `manage_members` in the organization for an organization garden |
+| `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first | Signed in |
+| `GET /api/v1/gardens/:gardenId` | One garden | `view` |
+| `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) | `create_bed` |
+| `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first | `view` |
+| `GET /api/v1/garden-beds/qr/:qrIdentifier` | The bed a QR code names, the same response as by id | `view` |
+| `GET /api/v1/garden-beds/:gardenBedId` | One bed | `view` |
+| `PATCH /api/v1/garden-beds/:gardenBedId` | Changes a bed | `edit_bed` |
+| `DELETE /api/v1/garden-beds/:gardenBedId` | Deletes a bed and everything under it (`204`) | `edit_bed` |
+
+Create a garden with a body like this (unknown fields are rejected). A bed takes only `name` and `description`:
+
+```json
+{ "name": "Back yard", "description": "Optional", "organizationId": "…" }
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `name` | yes | 1 to 100 characters, whitespace trimmed. Names aren't unique |
+| `description` | no | Up to 500 characters |
+| `organizationId` | no | Gardens only. Makes it an organization garden |
+
+`PATCH` takes `name` and `description`, sends only the fields to change and at least one. `description: null` clears it. A bed's `qrIdentifier` never changes when the bed is renamed.
+
+Gardens and single beds include `capabilities`, the garden capabilities the caller holds on that garden (for example `["view", "create_bed", "edit_bed"]`), so a client can hide actions the caller can't use. The API still enforces them. A list of beds doesn't repeat them: use the garden's.
+
+Rules these endpoints enforce:
+
+- A caller who can't see a garden, or a bed in it, gets `404`, the same as for one that doesn't exist, so private gardens aren't revealed. That includes someone whose role has no `view` (a Student) and anyone who isn't the owner of a personal garden.
+- A caller who can see it but lacks the capability gets `403`.
+- Deleting a bed removes everything under it, including the Storage files of its plantings' photos. If Storage fails, the bed is kept and the delete can be retried. The rest are removed by their own tables as those arrive.
+- There is no endpoint yet to change or delete a garden.
+- Access for students through a classroom, and overrides on a single bed or planting, aren't applied yet. Only the owner, the member's role, and the garden override count.
+
+Other responses: `400` for an invalid body, query, cursor, or id, `401` for a missing or invalid access token, and `404` for an organization the caller isn't an active member of when creating an organization garden.
+
+#### Bed QR codes
+
+A bed's printed QR code holds this link, built by the mobile app from the bed's `qrIdentifier` (`mobile/src/features/gardens/qr-link.ts`):
+
+```text
+harvesttracker://beds/qr/<qrIdentifier>
+```
+
+- Printed labels outlive app versions, so this format must never change. A test locks it.
+- The code is drawn on the phone from the bed response; no endpoint generates it. Anyone with `view` on the bed can show and print it, since the code only names the bed.
+- The identifier never changes, so printing again gives the same code and old labels keep working. There is no way yet to replace a bed's code.
+- `GET /api/v1/garden-beds/qr/:qrIdentifier` finds the bed a code names. A code gives no extra access: it needs `view` on the bed, and a caller without it gets the same `404` as for a code that doesn't exist. A value that isn't a uuid gets `400`.
+- The app can't scan a code or open its link yet.
+
+### Planting photos
+
+| Endpoint | What it does | Needs |
+| --- | --- | --- |
+| `POST /api/v1/plantings/:plantingId/photo-uploads` | Records a pending file and returns where to upload it (`201`) | `upload_photo` |
+| `POST /api/v1/plantings/:plantingId/photos` | Checks the upload and attaches it to the planting (`201`) | `upload_photo` |
+| `GET /api/v1/plantings/:plantingId/photos` | Lists the planting's photos with links to view them, oldest first | `view` |
+| `DELETE /api/v1/photos/:photoId` | Deletes the photo and its file (`204`) | `edit_planting`, or having added the photo |
+
+To add a photo:
+
+1. Send `POST .../photo-uploads` with `filename` (1 to 255 characters), `mediaType` (`image/jpeg` or `image/png`), and `byteSize` (up to `PHOTO_MAX_BYTES`, 10 MB by default). The response is `{ "storedFileId": "…", "uploadUrl": "…" }`.
+2. Send the file to `uploadUrl` with `PUT` and a matching `Content-Type`.
+3. Send `POST .../photos` with `storedFileId` and an optional `caption` (up to 500 characters).
+
+Rules these endpoints enforce:
+
+- A caller who can't see the planting or photo gets `404`, the same as for one that doesn't exist. A caller who can see it but lacks the capability gets `403`.
+- Only the person who started an upload can attach it, and only to the planting it was started for. Anyone else gets `404`.
+- Attaching a file that hasn't arrived gets `409`, and so does attaching one twice. A file whose size or type doesn't match what was promised gets `400`, and the file is removed.
+- The API checks the declared type and size. It doesn't open the file to confirm it is really an image.
+- View links last 15 minutes and aren't stored, so ask for the list again once one expires. `url` is `null` if Storage can't find the file.
+- A pending upload that is never attached stays until its bed is deleted. Nothing removes them sooner yet.
+
+### Members, invites, and garden access
+
+These endpoints let the people who run an organization decide who belongs to it and which gardens they can reach. Each requires authentication and uses a capability, not a role name: `manage_members` for members and invites, `manage_permissions` for garden access. Every response to a caller who isn't an `active` member says `404`, as if the organization didn't exist. An `active` member without the capability gets `403`.
+
+Collections return `{ "items": [...], "nextCursor": "..." | null }` and take `?limit=` (1 to 100, default 20) and `?cursor=`. The exception is a garden's overrides, which are returned in one page (`nextCursor` is always `null`) because there are never more than the organization has members.
+
+| Endpoint | What it does | Capability |
+| --- | --- | --- |
+| `GET /api/v1/organizations/:organizationId/members` | Lists members that aren't removed, oldest first. `?status=removed` lists removed members instead, so one can be reinstated | `manage_members` |
+| `PATCH /api/v1/organization-members/:membershipId` | Body `{ "roleId" }` changes the role, or `{ "status": "active" }` reinstates a removed member. Exactly one of the two | `manage_members` |
+| `DELETE /api/v1/organization-members/:membershipId` | Removes the member (`204`) and deletes their garden overrides | `manage_members` |
+| `POST /api/v1/organizations/:organizationId/invites` | Creates an invite (`201`) | `manage_members` |
+| `GET /api/v1/organizations/:organizationId/invites` | Lists invites, newest first, including revoked and expired ones | `manage_members` |
+| `GET /api/v1/organizations/:organizationId/roles` | Lists the roles a manager can choose from: `{ id, name, description, kind }`, where `kind` is `membership` (roles for a member or invite, filtered to the organization type) or `access` (Viewer and Contributor, for garden overrides). Not paged | `manage_members` or `manage_permissions` |
+| `DELETE /api/v1/organization-invites/:inviteId` | Revokes the invite (`204`) | `manage_members` |
+| `GET /api/v1/gardens/:gardenId/permissions` | Lists the overrides on an organization garden | `manage_permissions` |
+| `PUT /api/v1/gardens/:gardenId/permissions/:membershipId` | Body `{ "roleId" }` gives the member that role on this garden, replacing any earlier override | `manage_permissions` |
+| `DELETE /api/v1/gardens/:gardenId/permissions/:membershipId` | Removes the override (`204`) | `manage_permissions` |
+
+Create an invite with a body like this (unknown fields are rejected):
+
+```json
+{ "roleId": "…", "expiresIn": "7d", "maxUses": 10 }
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `roleId` | yes | A built-in membership role. Educator and Student are only available in educational organizations |
+| `expiresIn` | no | `1d`, `7d`, `30d`, or `never`. Defaults to `7d` |
+| `maxUses` | no | Whole number, at least 1. Omit for unlimited |
+
+The response includes a 10-character `token` that can be shared as a link or typed as a code.
+
+Rules these endpoints enforce:
+
+- An organization always keeps at least one active member whose role has `manage_members`. Removing that member, or giving them a role without the capability, is a `409`. That includes a manager removing themselves.
+- Roles for a membership or invite must be built-in membership roles that suit the organization type, otherwise `400`. Viewer and Contributor are access levels for garden overrides, not membership roles.
+- Reinstating a removed member is a `409` if the member limit is reached (invited and active members both count), or if the member isn't removed.
+- A garden override only applies to an organization garden, an active member of that organization, and a built-in role. Personal gardens, and gardens that don't exist, are `404`.
+- Membership changes and garden overrides lock the organization for the duration of the request, so two changes can't race each other.
+
+Role changes, removals, and reinstatements all return the membership as `{ id, organizationId, userId, status, roleId, roleName }`.
+
+Other responses: `400` for an invalid body or query (the message names each invalid field), an invalid id (a short message), or an invalid cursor. `401` for a missing or invalid access token. `404` for an unknown membership, invite, or garden, and for callers who aren't active members of the organization that owns it: they get the same message either way. `409` for the conflicts above.
 
 ## Authentication and authorization
 

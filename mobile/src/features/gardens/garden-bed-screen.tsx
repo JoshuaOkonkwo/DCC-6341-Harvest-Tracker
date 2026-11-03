@@ -1,0 +1,151 @@
+import { useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ConfirmPanel } from "@/components/ui/confirm-panel";
+import { ErrorNote } from "@/components/ui/error-note";
+import { LoadFailed } from "@/components/ui/load-failed";
+import { LoadingNote } from "@/components/ui/loading-note";
+import { Screen } from "@/components/ui/screen";
+import { SuccessNote } from "@/components/ui/success-note";
+import { Palette } from "@/constants/palette";
+import { useAction } from "@/hooks/use-action";
+import { useResource } from "@/hooks/use-resource";
+
+import { deleteGardenBed, getGardenBed, updateGardenBed } from "./api";
+import { changesFrom, type NameAndDescription } from "./garden-form";
+import { NameDescriptionForm } from "./name-description-form";
+import type { GardenBedDetail } from "./types";
+
+type Mode = "viewing" | "editing" | "confirming-delete";
+
+// One bed: its details, edited in place, and deletable, with a way to its QR code. Edit and Delete
+// are left out when the person's capabilities don't include edit_bed. The API refuses them anyway.
+export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
+  const router = useRouter();
+  const loadBed = useCallback(() => getGardenBed(gardenBedId), [gardenBedId]);
+  const loaded = useResource(loadBed);
+  const deleting = useAction();
+  const [mode, setMode] = useState<Mode>("viewing");
+  // The bed as the server returned it after a save, which is newer than what was first loaded.
+  const [saved, setSaved] = useState<GardenBedDetail>();
+  const [justSaved, setJustSaved] = useState(false);
+  const bed = saved ?? loaded.data;
+
+  if (loaded.error && !bed) {
+    return (
+      <Screen>
+        <LoadFailed message={loaded.error.message} onRetry={loaded.reload} />
+      </Screen>
+    );
+  }
+
+  if (!bed) {
+    return (
+      <Screen>
+        <LoadingNote label="Loading bed…" />
+      </Screen>
+    );
+  }
+
+  const { id, gardenId } = bed;
+  const canEdit = bed.capabilities.includes("edit_bed");
+
+  // Only what changed is sent. If nothing did, the form just closes: there is nothing to save.
+  async function save(values: NameAndDescription) {
+    const changes = changesFrom(bed!, values);
+    if (Object.keys(changes).length === 0) {
+      setMode("viewing");
+      return;
+    }
+    setSaved(await updateGardenBed(id, changes));
+    setJustSaved(true);
+    setMode("viewing");
+  }
+
+  // Goes back to the garden the bed was opened from, which refreshes itself. A bed opened without
+  // one underneath (a link) opens its garden instead.
+  async function remove() {
+    if (await deleting.run(() => deleteGardenBed(id))) {
+      if (router.canGoBack()) router.back();
+      else router.replace(`/gardens/${gardenId}`);
+    }
+  }
+
+  return (
+    <Screen>
+      {justSaved ? <SuccessNote message="Changes saved." /> : null}
+
+      {mode === "editing" ? (
+        <Card>
+          <NameDescriptionForm
+            noun="bed"
+            initialName={bed.name}
+            initialDescription={bed.description ?? ""}
+            submitLabel="Save changes"
+            onSubmit={save}
+            onCancel={() => setMode("viewing")}
+          />
+        </Card>
+      ) : (
+        <Card>
+          <Text style={styles.title}>{bed.name}</Text>
+          {bed.description ? <Text style={styles.description}>{bed.description}</Text> : null}
+        </Card>
+      )}
+
+      {/* Anyone who can see the bed can print its label. Scanning it doesn't get around permissions. */}
+      {mode === "viewing" ? (
+        <Button
+          label="QR code"
+          variant="secondary"
+          onPress={() => router.push(`/garden-beds/${id}/qr`)}
+        />
+      ) : null}
+
+      {mode === "viewing" && canEdit ? (
+        <View style={styles.actions}>
+          <Button
+            label="Edit bed"
+            variant="secondary"
+            onPress={() => {
+              setJustSaved(false);
+              setMode("editing");
+            }}
+          />
+          <Button
+            label="Delete bed"
+            variant="destructive"
+            onPress={() => {
+              deleting.clearError();
+              setMode("confirming-delete");
+            }}
+          />
+        </View>
+      ) : null}
+
+      {mode === "confirming-delete" ? (
+        <Card>
+          <ConfirmPanel
+            question={`Delete ${bed.name}? This also deletes everything recorded in it, and it can't be undone.`}
+            confirmLabel="Yes, delete"
+            confirmAccessibilityLabel={`Yes, delete ${bed.name}`}
+            cancelAccessibilityLabel={`Cancel deleting ${bed.name}`}
+            busy={deleting.busy}
+            onConfirm={remove}
+            onCancel={() => setMode("viewing")}
+          />
+          {deleting.error ? <ErrorNote message={deleting.error} /> : null}
+        </Card>
+      ) : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  title: { color: Palette.forest, fontSize: 22, fontWeight: "500" },
+  description: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
+  actions: { gap: 8 },
+});

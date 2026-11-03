@@ -1,84 +1,80 @@
-import { supabase } from "./supabase";
+import { supabase } from "@/lib/supabase";
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
-
+// A request the API refused, or that never reached it. status is 0 when there was no response.
 export class ApiError extends Error {
-  constructor(
-    public status: number,
-    message: string
-  ) {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
     super(message);
     this.name = "ApiError";
+    this.status = status;
   }
 }
 
-export async function apiRequest<T>(
-  path: string,
-  options: RequestInit = {}
-): Promise<T> {
-  if (!API_URL) {
-    throw new Error("API URL is not configured.");
-  }
+const FALLBACK_MESSAGE = "Something went wrong. Please try again.";
 
-  // Obtain the current Supabase session.
-  const {
-    data: { session },
-    error: sessionError,
-  } = await supabase.auth.getSession();
+// The words to show a person for something that went wrong: the message of an error, or a general
+// one for anything else.
+export function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : FALLBACK_MESSAGE;
+}
 
-  if (sessionError || !session) {
-    throw new ApiError(401, "Not authenticated.");
-  }
+// What a collection endpoint returns. nextCursor is null on the last page.
+export type Page<T> = { items: T[]; nextCursor: string | null };
 
-  const headers = new Headers(options.headers);
+type Query = Record<string, string | number | undefined>;
 
-  headers.set(
-    "Authorization",
-    `Bearer ${session.access_token}`
+type RequestOptions = {
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  body?: unknown;
+  query?: Query;
+};
+
+function queryString(query: Query | undefined) {
+  const entries = Object.entries(query ?? {}).filter(
+    (entry): entry is [string, string | number] => entry[1] !== undefined,
   );
+  if (entries.length === 0) return "";
+  return `?${entries.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`).join("&")}`;
+}
 
-  if (options.body) {
-    headers.set("Content-Type", "application/json");
-  }
+// Calls the Harvest Tracker API as the signed-in user. Paths are relative to /api/v1.
+export async function apiRequest<T = unknown>(path: string, options: RequestOptions = {}) {
+  // Expo only inlines EXPO_PUBLIC_ variables written exactly like this.
+  const baseUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, "");
+  if (!baseUrl) throw new ApiError(0, "The app isn't set up with a server address.");
+
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new ApiError(401, "Sign in again to continue.");
+
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
   let response: Response;
-
   try {
-    response = await fetch(
-      `${API_URL}/api/v1${path}`,
-      {
-        ...options,
-        headers,
-      }
-    );
+    response = await fetch(`${baseUrl}/api/v1${path}${queryString(options.query)}`, {
+      method: options.method ?? "GET",
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
   } catch {
-    throw new Error(
-      "Unable to connect to the server. Check your connection."
-    );
+    throw new ApiError(0, "Can't reach the server. Check your connection and try again.");
   }
 
-  // Expected API errors look like:
-  // { error: "Some message" }
+  if (response.status === 204) return undefined as T;
+
+  const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const body: unknown = await response
-      .json()
-      .catch(() => null);
-
-    const serverMessage =
-      body !== null &&
-      typeof body === "object" &&
-      "error" in body &&
-      typeof body.error === "string"
+    // The server's own message for a 5xx is always the generic "Internal server error".
+    if (response.status >= 500) {
+      throw new ApiError(response.status, "Something went wrong on our side. Please try again.");
+    }
+    const message =
+      typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
         ? body.error
-        : "Request failed. Please try again.";
-
-    throw new ApiError(response.status, serverMessage);
+        : FALLBACK_MESSAGE;
+    throw new ApiError(response.status, message);
   }
-
-  // Support endpoints returning 204 No Content.
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  return (await response.json()) as T;
+  return body as T;
 }
