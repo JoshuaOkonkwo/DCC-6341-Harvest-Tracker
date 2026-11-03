@@ -45,10 +45,18 @@ describe("garden routes", () => {
     expect(GardensScreen).toHaveBeenCalled();
   });
 
-  it("starts a new garden at /gardens/new", async () => {
+  it("starts a new personal garden at /gardens/new", async () => {
     await render(<NewGardenRoute />);
 
-    expect(NewGardenScreen).toHaveBeenCalled();
+    expect(lastProps(NewGardenScreen)).toEqual({ organizationId: undefined });
+  });
+
+  it("starts an organization's garden at /gardens/new?organizationId=", async () => {
+    mockParams.organizationId = "org-9";
+
+    await render(<NewGardenRoute />);
+
+    expect(lastProps(NewGardenScreen)).toEqual({ organizationId: "org-9" });
   });
 
   it("shows a garden at /gardens/:gardenId", async () => {

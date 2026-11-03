@@ -1,5 +1,9 @@
 export type Noun = "garden" | "bed";
 
+// The API's limits (see docs/api.md).
+export const MAX_NAME_LENGTH = 100;
+export const MAX_DESCRIPTION_LENGTH = 500;
+
 // What a form hands on: the trimmed name, and the description unless it was left empty.
 export type NameAndDescription = { name: string; description: string | undefined };
 
@@ -17,9 +21,11 @@ export function validateNameAndDescription(input: Fields, noun: Noun): Validated
   const errors: FieldErrors = {};
 
   if (name === "") errors.name = `Enter a name for the ${noun}.`;
-  else if (name.length > 100) errors.name = "Use 100 characters or fewer for the name.";
-  if (description.length > 500) {
-    errors.description = "Use 500 characters or fewer for the description.";
+  else if (name.length > MAX_NAME_LENGTH) {
+    errors.name = `Use ${MAX_NAME_LENGTH} characters or fewer for the name.`;
+  }
+  if (description.length > MAX_DESCRIPTION_LENGTH) {
+    errors.description = `Use ${MAX_DESCRIPTION_LENGTH} characters or fewer for the description.`;
   }
 
   if (errors.name || errors.description) return { errors };

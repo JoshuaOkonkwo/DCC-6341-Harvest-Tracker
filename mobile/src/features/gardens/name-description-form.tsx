@@ -6,7 +6,13 @@ import { ErrorNote } from "@/components/ui/error-note";
 import { TextField } from "@/components/ui/text-field";
 import { useAction } from "@/hooks/use-action";
 
-import { validateNameAndDescription, type NameAndDescription, type Noun } from "./garden-form";
+import {
+  MAX_DESCRIPTION_LENGTH,
+  MAX_NAME_LENGTH,
+  validateNameAndDescription,
+  type NameAndDescription,
+  type Noun,
+} from "./garden-form";
 
 type NameDescriptionFormProps = {
   // What is being named, for the wording of its error messages.
@@ -47,11 +53,18 @@ export function NameDescriptionForm({
 
   return (
     <View style={styles.form}>
-      <TextField label="Name" value={name} onChangeText={setName} error={errors.name} />
+      <TextField
+        label="Name"
+        maxLength={MAX_NAME_LENGTH}
+        value={name}
+        onChangeText={setName}
+        error={errors.name}
+      />
       <TextField
         label="Description"
         optional
         multiline
+        maxLength={MAX_DESCRIPTION_LENGTH}
         value={description}
         onChangeText={setDescription}
         error={errors.description}
