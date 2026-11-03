@@ -2,10 +2,14 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { Palette } from "@/constants/palette";
+
+import { AddButton } from "./add-button";
 import { Button } from "./button";
 import { ConfirmPanel } from "./confirm-panel";
 import { ErrorNote } from "./error-note";
 import { FormSection } from "./form-section";
+import { LinkGroup, LinkRow } from "./link-row";
 import { LoadFailed } from "./load-failed";
 import { LoadingNote } from "./loading-note";
 import { OptionPicker } from "./option-picker";
@@ -377,5 +381,59 @@ describe("Screen", () => {
 
     expect(screen.getByRole("header", { name: "Gardens" })).toBeTruthy();
     expect(screen.getByText("Back yard")).toBeTruthy();
+  });
+});
+
+describe("AddButton", () => {
+  it("shows a short word but tells a screen reader what it creates", async () => {
+    const onPress = jest.fn();
+    await render(<AddButton label="New" accessibilityLabel="Create garden" onPress={onPress} />);
+
+    expect(screen.getByText("New")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Create garden" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("LinkRow", () => {
+  it("opens its page, and says its value along with its label", async () => {
+    const onPress = jest.fn();
+    await render(
+      <LinkGroup>
+        <LinkRow label="Members" value="12" onPress={onPress} />
+        <LinkRow label="Invites" onPress={jest.fn()} />
+      </LinkGroup>,
+    );
+
+    expect(screen.getByText("12")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Members, 12" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Invites" })).toBeTruthy();
+  });
+});
+
+describe("TextField: character limit", () => {
+  it("counts the characters against the limit and stops typing at it", async () => {
+    await render(
+      <TextField label="Name" maxLength={75} value="Garden Club" onChangeText={jest.fn()} />,
+    );
+
+    expect(screen.getByText("11/75")).toBeTruthy();
+    expect(screen.getByLabelText("Name").props.maxLength).toBe(75);
+  });
+
+  it("marks a value that's already over the limit, without cutting it short", async () => {
+    await render(
+      <TextField label="Name" maxLength={75} value={"a".repeat(90)} onChangeText={jest.fn()} />,
+    );
+
+    expect(StyleSheet.flatten(screen.getByText("90/75").props.style).color).toBe(Palette.errorText);
+    expect(screen.getByLabelText("Name").props.maxLength).toBeUndefined();
+  });
+
+  it("has no count without a limit", async () => {
+    await render(<TextField label="Name" value="Garden Club" onChangeText={jest.fn()} />);
+
+    expect(screen.queryByText(/\/\d+$/)).toBeNull();
   });
 });

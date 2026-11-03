@@ -23,11 +23,13 @@ type TextFieldProps = Pick<
   error?: string;
   // "garden" for garden data, "account" for sign-up and log-in. See ui-spec.md, section 5.
   size?: "garden" | "account";
+  // The most characters allowed. Shows a count next to the label, and stops typing at the limit.
+  maxLength?: number;
 };
 
 // Text field from ui-spec.md, section 5: the label sits outside the field, optional fields are
 // marked, and an error is shown in words next to an invalid-state field. A secureTextEntry field
-// gets a button to show or hide what was typed.
+// gets a button to show or hide what was typed. A field with maxLength counts its characters.
 export function TextField({
   label,
   optional,
@@ -35,22 +37,36 @@ export function TextField({
   error,
   size = "garden",
   secureTextEntry,
+  maxLength,
   ...input
 }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  const length = input.value?.length ?? 0;
+  const over = maxLength !== undefined && length > maxLength;
 
   return (
     <View style={styles.field}>
       <View style={styles.labelRow}>
         <Text style={styles.label}>{label}</Text>
         {optional ? <Text style={styles.optional}>Optional</Text> : null}
+        {maxLength !== undefined ? (
+          <Text
+            accessibilityLabel={`${length} of ${maxLength} characters`}
+            style={[styles.count, over && styles.countOver]}
+          >
+            {`${length}/${maxLength}`}
+          </Text>
+        ) : null}
       </View>
       <View>
         <TextInput
           accessibilityLabel={label}
           placeholderTextColor={Palette.subtleIcon}
           secureTextEntry={secureTextEntry && !revealed}
+          // A value already over the limit (saved before the limit was lowered) is left alone:
+          // Android would cut it short. It only stops at the limit once it's within it.
+          maxLength={over ? undefined : maxLength}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           style={[
@@ -92,6 +108,8 @@ const styles = StyleSheet.create({
   labelRow: { flexDirection: "row", alignItems: "baseline", gap: 6 },
   label: { color: Palette.forest, fontSize: 13, fontWeight: "600" },
   optional: { color: Palette.secondaryText, fontSize: 12 },
+  count: { marginLeft: "auto", color: Palette.secondaryText, fontSize: 11 },
+  countOver: { color: Palette.errorText, fontWeight: "600" },
   input: {
     minHeight: 44,
     borderRadius: 14,

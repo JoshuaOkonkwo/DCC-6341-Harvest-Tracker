@@ -1,8 +1,9 @@
-import { Ionicons } from "@react-native-vector-icons/ionicons";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Palette } from "@/constants/palette";
+
+import { AddButton } from "./add-button";
 
 type HeaderAction = {
   // The short word on the pill, e.g. "New".
@@ -28,18 +29,7 @@ export function PageHeader({ title, action }: PageHeaderProps) {
       <Text accessibilityRole="header" style={styles.title} numberOfLines={1}>
         {title}
       </Text>
-      {action ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={action.accessibilityLabel}
-          hitSlop={4}
-          onPress={action.onPress}
-          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-        >
-          <Ionicons name="add" size={18} color={Palette.deepGreen} />
-          <Text style={styles.actionLabel}>{action.label}</Text>
-        </Pressable>
-      ) : null}
+      {action ? <AddButton {...action} /> : null}
     </View>
   );
 }
@@ -55,18 +45,4 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.pageBackground,
   },
   title: { flex: 1, color: Palette.forest, fontSize: 22, fontWeight: "500" },
-  action: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    minHeight: 44,
-    paddingLeft: 12,
-    paddingRight: 16,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: Palette.border,
-    backgroundColor: Palette.white,
-  },
-  pressed: { backgroundColor: Palette.paleGreen },
-  actionLabel: { color: Palette.deepGreen, fontSize: 14, fontWeight: "600" },
 });

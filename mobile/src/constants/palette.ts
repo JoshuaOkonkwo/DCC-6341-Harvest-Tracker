@@ -3,6 +3,8 @@ export const Palette = {
   forest: "#173B2A",
   deepGreen: "#28533B",
   actionGreen: "#3F7B59",
+  supportingGreen: "#5E9270",
+  leafGreen: "#79A987",
   secondaryText: "#6A7D72",
   subtleIcon: "#91A198",
   border: "#DDE8DF",
