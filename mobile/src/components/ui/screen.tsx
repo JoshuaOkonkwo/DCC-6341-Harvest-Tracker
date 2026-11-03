@@ -7,12 +7,14 @@ import { Palette } from "@/constants/palette";
 // file pulls in a web-only stylesheet, which these components shouldn't depend on.
 const MAX_CONTENT_WIDTH = 800;
 
-// A page on the app canvas, scrolling when its content is long.
+// A page on the app canvas, scrolling when its content is long. On iOS 26 the header is see-through
+// and the page sits under it, so the content starts below the header and scrolls beneath it.
 export function Screen({ children }: { children: ReactNode }) {
   return (
     <ScrollView
       style={styles.page}
       contentContainerStyle={styles.content}
+      contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
     >
       {children}
