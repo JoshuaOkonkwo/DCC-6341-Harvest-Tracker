@@ -7,13 +7,13 @@ import {
   TabListProps,
 } from "expo-router/ui";
 import { SymbolView } from "expo-symbols";
-import { Pressable, useColorScheme, View, StyleSheet } from "react-native";
+import { Pressable, View, StyleSheet } from "react-native";
 
 import { ExternalLink } from "./external-link";
 import { ThemedText } from "./themed-text";
 import { ThemedView } from "./themed-view";
 
-import { Colors, MaxContentWidth, Spacing } from "@/constants/theme";
+import { MaxContentWidth } from "@/constants/theme";
 
 export default function AppTabs() {
   return (
@@ -24,51 +24,36 @@ export default function AppTabs() {
           <TabTrigger name="home" href="/" asChild>
             <TabButton>Home</TabButton>
           </TabTrigger>
-          <TabTrigger name="explore" href="/explore" asChild>
-            <TabButton>Explore</TabButton>
-          </TabTrigger>
         </CustomTabList>
       </TabList>
     </Tabs>
   );
 }
 
-export function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
+// The trigger's ref is typed for its own slot component, which RN 0.88's stricter types won't
+// pass to Pressable, so it is left out.
+export function TabButton({ children, isFocused, ref: _ref, ...props }: TabTriggerSlotProps) {
   return (
     <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
-      <ThemedView
-        type={isFocused ? "backgroundSelected" : "backgroundElement"}
-        style={styles.tabButtonView}
-      >
-        <ThemedText type="small" themeColor={isFocused ? "text" : "textSecondary"}>
-          {children}
-        </ThemedText>
+      <ThemedView style={styles.tabButtonView}>
+        <ThemedText>{children}</ThemedText>
       </ThemedView>
     </Pressable>
   );
 }
 
 export function CustomTabList(props: TabListProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === "unspecified" ? "light" : scheme];
-
   return (
     <View {...props} style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          Expo Starter
-        </ThemedText>
+      <ThemedView>
+        <ThemedText>Expo Starter</ThemedText>
 
         {props.children}
 
         <ExternalLink href="https://docs.expo.dev" asChild>
           <Pressable style={styles.externalPressable}>
-            <ThemedText type="link">Docs</ThemedText>
-            <SymbolView
-              tintColor={colors.text}
-              name={{ ios: "arrow.up.right.square", web: "link" }}
-              size={12}
-            />
+            <ThemedText>Docs</ThemedText>
+            <SymbolView name={{ ios: "arrow.up.right.square", web: "link" }} size={12} />
           </Pressable>
         </ExternalLink>
       </ThemedView>
@@ -80,19 +65,19 @@ const styles = StyleSheet.create({
   tabListContainer: {
     position: "absolute",
     width: "100%",
-    padding: Spacing.three,
+    padding: 8,
     justifyContent: "center",
     alignItems: "center",
     flexDirection: "row",
   },
   innerContainer: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
+    paddingVertical: 4,
+    paddingHorizontal: 20,
+    borderRadius: 20,
     flexDirection: "row",
     alignItems: "center",
     flexGrow: 1,
-    gap: Spacing.two,
+    gap: 4,
     maxWidth: MaxContentWidth,
   },
   brandText: {
@@ -102,15 +87,15 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   tabButtonView: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.three,
+    paddingVertical: 2,
+    paddingHorizontal: 8,
+    borderRadius: 8,
   },
   externalPressable: {
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    gap: Spacing.one,
-    marginLeft: Spacing.three,
+    gap: 4,
+    marginLeft: 20,
   },
 });

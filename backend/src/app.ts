@@ -1,12 +1,14 @@
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+
 import { errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
 import { requireAuth } from "./middleware/requireAuth.js";
 import gardenBedsRouter from "./routes/gardenBeds.js";
 import gardensRouter from "./routes/gardens.js";
 import healthRouter from "./routes/health.js";
+import meRouter from "./routes/me.js";
 import organizationAccessRouter from "./routes/organizationAccess.js";
 import organizationsRouter from "./routes/organizations.js";
 import photosRouter from "./routes/photos.js";
@@ -23,6 +25,7 @@ app.use("/health", healthRouter);
 // public is registered above it, deliberately, and listed in docs/api.md.
 app.use("/api/v1", requireAuth);
 
+app.use("/api/v1/me", meRouter);
 app.use("/api/v1/organizations", organizationsRouter);
 app.use("/api/v1", organizationAccessRouter);
 app.use("/api/v1/gardens", gardensRouter);

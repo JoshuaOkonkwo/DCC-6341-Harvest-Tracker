@@ -80,6 +80,37 @@ describe("TextField: multiline", () => {
   });
 });
 
+describe("TextField: account", () => {
+  it("is taller than a garden data field, as the UI spec asks of account fields", async () => {
+    await render(
+      <TextField label="Email address" size="account" value="" onChangeText={jest.fn()} />,
+    );
+
+    const input = screen.getByLabelText("Email address");
+    expect(StyleSheet.flatten(input.props.style).minHeight).toBe(56);
+  });
+});
+
+describe("TextField: password", () => {
+  it("hides what was typed until the person asks to see it, then hides it again", async () => {
+    await render(
+      <TextField label="Password" secureTextEntry value="Secret1" onChangeText={jest.fn()} />,
+    );
+
+    expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Show password" }));
+    expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Hide password" }));
+    expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
+  });
+
+  it("has no show button when it isn't a password field", async () => {
+    await render(<TextField label="Email address" value="" onChangeText={jest.fn()} />);
+
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
 describe("ErrorNote", () => {
   it("announces its message", async () => {
     await render(<ErrorNote message="You can't manage this organization." />);

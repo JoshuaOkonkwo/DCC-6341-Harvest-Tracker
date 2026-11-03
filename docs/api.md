@@ -35,6 +35,7 @@ Errors use standard HTTP status codes and a single body shape:
 | `404` | The resource doesn't exist, **or** the caller isn't allowed to see it |
 | `409` | The request conflicts with current state (duplicate membership, member limit reached, removing the last manager) |
 | `500` | Unexpected server error — the message is always the generic `"Internal server error"` and details are only logged |
+| `503` | A service the API depends on (e.g. Supabase Auth while checking a token) couldn't be reached. Safe to retry; the message is the same generic one as `500` |
 
 Returning `404` for resources the caller can't see avoids revealing that private records exist. Messages may name invalid fields but must never reveal private data.
 
@@ -76,6 +77,55 @@ Code is layered in `backend/src/`:
 Every route needs input validation, authorization, and tests.
 
 ## Endpoints
+
+### Get your profile
+
+`GET /api/v1/me`
+
+Returns the caller's profile. Requires authentication.
+
+```json
+{
+  "id": "8ed216a7-27bb-4afe-a3eb-5b57b8fc3a32",
+  "firstName": "Maya",
+  "lastName": "Chen",
+  "createdAt": "2026-10-25T14:03:00.000Z",
+  "updatedAt": "2026-10-25T14:03:00.000Z"
+}
+```
+
+Responses:
+
+- `200`: the caller's profile
+- `401`: missing or invalid access token
+- `404`: the caller has no profile
+
+### Create your profile if missing
+
+`POST /api/v1/me`
+
+A fallback for a missing profile. The database creates the profile at sign-up (see [data-model.md](data-model.md#1-profile)), so this normally returns the existing profile unchanged. Idempotent: it never overwrites an existing profile. Requires authentication.
+
+Request body (unknown fields are rejected):
+
+```json
+{
+  "firstName": "Maya",
+  "lastName": "Chen"
+}
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `firstName` | yes | 1 to 100 characters, whitespace trimmed |
+| `lastName` | yes | 1 to 100 characters, whitespace trimmed |
+
+Responses:
+
+- `201`: the profile was created
+- `200`: the profile already existed; it is returned unchanged
+- `400`: invalid body or unknown fields. The message names each invalid field
+- `401`: missing or invalid access token
 
 ### Create an organization
 
@@ -271,7 +321,7 @@ Other responses: `400` for an invalid body or query (the message names each inva
 
 1. The client signs in through Supabase Auth and persists the returned session securely.
 2. Protected requests send only the short-lived access token as a bearer token. Refresh tokens stay in the client's session store.
-3. Backend middleware (`requireAuth`) verifies the token's signature against the project's public signing key and attaches the user's identity to the request as `req.user`. Missing, malformed, invalid, and expired tokens all get the same `401`. Services then check ownership, active membership, roles, and permissions.
+3. Backend middleware (`requireAuth`) verifies the token's signature against the project's public signing key and attaches the user's identity to the request as `req.user`. Missing, malformed, invalid, and expired tokens all get the same `401`. If Supabase can't be reached to fetch the signing key, the request gets `503` instead, because the token may still be valid. Services then check ownership, active membership, roles, and permissions.
 4. Database constraints (foreign keys, unique constraints) back up these checks.
 
 Every `/api/v1` route requires a valid token by default: `requireAuth` runs in front of the whole prefix. A route that must be public is registered before it in `app.ts`, on purpose, and listed here. There are no public `/api/v1` routes yet.
