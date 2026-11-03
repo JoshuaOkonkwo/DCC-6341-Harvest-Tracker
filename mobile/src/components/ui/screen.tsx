@@ -14,12 +14,15 @@ type ScreenProps = {
   children: ReactNode;
 };
 
-// A page on the app canvas, scrolling when its content is long.
+// A page on the app canvas, scrolling when its content is long. On iOS 26 the navigation header is
+// see-through and the page sits under it, so the content starts below the header and scrolls
+// beneath it.
 export function Screen({ header, children }: ScreenProps) {
   const scroll = (
     <ScrollView
       style={styles.page}
       contentContainerStyle={styles.content}
+      contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
     >
       {children}
