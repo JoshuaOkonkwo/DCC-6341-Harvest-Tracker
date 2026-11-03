@@ -11,3 +11,14 @@ jest.mock("@/lib/supabase", () => ({
     },
   },
 }));
+
+// Screens read the safe-area insets, which come from a provider Expo Router adds at the root. The
+// library's own mock gives zero insets without one.
+jest.mock(
+  "react-native-safe-area-context",
+  () => jest.requireActual("react-native-safe-area-context/jest/mock").default,
+);
+
+// Reanimated runs its animations on the JavaScript thread in tests. See its testing guide; it also
+// needs the resolver set in package.json's jest config.
+require("react-native-reanimated").setUpTests();

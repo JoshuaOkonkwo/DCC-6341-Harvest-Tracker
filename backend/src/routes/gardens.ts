@@ -16,6 +16,9 @@ const createGardenBody = z.strictObject({
   organizationId: z.uuid().optional(),
 });
 
+// The garden list can be narrowed to one organization. Paging options are read separately.
+const gardenListFilter = z.object({ organizationId: z.uuid().optional() });
+
 const createGardenBedBody = z.strictObject({
   name: nameField,
   description: descriptionField.optional(),
@@ -31,7 +34,9 @@ router.post("/", async (req, res) => {
 
 router.get("/", async (req, res) => {
   const userId = getAuthenticatedUserId(req);
-  const page = await listGardens(userId, parsePage(req.query));
+  const { organizationId } = parseBody(gardenListFilter, req.query, "Invalid garden filter");
+  const paging = parsePage(req.query);
+  const page = await listGardens(userId, organizationId ? { ...paging, organizationId } : paging);
   res.json(pageOf(page.items, page.next));
 });
 

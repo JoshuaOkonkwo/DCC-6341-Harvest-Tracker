@@ -1,15 +1,28 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
+import { pageOf, parseId, parsePage } from "../lib/requestInput.js";
 import { validationError } from "../lib/validation.js";
-import { createOrganization, updateOrganization } from "../services/organizationService.js";
+import {
+  createOrganization,
+  getOrganization,
+  listOrganizations,
+  updateOrganization,
+} from "../services/organizationService.js";
+
+// member_limit is a Postgres integer, so anything larger would fail in the database instead.
+const MAX_MEMBER_LIMIT = 2147483647;
+
+// Organization names are shorter than garden and bed names, because they head the organization's
+// page and its card in lists.
+const organizationName = z.string().trim().min(1).max(75);
 
 const createOrganizationBody = z.strictObject({
-  name: z.string().trim().min(1).max(100),
+  name: organizationName,
   organizationType: z.enum(["standard", "educational"]),
   description: z.string().trim().max(500).optional(),
   isPublic: z.boolean().optional(),
-  memberLimit: z.number().int().positive().optional(),
+  memberLimit: z.number().int().positive().max(MAX_MEMBER_LIMIT).optional(),
 });
 
 const organizationIdParam = z.uuid();
@@ -18,10 +31,10 @@ const organizationIdParam = z.uuid();
 // and removes the member limit.
 const updateOrganizationBody = z
   .strictObject({
-    name: z.string().trim().min(1).max(100).optional(),
+    name: organizationName.optional(),
     description: z.string().trim().max(500).nullable().optional(),
     isPublic: z.boolean().optional(),
-    memberLimit: z.number().int().positive().nullable().optional(),
+    memberLimit: z.number().int().positive().max(MAX_MEMBER_LIMIT).nullable().optional(),
     organizationType: z.enum(["standard", "educational"]).optional(),
   })
   .refine((body) => Object.keys(body).length > 0, {
@@ -38,6 +51,19 @@ router.post("/", async (req, res) => {
   }
   const organization = await createOrganization(userId, parsed.data);
   res.status(201).json(organization);
+});
+
+// The organizations the caller is an active member of, with their role in each.
+router.get("/", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const page = await listOrganizations(userId, parsePage(req.query));
+  res.json(pageOf(page.items, page.next));
+});
+
+router.get("/:organizationId", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const organizationId = parseId(req.params.organizationId, "organization id");
+  res.json(await getOrganization(userId, organizationId));
 });
 
 router.patch("/:organizationId", async (req, res) => {

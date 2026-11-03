@@ -147,11 +147,11 @@ Request body (unknown fields are rejected):
 
 | Field | Required | Notes |
 | --- | --- | --- |
-| `name` | yes | 1 to 100 characters, whitespace trimmed |
+| `name` | yes | 1 to 75 characters, whitespace trimmed |
 | `organizationType` | yes | `standard` or `educational` |
 | `description` | no | Up to 500 characters |
 | `isPublic` | no | Defaults to `false` |
-| `memberLimit` | no | Whole number, at least 1. Omit for no limit |
+| `memberLimit` | no | Whole number, from 1 to 2147483647. Omit for no limit |
 
 Responses:
 
@@ -163,7 +163,7 @@ Responses:
 
 `PATCH /api/v1/organizations/:organizationId`
 
-Changes an organization's settings. Only an `active` member with the `Manager` role can do this. Requires authentication. Send only the fields to change, and at least one (unknown fields are rejected).
+Changes an organization's settings. Only an `active` member whose role has the `manage_members` capability can do this (Manager and Educator today). Requires authentication. Send only the fields to change, and at least one (unknown fields are rejected).
 
 ```json
 {
@@ -177,10 +177,10 @@ Changes an organization's settings. Only an `active` member with the `Manager` r
 
 | Field | Notes |
 | --- | --- |
-| `name` | 1 to 100 characters, whitespace trimmed |
+| `name` | 1 to 75 characters, whitespace trimmed. Only checked when sent, so an older organization with a longer name can still change other settings |
 | `description` | Up to 500 characters. `null` clears it |
 | `isPublic` | `true` or `false` |
-| `memberLimit` | Whole number, at least 1. `null` removes the limit. Can't be lower than the number of `invited` and `active` members |
+| `memberLimit` | Whole number, from 1 to 2147483647. `null` removes the limit. Can't be lower than the number of `invited` and `active` members |
 | `organizationType` | `standard` or `educational`. A standard organization can be changed to educational, but an educational one can't be changed back |
 
 Responses:
@@ -188,9 +188,55 @@ Responses:
 - `200`: the updated organization
 - `400`: invalid id or body, unknown fields, or an empty body. The message names each invalid field
 - `401`: missing or invalid access token
-- `403`: the caller is a member but not a manager
+- `403`: the caller is an active member whose role doesn't have `manage_members`
 - `404`: the organization doesn't exist, or the caller isn't a member
 - `409`: the member limit is lower than the current number of invited and active members, or an educational organization was changed back to standard
+
+### List your organizations
+
+`GET /api/v1/organizations`
+
+Lists the organizations the caller is an `active` member of, newest first. Invited and removed memberships aren't included. Requires authentication. Takes `?limit=` (1 to 100, default 20) and `?cursor=`, and returns `{ "items": [...], "nextCursor": "..." | null }`. Each item has the same shape as [one organization](#get-an-organization).
+
+Responses:
+
+- `200`: a page of organizations (empty when the caller belongs to none)
+- `400`: an invalid `limit` or `cursor`
+- `401`: missing or invalid access token
+
+### Get an organization
+
+`GET /api/v1/organizations/:organizationId`
+
+Returns one organization the caller is an `active` member of. Requires authentication.
+
+```json
+{
+  "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "name": "Garden Club",
+  "description": null,
+  "organizationType": "standard",
+  "isPublic": false,
+  "memberLimit": 25,
+  "createdByUserId": "8ed216a7-27bb-4afe-a3eb-5b57b8fc3a32",
+  "createdAt": "2026-10-25T14:03:00.000Z",
+  "updatedAt": "2026-10-25T14:03:00.000Z",
+  "memberCount": 3,
+  "role": { "id": "…", "name": "Manager" },
+  "capabilities": ["add_harvest", "manage_members", "view", "…"]
+}
+```
+
+- `memberCount` is the number of `invited` and `active` members, which is what `memberLimit` counts.
+- `role` is the caller's own membership role, and `capabilities` lists every capability it has (garden, organization, and classroom), sorted. A client can use them to hide actions the caller can't take, such as editing settings without `manage_members`. The API still enforces them.
+- `isPublic` is stored and returned, but nothing uses it yet: public organizations aren't designed.
+
+Responses:
+
+- `200`: the organization
+- `400`: an invalid id
+- `401`: missing or invalid access token
+- `404`: the organization doesn't exist, or the caller isn't an active member of it
 
 ### Gardens and garden beds
 
@@ -199,7 +245,7 @@ A garden is personal (owned by one person) or belongs to an organization. A bed 
 | Endpoint | What it does | Needs |
 | --- | --- | --- |
 | `POST /api/v1/gardens` | Creates a garden (`201`). Personal unless `organizationId` is given | Anyone for a personal garden. `manage_members` in the organization for an organization garden |
-| `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first | Signed in |
+| `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first. `?organizationId=` narrows it to that organization's gardens, under the same rule | Signed in. With `organizationId`, an `active` member of that organization |
 | `GET /api/v1/gardens/:gardenId` | One garden | `view` |
 | `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) | `create_bed` |
 | `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first | `view` |
@@ -228,6 +274,7 @@ Rules these endpoints enforce:
 
 - A caller who can't see a garden, or a bed in it, gets `404`, the same as for one that doesn't exist, so private gardens aren't revealed. That includes someone whose role has no `view` (a Student) and anyone who isn't the owner of a personal garden.
 - A caller who can see it but lacks the capability gets `403`.
+- `GET /api/v1/gardens?organizationId=` never includes personal gardens. A caller who isn't an `active` member of the organization, or asks about one that doesn't exist, gets `404` "Organization not found." either way. A member whose role can't view gardens (a Student) gets an empty page. A value that isn't a uuid gets `400`.
 - Deleting a bed removes everything under it, including the Storage files of its plantings' photos. If Storage fails, the bed is kept and the delete can be retried. The rest are removed by their own tables as those arrive.
 - There is no endpoint yet to change or delete a garden.
 - Access for students through a classroom, and overrides on a single bed or planting, aren't applied yet. Only the owner, the member's role, and the garden override count.

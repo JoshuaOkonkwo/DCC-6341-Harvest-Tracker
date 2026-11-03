@@ -1,14 +1,24 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { StyleSheet, Text } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { Palette } from "@/constants/palette";
+
+import { AddButton } from "./add-button";
 import { Button } from "./button";
 import { ConfirmPanel } from "./confirm-panel";
 import { ErrorNote } from "./error-note";
+import { FormSection } from "./form-section";
+import { LinkGroup, LinkRow } from "./link-row";
 import { LoadFailed } from "./load-failed";
 import { LoadingNote } from "./loading-note";
 import { OptionPicker } from "./option-picker";
+import { PageHeader } from "./page-header";
+import { Screen } from "./screen";
+import { SuccessDialog } from "./success-dialog";
 import { SuccessNote } from "./success-note";
 import { TextField } from "./text-field";
+import { Toggle } from "./toggle";
 
 describe("Button", () => {
   it("calls onPress when pressed", async () => {
@@ -234,5 +244,196 @@ describe("SuccessNote", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent(/Changes saved\.$/);
     expect(screen.getByRole("alert").props.accessibilityLiveRegion).toBe("polite");
+  });
+});
+
+describe("Toggle", () => {
+  it("is a switch that says whether it is on, and flips when pressed", async () => {
+    const onChange = jest.fn();
+    const { rerender } = await render(
+      <Toggle label="Public organization" value={false} onChange={onChange} />,
+    );
+
+    const toggle = screen.getByRole("switch", { name: "Public organization" });
+    expect(toggle).not.toBeChecked();
+    await fireEvent.press(toggle);
+    expect(onChange).toHaveBeenCalledWith(true);
+
+    await rerender(<Toggle label="Public organization" value onChange={onChange} />);
+    expect(screen.getByRole("switch", { name: "Public organization" })).toBeChecked();
+  });
+
+  it("shows what turning it on does", async () => {
+    await render(
+      <Toggle label="Reminders" description="Get a nudge to water." value onChange={jest.fn()} />,
+    );
+
+    expect(screen.getByText("Get a nudge to water.")).toBeTruthy();
+  });
+
+  it("ignores presses when disabled", async () => {
+    const onChange = jest.fn();
+    await render(<Toggle label="Reminders" value={false} onChange={onChange} disabled />);
+
+    await fireEvent.press(screen.getByRole("switch", { name: "Reminders" }));
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("SuccessDialog", () => {
+  it("confirms the result and offers one way forward", async () => {
+    const onAction = jest.fn();
+    await render(
+      <SuccessDialog
+        visible
+        title="Organization created"
+        outcome="You are the manager of this organization."
+        detail="Invite people whenever you're ready."
+        actionLabel="Continue"
+        onAction={onAction}
+      />,
+    );
+
+    expect(screen.getByRole("header", { name: "Organization created" })).toBeTruthy();
+    expect(screen.getByText("You are the manager of this organization.")).toBeTruthy();
+    expect(screen.getByText("Invite people whenever you're ready.")).toBeTruthy();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows nothing until it is visible", async () => {
+    await render(
+      <SuccessDialog
+        visible={false}
+        title="Organization created"
+        outcome="You are the manager of this organization."
+        actionLabel="Continue"
+        onAction={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByText("Organization created")).toBeNull();
+  });
+});
+
+describe("FormSection", () => {
+  it("heads a group of fields with its title and purpose", async () => {
+    await render(
+      <FormSection title="Members" description="Invited members count toward the limit.">
+        <TextField label="Member limit" value="" onChangeText={jest.fn()} />
+      </FormSection>,
+    );
+
+    expect(screen.getByRole("header", { name: "Members" })).toBeTruthy();
+    expect(screen.getByText("Invited members count toward the limit.")).toBeTruthy();
+    expect(screen.getByLabelText("Member limit")).toBeTruthy();
+  });
+});
+
+describe("PageHeader", () => {
+  it("titles the page and offers its add action, named for what it creates", async () => {
+    const onPress = jest.fn();
+    await render(
+      <PageHeader
+        title="Gardens"
+        action={{ label: "New", accessibilityLabel: "Create garden", onPress }}
+      />,
+    );
+
+    expect(screen.getByRole("header", { name: "Gardens" })).toBeTruthy();
+    expect(screen.getByText("New")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Create garden" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("can have no action", async () => {
+    await render(<PageHeader title="Gardens" />);
+
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("starts below the status bar and any notch", async () => {
+    await render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 390, height: 844 },
+          insets: { top: 47, left: 0, right: 0, bottom: 34 },
+        }}
+      >
+        <PageHeader title="Gardens" />
+      </SafeAreaProvider>,
+    );
+
+    const header = screen.getByRole("header", { name: "Gardens" }).parent;
+    expect(StyleSheet.flatten(header?.props.style).paddingTop).toBeGreaterThanOrEqual(47);
+  });
+});
+
+describe("Screen", () => {
+  it("shows a header above its content when given one", async () => {
+    await render(
+      <Screen header={<PageHeader title="Gardens" />}>
+        <Text>Back yard</Text>
+      </Screen>,
+    );
+
+    expect(screen.getByRole("header", { name: "Gardens" })).toBeTruthy();
+    expect(screen.getByText("Back yard")).toBeTruthy();
+  });
+});
+
+describe("AddButton", () => {
+  it("shows a short word but tells a screen reader what it creates", async () => {
+    const onPress = jest.fn();
+    await render(<AddButton label="New" accessibilityLabel="Create garden" onPress={onPress} />);
+
+    expect(screen.getByText("New")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Create garden" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("LinkRow", () => {
+  it("opens its page, and says its value along with its label", async () => {
+    const onPress = jest.fn();
+    await render(
+      <LinkGroup>
+        <LinkRow label="Members" value="12" onPress={onPress} />
+        <LinkRow label="Invites" onPress={jest.fn()} />
+      </LinkGroup>,
+    );
+
+    expect(screen.getByText("12")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Members, 12" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Invites" })).toBeTruthy();
+  });
+});
+
+describe("TextField: character limit", () => {
+  it("counts the characters against the limit and stops typing at it", async () => {
+    await render(
+      <TextField label="Name" maxLength={75} value="Garden Club" onChangeText={jest.fn()} />,
+    );
+
+    expect(screen.getByText("11/75")).toBeTruthy();
+    expect(screen.getByLabelText("Name").props.maxLength).toBe(75);
+  });
+
+  it("marks a value that's already over the limit, without cutting it short", async () => {
+    await render(
+      <TextField label="Name" maxLength={75} value={"a".repeat(90)} onChangeText={jest.fn()} />,
+    );
+
+    expect(StyleSheet.flatten(screen.getByText("90/75").props.style).color).toBe(Palette.errorText);
+    expect(screen.getByLabelText("Name").props.maxLength).toBeUndefined();
+  });
+
+  it("has no count without a limit", async () => {
+    await render(<TextField label="Name" value="Garden Club" onChangeText={jest.fn()} />);
+
+    expect(screen.queryByText(/\/\d+$/)).toBeNull();
   });
 });

@@ -19,17 +19,24 @@ export function removeGardenOverride(gardenId: string, membershipId: string) {
   });
 }
 
-export function listGardens(options: { cursor?: string } = {}) {
-  return apiRequest<Page<Garden>>("/gardens", { query: { cursor: options.cursor } });
+// Every garden the person can see, or only one organization's when organizationId is given.
+export function listGardens(options: { cursor?: string; organizationId?: string } = {}) {
+  return apiRequest<Page<Garden>>("/gardens", {
+    query: { cursor: options.cursor, organizationId: options.organizationId },
+  });
 }
 
 export function getGarden(gardenId: string) {
   return apiRequest<Garden>(`/gardens/${gardenId}`);
 }
 
-// Always a personal garden. An organization garden also takes an organizationId, which no screen
-// offers yet.
-export function createGarden(input: { name: string; description?: string }) {
+// A personal garden, or an organization's when organizationId is given. Creating one for an
+// organization takes manage_members there.
+export function createGarden(input: {
+  name: string;
+  description?: string;
+  organizationId?: string;
+}) {
   return apiRequest<Garden>("/gardens", { method: "POST", body: input });
 }
 

@@ -269,3 +269,96 @@ describe("listGardens", () => {
     expect(page2.next).toBeNull();
   });
 });
+
+describe("listGardens: one organization", () => {
+  it("lists only that organization's gardens, never personal ones or another organization's", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const memberId = await fixtures.user("Sam", "Chen");
+    await fixtures.member(organization.id, memberId, "Member");
+    const shared = await fixtures.organizationGarden(organization.id, managerId);
+    await personal(memberId, "Mine");
+    const other = await organizationSetup();
+    await fixtures.member(other.organization.id, memberId, "Member");
+    await fixtures.organizationGarden(other.organization.id, other.managerId);
+
+    const listed = await listGardens(memberId, { limit: 10, organizationId: organization.id });
+
+    expect(listed.items.map((g) => g.id)).toEqual([shared.id]);
+    expect(listed.items[0]?.capabilities).toEqual(["view"]);
+  });
+
+  it("includes a garden the member reaches only through an override", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const studentId = await fixtures.user("Stu", "Dent");
+    const student = await fixtures.member(organization.id, studentId, "Student");
+    const shared = await fixtures.organizationGarden(organization.id, managerId);
+    await fixtures.organizationGarden(organization.id, managerId);
+    await setGardenPermission(db, organization.id, {
+      organizationMembershipId: student.id,
+      gardenId: shared.id,
+      resourceRoleId: await roleId("Contributor"),
+    });
+
+    const listed = await listGardens(studentId, { limit: 10, organizationId: organization.id });
+
+    expect(listed.items.map((g) => g.id)).toEqual([shared.id]);
+    expect([...(listed.items[0]?.capabilities ?? [])].sort()).toEqual(CONTRIBUTOR);
+  });
+
+  it("gives a member whose role can't view gardens an empty page", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const studentId = await fixtures.user("Stu", "Dent");
+    await fixtures.member(organization.id, studentId, "Student");
+    await fixtures.organizationGarden(organization.id, managerId);
+
+    const listed = await listGardens(studentId, { limit: 10, organizationId: organization.id });
+
+    expect(listed).toEqual({ items: [], next: null });
+  });
+
+  it("tells non-members, removed and invited members, and everyone asking about a missing organization that it isn't there", async () => {
+    const { organization, managerId } = await organizationSetup();
+    await fixtures.organizationGarden(organization.id, managerId);
+    const removedId = await fixtures.user("Rex", "Removed");
+    await fixtures.member(organization.id, removedId, "Member", "removed");
+    const invitedId = await fixtures.user("Ira", "Invited");
+    await fixtures.member(organization.id, invitedId, "Member", "invited");
+    const outsiderId = await fixtures.user("Sue", "Stranger");
+
+    const statuses = await Promise.all(
+      [removedId, invitedId, outsiderId].map((id) =>
+        errorStatus(listGardens(id, { limit: 10, organizationId: organization.id })),
+      ),
+    );
+    const hidden = await errorMessage(
+      listGardens(outsiderId, { limit: 10, organizationId: organization.id }),
+    );
+    const missing = await errorMessage(
+      listGardens(outsiderId, { limit: 10, organizationId: MISSING_ID }),
+    );
+
+    expect(statuses).toEqual([404, 404, 404]);
+    expect(hidden).toBe("Organization not found.");
+    expect(missing).toBe(hidden);
+  });
+
+  it("pages through one organization's gardens, newest first", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const first = await fixtures.organizationGarden(organization.id, managerId);
+    const second = await fixtures.organizationGarden(organization.id, managerId);
+    const third = await fixtures.organizationGarden(organization.id, managerId);
+    await personal(managerId, "Manager's own");
+
+    const page1 = await listGardens(managerId, { limit: 2, organizationId: organization.id });
+    const page2 = await listGardens(managerId, {
+      limit: 2,
+      after: page1.next ?? undefined,
+      organizationId: organization.id,
+    });
+
+    expect(page1.items.map((g) => g.id)).toEqual([third.id, second.id]);
+    expect(page1.next).not.toBeNull();
+    expect(page2.items.map((g) => g.id)).toEqual([first.id]);
+    expect(page2.next).toBeNull();
+  });
+});

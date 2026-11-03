@@ -31,6 +31,22 @@ describe("NewGardenScreen", () => {
     expect(mockReplace).toHaveBeenCalledWith("/gardens/g-new");
   });
 
+  it("creates an organization's garden when opened from the organization", async () => {
+    createGarden.mockResolvedValue({ id: "g-org" } as never);
+    await render(<NewGardenScreen organizationId="o-1" />);
+
+    expect(screen.getByText(/will belong to the organization/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Name"), "North plot");
+    await fireEvent.press(screen.getByRole("button", { name: "Create garden" }));
+
+    expect(createGarden).toHaveBeenCalledWith({
+      name: "North plot",
+      description: undefined,
+      organizationId: "o-1",
+    });
+    expect(mockReplace).toHaveBeenCalledWith("/gardens/g-org");
+  });
+
   it("explains a missing name instead of calling the server", async () => {
     await render(<NewGardenScreen />);
 
