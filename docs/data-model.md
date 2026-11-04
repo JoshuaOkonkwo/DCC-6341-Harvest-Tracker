@@ -600,7 +600,7 @@ An observation may be note-only or photo-only, so it is partial.
 
 #### Units
 
-`metric_name` and `unit` are plain text, not enums, so custom metrics and units are allowed. A standard list of common metrics and units lives in the UI as suggestions. The same applies to `MILESTONE.target_unit` and `ACTIVITY_REQUIREMENT.expected_unit`.
+`metric_name` and `unit` are plain text, not enums, so custom metrics and units are allowed. A standard list of common metrics and units lives in the UI as suggestions. The same applies to `PLANTING.initial_quantity_unit`, `MILESTONE.target_unit`, and `ACTIVITY_REQUIREMENT.expected_unit`.
 
 Values are stored exactly as recorded and never rewritten. When charts, yield comparisons, and milestone checks combine values, standard units of the same kind are converted to a common unit at read time (e.g. mm and cm, g and kg, oz and lb). Custom units are only combined with the identical unit; values in incompatible units are rejected with an error rather than mixed.
 

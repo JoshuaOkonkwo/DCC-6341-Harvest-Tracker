@@ -19,21 +19,22 @@ export type GardenBedPage = { limit: number; after?: PageCursor };
 const BED_NOT_FOUND = "Garden bed not found.";
 
 // Finds a bed and checks the caller holds the capability on its garden. Anyone who can't see the
-// garden is told the bed doesn't exist, the same answer as for a bed that doesn't.
-async function requireBedCapability(
+// garden is told the bed doesn't exist, the same answer as for a bed that doesn't. Plantings use it
+// too, since they are created and listed through their bed.
+export async function requireBedCapability(
   tx: Executor,
   request: { bedId: string; userId: string; capability: string; denied: string },
 ) {
   const bed = await findGardenBed(tx, request.bedId);
   if (!bed) throw httpError(404, BED_NOT_FOUND);
-  const { capabilities } = await requireGardenCapability(tx, {
+  const { garden, capabilities } = await requireGardenCapability(tx, {
     gardenId: bed.gardenId,
     userId: request.userId,
     capability: request.capability,
     denied: request.denied,
     notFound: BED_NOT_FOUND,
   });
-  return { bed, capabilities };
+  return { bed, garden, capabilities };
 }
 
 export async function createGardenBed(

@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { photo, planting, storedFile } from "../db/schema/index.js";
 import type { Executor } from "./executor.js";
 
@@ -33,6 +33,17 @@ export async function storedFileHasPhoto(executor: Executor, storedFileId: strin
 export async function removeStoredFiles(executor: Executor, storedFileIds: string[]) {
   if (storedFileIds.length === 0) return;
   await executor.delete(storedFile).where(inArray(storedFile.id, storedFileIds));
+}
+
+// Every file in a folder, attached or still pending. Folder names come from ids, so they hold no
+// characters that mean something to LIKE.
+export async function listStoredFilesInFolder(executor: Executor, folder: string, bucket: string) {
+  return executor
+    .select({ id: storedFile.id, storageObjectKey: storedFile.storageObjectKey })
+    .from(storedFile)
+    .where(
+      and(like(storedFile.storageObjectKey, `${folder}%`), eq(storedFile.storageBucket, bucket)),
+    );
 }
 
 // Every file for a planting in the bed, attached or still pending. A photo's file is stored under

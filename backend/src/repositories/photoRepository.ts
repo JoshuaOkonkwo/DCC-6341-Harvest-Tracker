@@ -3,16 +3,6 @@ import { gardenBed, photo, planting, storedFile } from "../db/schema/index.js";
 import type { Executor } from "./executor.js";
 import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
 
-// Which garden a planting is in, since access is decided on the garden.
-export async function findPlantingGarden(executor: Executor, plantingId: string) {
-  const [found] = await executor
-    .select({ gardenId: gardenBed.gardenId })
-    .from(planting)
-    .innerJoin(gardenBed, eq(planting.gardenBedId, gardenBed.id))
-    .where(eq(planting.id, plantingId));
-  return found;
-}
-
 // Returns nothing if the file already has a photo.
 export async function insertPhoto(
   executor: Executor,
