@@ -1,0 +1,214 @@
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+
+import { bedFlashKey, takeFlash } from "@/hooks/use-flash";
+import { ApiError } from "@/lib/api";
+
+import * as api from "./api";
+import { choosePhoto } from "./photo-picker";
+import { PlantingScreen } from "./planting-screen";
+import type { PlantingDetail, PlantingPhoto } from "./types";
+
+jest.mock("./api");
+jest.mock("./photo-picker");
+jest.mock("expo-image", () => {
+  const { View } = jest.requireActual("react-native");
+  return { Image: View };
+});
+jest.mock("@/contexts/AuthContext", () => ({
+  useAuth: () => ({ session: { user: { id: "u-me" } } }),
+}));
+const mockReplace = jest.fn();
+const mockBack = jest.fn();
+const mockPush = jest.fn();
+let mockCanGoBack = true;
+jest.mock("expo-router", () => ({
+  useRouter: () => ({
+    replace: mockReplace,
+    back: mockBack,
+    push: mockPush,
+    canGoBack: () => mockCanGoBack,
+  }),
+  useFocusEffect: jest.fn(),
+}));
+
+const getPlanting = jest.mocked(api.getPlanting);
+const deletePlanting = jest.mocked(api.deletePlanting);
+const listPlantingPhotos = jest.mocked(api.listPlantingPhotos);
+const uploadPlantingPhoto = jest.mocked(api.uploadPlantingPhoto);
+const choose = jest.mocked(choosePhoto);
+
+function planting(overrides: Partial<PlantingDetail> = {}): PlantingDetail {
+  return {
+    id: "p-1",
+    gardenBedId: "b-1",
+    cropName: "Tomato",
+    variety: "Cherokee Purple",
+    plantedAt: "2025-03-15T12:00:00.000Z",
+    initialQuantity: "30",
+    initialQuantityUnit: "seeds",
+    notes: "Late blight mid-season.",
+    createdByUserId: "u-1",
+    createdAt: "2025-03-15T12:00:00.000Z",
+    updatedAt: "2025-03-15T12:00:00.000Z",
+    capabilities: ["view"],
+    ...overrides,
+  };
+}
+
+function photo(overrides: Partial<PlantingPhoto> = {}): PlantingPhoto {
+  return {
+    id: "ph-1",
+    plantingId: "p-1",
+    caption: "First fruit",
+    mediaType: "image/jpeg",
+    uploadedByUserId: "u-other",
+    createdAt: "2025-04-01T12:00:00.000Z",
+    url: "https://view/1",
+    ...overrides,
+  };
+}
+
+const editor = ["view", "edit_planting", "upload_photo"];
+
+async function show(detail: PlantingDetail, photos: PlantingPhoto[] = []) {
+  getPlanting.mockResolvedValue(detail);
+  listPlantingPhotos.mockResolvedValue({ items: photos, nextCursor: null });
+  await render(<PlantingScreen plantingId="p-1" />);
+  await act(async () => {});
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockCanGoBack = true;
+  takeFlash(bedFlashKey("b-1"));
+});
+
+describe("PlantingScreen", () => {
+  it("shows the planting to someone who can only view, photos included", async () => {
+    await show(planting(), [photo()]);
+
+    expect(screen.getByRole("header", { name: "Tomato (Cherokee Purple)" })).toBeTruthy();
+    expect(screen.getByText("Mar 15, 2025")).toBeTruthy();
+    expect(screen.getByText("30 seeds")).toBeTruthy();
+    expect(screen.getByText("Late blight mid-season.")).toBeTruthy();
+    expect(screen.getByText("First fruit")).toBeTruthy();
+    expect(getPlanting).toHaveBeenCalledWith("p-1");
+  });
+
+  it("offers no changes to someone who can only view", async () => {
+    await show(planting(), [photo()]);
+
+    expect(screen.queryByRole("button", { name: "Edit planting" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete planting" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Choose photo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Delete photo/ })).toBeNull();
+  });
+
+  it("lets an editor edit the planting and delete any photo", async () => {
+    await show(planting({ capabilities: editor }), [photo()]);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit planting" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/plantings/p-1/edit");
+    expect(screen.getByRole("button", { name: "Delete photo 1" })).toBeTruthy();
+  });
+
+  it("lets someone delete a photo they added, even without editing the planting", async () => {
+    await show(planting({ capabilities: ["view", "upload_photo"] }), [
+      photo({ id: "mine", uploadedByUserId: "u-me" }),
+      photo({ id: "theirs", caption: "Theirs" }),
+    ]);
+
+    expect(screen.getByRole("button", { name: "Delete photo 1" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete photo 2" })).toBeNull();
+  });
+
+  it("adds a photo for someone with upload_photo, then shows the list again", async () => {
+    choose.mockResolvedValue({
+      uri: "file:///a.jpg",
+      filename: "a.jpg",
+      mediaType: "image/jpeg",
+      byteSize: 10,
+    });
+    await show(planting({ capabilities: ["view", "upload_photo"] }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Choose photo" }));
+    await act(async () => {});
+
+    expect(uploadPlantingPhoto).toHaveBeenCalledWith(
+      "p-1",
+      expect.objectContaining({ uri: "file:///a.jpg" }),
+    );
+    expect(listPlantingPhotos).toHaveBeenCalledTimes(2);
+  });
+
+  it("says nothing when the person closes the photo picker without choosing", async () => {
+    choose.mockResolvedValue(undefined);
+    await show(planting({ capabilities: ["view", "upload_photo"] }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Choose photo" }));
+    await act(async () => {});
+
+    expect(uploadPlantingPhoto).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("explains a photo that couldn't be added", async () => {
+    choose.mockResolvedValue({
+      uri: "file:///a.jpg",
+      filename: "a.jpg",
+      mediaType: "image/jpeg",
+      byteSize: 10,
+    });
+    uploadPlantingPhoto.mockRejectedValue(new Error("The photo couldn't be uploaded."));
+    await show(planting({ capabilities: ["view", "upload_photo"] }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Choose photo" }));
+
+    expect(await screen.findByText("The photo couldn't be uploaded.")).toBeTruthy();
+  });
+
+  it("deletes the planting only after confirming, then goes back to the bed with a message", async () => {
+    deletePlanting.mockResolvedValue(undefined);
+    await show(planting({ capabilities: editor }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete planting" }));
+    expect(deletePlanting).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Tomato" }));
+
+    expect(deletePlanting).toHaveBeenCalledWith("p-1");
+    expect(mockBack).toHaveBeenCalled();
+    expect(takeFlash(bedFlashKey("b-1"))).toBe("Planting deleted.");
+  });
+
+  it("opens the bed after deleting when there's nothing to go back to", async () => {
+    mockCanGoBack = false;
+    deletePlanting.mockResolvedValue(undefined);
+    await show(planting({ capabilities: editor }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete planting" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Tomato" }));
+
+    expect(mockReplace).toHaveBeenCalledWith("/garden-beds/b-1");
+  });
+
+  it("keeps the planting, with the reason, when deleting fails", async () => {
+    deletePlanting.mockRejectedValue(new ApiError(403, "You can't delete this planting."));
+    await show(planting({ capabilities: editor }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete planting" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Tomato" }));
+
+    expect(await screen.findByText("You can't delete this planting.")).toBeTruthy();
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(takeFlash(bedFlashKey("b-1"))).toBeUndefined();
+  });
+
+  it("gives the reason when the planting can't be loaded", async () => {
+    getPlanting.mockRejectedValue(new ApiError(404, "Planting not found."));
+    await render(<PlantingScreen plantingId="p-1" />);
+
+    expect(await screen.findByText("Planting not found.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+});

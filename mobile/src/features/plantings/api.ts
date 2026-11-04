@@ -30,6 +30,11 @@ export function updatePlanting(plantingId: string, changes: PlantingChanges) {
   });
 }
 
+// Deletes the planting and everything recorded on it, including its photos.
+export function deletePlanting(plantingId: string) {
+  return apiRequest<void>(`/plantings/${plantingId}`, { method: "DELETE" });
+}
+
 export function listPlantingPhotos(plantingId: string, options: { cursor?: string } = {}) {
   return apiRequest<Page<PlantingPhoto>>(`/plantings/${plantingId}/photos`, {
     query: { cursor: options.cursor },
@@ -53,7 +58,7 @@ export async function uploadPlantingPhoto(plantingId: string, photo: PickedPhoto
 
   await sendFile(uploadUrl, photo);
 
-  return apiRequest<PlantingPhoto>(`/plantings/${plantingId}/photos`, {
+  await apiRequest(`/plantings/${plantingId}/photos`, {
     method: "POST",
     body: { storedFileId },
   });

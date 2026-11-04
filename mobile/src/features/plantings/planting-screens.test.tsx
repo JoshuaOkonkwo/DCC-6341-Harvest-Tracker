@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
+import { bedFlashKey, takeFlash } from "@/hooks/use-flash";
+
 import * as api from "./api";
 import { EditPlantingScreen } from "./edit-planting-screen";
 import { NewPlantingScreen } from "./new-planting-screen";
@@ -79,7 +81,7 @@ async function fillRequired() {
   await fireEvent.changeText(screen.getByLabelText("Crop"), " Tomato ");
   await fireEvent.changeText(screen.getByLabelText("Date planted"), "2026-03-15");
   await fireEvent.changeText(screen.getByLabelText("Quantity"), "6");
-  await fireEvent.changeText(screen.getByLabelText("Unit"), "plants");
+  await fireEvent.press(screen.getByRole("radio", { name: "plants" }));
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
@@ -88,13 +90,22 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockCanGoBack = true;
   createPlanting.mockResolvedValue(planting());
-  uploadPlantingPhoto.mockResolvedValue(savedPhoto());
+  uploadPlantingPhoto.mockResolvedValue(undefined);
   listPlantingPhotos.mockResolvedValue({ items: [], nextCursor: null });
   listPlantings.mockResolvedValue({ items: [], nextCursor: null });
   getPlanting.mockResolvedValue(planting());
 });
 
 describe("NewPlantingScreen", () => {
+  it("leaves a message for the bed saying the planting was added", async () => {
+    await render(<NewPlantingScreen gardenBedId="b-1" />);
+    await fillRequired();
+
+    await fireEvent.press(button("Add planting"));
+
+    expect(takeFlash(bedFlashKey("b-1"))).toBe("Planting added.");
+  });
+
   it("adds a planting and goes back to the bed", async () => {
     await render(<NewPlantingScreen gardenBedId="b-1" />);
 
@@ -133,7 +144,7 @@ describe("NewPlantingScreen", () => {
     expect(screen.getByText("Enter the crop.")).toBeTruthy();
     expect(screen.getByText("Enter the date it was planted.")).toBeTruthy();
     expect(screen.getByText("Enter how much was planted.")).toBeTruthy();
-    expect(screen.getByText("Enter a unit, such as plants or kg.")).toBeTruthy();
+    expect(screen.getByText("Choose a unit, such as seeds or plants.")).toBeTruthy();
     expect(createPlanting).not.toHaveBeenCalled();
   });
 
@@ -351,33 +362,42 @@ describe("PlantingList", () => {
     await showList(["view"]);
 
     expect(screen.getByText("Tomato (Roma)")).toBeTruthy();
-    expect(screen.getByText("6 plants, planted 2026-03-15")).toBeTruthy();
+    expect(screen.getByText("6 plants · planted Mar 15, 2026")).toBeTruthy();
   });
 
-  it("offers adding and editing to someone who can do both", async () => {
+  it("lets anyone who can see the bed open a planting, including people who can only view", async () => {
     listPlantings.mockResolvedValue({ items: [planting()], nextCursor: null });
-    await showList(["view", "create_planting", "edit_planting"]);
+    await showList(["view"]);
+
+    await fireEvent.press(button("Open Tomato (Roma)"));
+
+    expect(mockPush).toHaveBeenLastCalledWith("/plantings/p-1");
+  });
+
+  it("offers adding to someone who can", async () => {
+    listPlantings.mockResolvedValue({ items: [planting()], nextCursor: null });
+    await showList(["view", "create_planting"]);
 
     await fireEvent.press(button("Add planting"));
-    expect(mockPush).toHaveBeenLastCalledWith("/garden-beds/b-1/plantings/new");
 
-    await fireEvent.press(button("Edit Tomato"));
-    expect(mockPush).toHaveBeenLastCalledWith("/plantings/p-1/edit");
+    expect(mockPush).toHaveBeenLastCalledWith("/garden-beds/b-1/plantings/new");
   });
 
-  it("leaves those out for someone who can only view", async () => {
+  it("leaves adding out for someone who can only view", async () => {
     listPlantings.mockResolvedValue({ items: [planting()], nextCursor: null });
 
     await showList(["view"]);
 
     expect(screen.queryByRole("button", { name: "Add planting" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Edit Tomato" })).toBeNull();
   });
 
-  it("says when there are none yet", async () => {
+  it("says when there are none yet, with adding as the one thing to do", async () => {
     await showList(["view", "create_planting"]);
 
-    expect(screen.getByText("No plantings yet. Add one to start its history.")).toBeTruthy();
+    expect(
+      screen.getByText("No plantings yet. Add one to start recording what grows here."),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Add planting" })).toHaveLength(1);
   });
 
   it("gives the reason when they can't be loaded, and lets the person try again", async () => {

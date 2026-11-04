@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
+import { bedFlashKey, leaveFlash } from "@/hooks/use-flash";
 import { ApiError } from "@/lib/api";
 
 import * as api from "./api";
@@ -20,7 +21,11 @@ jest.mock("expo-router", () => ({
     push: mockPush,
     canGoBack: () => mockCanGoBack,
   }),
+  useFocusEffect: (effect: () => void) => {
+    runFocusEffect = effect;
+  },
 }));
+let runFocusEffect: () => void;
 
 const getGardenBed = jest.mocked(api.getGardenBed);
 const updateGardenBed = jest.mocked(api.updateGardenBed);
@@ -52,6 +57,17 @@ beforeEach(() => {
   getGardenBed.mockResolvedValue(bed());
   updateGardenBed.mockResolvedValue(bed());
   deleteGardenBed.mockResolvedValue(undefined);
+});
+
+describe("GardenBedScreen: messages from the planting screens", () => {
+  it("says a planting was added when the person comes back from adding one", async () => {
+    await showScreen();
+
+    leaveFlash(bedFlashKey("b-1"), "Planting added.");
+    await act(async () => runFocusEffect());
+
+    expect(screen.getByText("Planting added.")).toBeTruthy();
+  });
 });
 
 describe("GardenBedScreen: viewing", () => {

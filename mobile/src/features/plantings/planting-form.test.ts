@@ -48,7 +48,7 @@ describe("validatePlanting", () => {
       "unit",
       { initialQuantityUnit: "" },
       "initialQuantityUnit",
-      "Enter a unit, such as plants or kg.",
+      "Choose a unit, such as seeds or plants.",
     ],
   ])("requires the %s", (_name, overrides, field, message) => {
     expect(errorsFor(overrides)).toEqual({ [field]: message });
@@ -75,6 +75,7 @@ describe("validatePlanting", () => {
   it.each([
     ["crop", { cropName: "x".repeat(101) }, "cropName"],
     ["variety", { variety: "x".repeat(101) }, "variety"],
+    ["quantity", { initialQuantity: "1".repeat(21) }, "initialQuantity"],
     ["unit", { initialQuantityUnit: "x".repeat(51) }, "initialQuantityUnit"],
     ["notes", { notes: "x".repeat(2001) }, "notes"],
   ])("limits the length of the %s", (_name, overrides, field) => {

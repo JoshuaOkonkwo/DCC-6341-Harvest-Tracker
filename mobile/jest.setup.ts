@@ -22,3 +22,8 @@ jest.mock(
 // Reanimated runs its animations on the JavaScript thread in tests. See its testing guide; it also
 // needs the resolver set in package.json's jest config.
 require("react-native-reanimated").setUpTests();
+
+// AsyncStorage is a native module. Its library ships an in-memory mock for tests.
+jest.mock("@react-native-async-storage/async-storage", () =>
+  jest.requireActual("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);

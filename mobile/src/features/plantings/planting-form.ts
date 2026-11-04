@@ -1,3 +1,14 @@
+import { fromDateText } from "@/lib/date-text";
+
+import type { Planting } from "./types";
+
+// The API's limits (see docs/api.md, Plantings).
+export const MAX_CROP_LENGTH = 100;
+export const MAX_VARIETY_LENGTH = 100;
+export const MAX_QUANTITY_LENGTH = 20;
+export const MAX_UNIT_LENGTH = 50;
+export const MAX_NOTES_LENGTH = 2000;
+
 // What the form holds: everything as typed.
 export type PlantingFields = {
   cropName: string;
@@ -31,12 +42,6 @@ export type PlantingFieldErrors = Partial<Record<keyof PlantingFields, string>>;
 
 type Validated = { values: PlantingValues } | { errors: PlantingFieldErrors };
 
-function isRealDate(text: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
-  const date = new Date(`${text}T00:00:00.000Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
-}
-
 // The day is what matters. Noon UTC keeps it the same day in nearly every time zone.
 export function plantedAtFrom(plantedOn: string) {
   return `${plantedOn}T12:00:00.000Z`;
@@ -58,27 +63,35 @@ export function validatePlanting(input: PlantingFields): Validated {
   const errors: PlantingFieldErrors = {};
 
   if (cropName === "") errors.cropName = "Enter the crop.";
-  else if (cropName.length > 100) errors.cropName = "Use 100 characters or fewer for the crop.";
+  else if (cropName.length > MAX_CROP_LENGTH) {
+    errors.cropName = `Use ${MAX_CROP_LENGTH} characters or fewer for the crop.`;
+  }
 
-  if (variety.length > 100) errors.variety = "Use 100 characters or fewer for the variety.";
+  if (variety.length > MAX_VARIETY_LENGTH) {
+    errors.variety = `Use ${MAX_VARIETY_LENGTH} characters or fewer for the variety.`;
+  }
 
   if (plantedOn === "") errors.plantedOn = "Enter the date it was planted.";
-  else if (!isRealDate(plantedOn)) {
+  else if (!fromDateText(plantedOn)) {
     errors.plantedOn = "Enter a real date as YYYY-MM-DD, for example 2026-03-15.";
   }
 
   if (initialQuantity === "") errors.initialQuantity = "Enter how much was planted.";
   else if (!/^\d+(\.\d+)?$/.test(initialQuantity) || Number(initialQuantity) <= 0) {
     errors.initialQuantity = "Enter a number greater than 0, for example 6 or 2.5.";
+  } else if (initialQuantity.length > MAX_QUANTITY_LENGTH) {
+    errors.initialQuantity = `Use ${MAX_QUANTITY_LENGTH} characters or fewer for the quantity.`;
   }
 
   if (initialQuantityUnit === "")
-    errors.initialQuantityUnit = "Enter a unit, such as plants or kg.";
-  else if (initialQuantityUnit.length > 50) {
-    errors.initialQuantityUnit = "Use 50 characters or fewer for the unit.";
+    errors.initialQuantityUnit = "Choose a unit, such as seeds or plants.";
+  else if (initialQuantityUnit.length > MAX_UNIT_LENGTH) {
+    errors.initialQuantityUnit = `Use ${MAX_UNIT_LENGTH} characters or fewer for the unit.`;
   }
 
-  if (notes.length > 2000) errors.notes = "Use 2000 characters or fewer for the notes.";
+  if (notes.length > MAX_NOTES_LENGTH) {
+    errors.notes = `Use ${MAX_NOTES_LENGTH} characters or fewer for the notes.`;
+  }
 
   if (Object.keys(errors).length > 0) return { errors };
   return {
@@ -96,14 +109,10 @@ export function validatePlanting(input: PlantingFields): Validated {
 // What to send to change a planting into what the form now holds: only the fields that differ. An
 // optional field that was emptied becomes null, which clears it. Empty means nothing changed.
 export function plantingChangesFrom(
-  current: {
-    cropName: string;
-    variety: string | null;
-    plantedAt: string;
-    initialQuantity: string;
-    initialQuantityUnit: string;
-    notes: string | null;
-  },
+  current: Pick<
+    Planting,
+    "cropName" | "variety" | "plantedAt" | "initialQuantity" | "initialQuantityUnit" | "notes"
+  >,
   next: PlantingValues,
 ) {
   const changes: PlantingChanges = {};

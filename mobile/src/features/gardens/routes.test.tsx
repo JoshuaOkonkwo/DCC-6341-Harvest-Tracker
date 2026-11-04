@@ -8,8 +8,10 @@ import GardenBedRoute from "@/app/garden-beds/[gardenBedId]/index";
 import GardenBedQrRoute from "@/app/garden-beds/[gardenBedId]/qr";
 import NewPlantingRoute from "@/app/garden-beds/[gardenBedId]/plantings/new";
 import EditPlantingRoute from "@/app/plantings/[plantingId]/edit";
+import PlantingRoute from "@/app/plantings/[plantingId]/index";
 import { EditPlantingScreen } from "@/features/plantings/edit-planting-screen";
 import { NewPlantingScreen } from "@/features/plantings/new-planting-screen";
+import { PlantingScreen } from "@/features/plantings/planting-screen";
 
 import { GardenBedQrScreen } from "./garden-bed-qr-screen";
 import { GardenBedScreen } from "./garden-bed-screen";
@@ -37,6 +39,9 @@ jest.mock("@/features/plantings/new-planting-screen", () => ({
 jest.mock("@/features/plantings/edit-planting-screen", () => ({
   EditPlantingScreen: jest.fn(() => null),
 }));
+jest.mock("@/features/plantings/planting-screen", () => ({
+  PlantingScreen: jest.fn(() => null),
+}));
 
 function lastProps(screenComponent: unknown) {
   const calls = jest.mocked(screenComponent as jest.Mock).mock.calls;
@@ -55,6 +60,14 @@ describe("planting routes", () => {
     await render(<NewPlantingRoute />);
 
     expect(lastProps(NewPlantingScreen)).toEqual({ gardenBedId: "b-1" });
+  });
+
+  it("shows the planting in the address", async () => {
+    mockParams.plantingId = "p-1";
+
+    await render(<PlantingRoute />);
+
+    expect(lastProps(PlantingScreen)).toEqual({ plantingId: "p-1" });
   });
 
   it("edits the planting in the address", async () => {

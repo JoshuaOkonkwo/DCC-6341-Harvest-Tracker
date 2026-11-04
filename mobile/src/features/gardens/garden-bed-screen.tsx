@@ -13,6 +13,7 @@ import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
 import { PlantingList } from "@/features/plantings/planting-list";
 import { useAction } from "@/hooks/use-action";
+import { bedFlashKey, useFlash } from "@/hooks/use-flash";
 import { useResource } from "@/hooks/use-resource";
 
 import { deleteGardenBed, getGardenBed, updateGardenBed } from "./api";
@@ -33,6 +34,8 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
   // The bed as the server returned it after a save, which is newer than what was first loaded.
   const [saved, setSaved] = useState<GardenBedDetail>();
   const [justSaved, setJustSaved] = useState(false);
+  // "Planting added." or "Planting deleted.", left by the planting screens on the way back here.
+  const flash = useFlash(bedFlashKey(gardenBedId));
   const bed = saved ?? loaded.data;
 
   if (loaded.error && !bed) {
@@ -78,6 +81,7 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
   return (
     <Screen>
       {justSaved ? <SuccessNote message="Changes saved." /> : null}
+      {flash.message ? <SuccessNote message={flash.message} /> : null}
 
       {mode === "editing" ? (
         <Card>
@@ -113,6 +117,7 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
             variant="secondary"
             onPress={() => {
               setJustSaved(false);
+              flash.clear();
               setMode("editing");
             }}
           />

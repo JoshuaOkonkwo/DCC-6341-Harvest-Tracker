@@ -1,14 +1,13 @@
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { StyleSheet, Text } from "react-native";
 
 import { Card } from "@/components/ui/card";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
+import { SectionHeader } from "@/components/ui/section-header";
 import { SuccessNote } from "@/components/ui/success-note";
-import { Palette } from "@/constants/palette";
 import { useResource } from "@/hooks/use-resource";
 
 import { getPlanting, updatePlanting, uploadPlantingPhoto } from "./api";
@@ -80,6 +79,7 @@ export function EditPlantingScreen({ plantingId, photoFailed }: EditPlantingScre
       <Card>
         <PlantingFormView
           key={formVersion}
+          gardenBedId={planting.gardenBedId}
           initial={{
             cropName: planting.cropName,
             variety: planting.variety ?? "",
@@ -94,12 +94,8 @@ export function EditPlantingScreen({ plantingId, photoFailed }: EditPlantingScre
         />
       </Card>
 
-      <Text style={styles.heading}>Photos</Text>
+      <SectionHeader title="Photos" />
       <PlantingPhotos key={photosVersion} plantingId={plantingId} />
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  heading: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
-});

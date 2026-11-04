@@ -2,18 +2,25 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
+import { DateField } from "@/components/ui/date-field";
 import { ErrorNote } from "@/components/ui/error-note";
 import { TextField } from "@/components/ui/text-field";
 import { useAction } from "@/hooks/use-action";
 
+import { CropField } from "./crop-field";
 import { PhotoField } from "./photo-field";
 import type { PickedPhoto } from "./photo-picker";
 import {
+  MAX_CROP_LENGTH,
+  MAX_NOTES_LENGTH,
+  MAX_QUANTITY_LENGTH,
+  MAX_VARIETY_LENGTH,
   validatePlanting,
   type PlantingFieldErrors,
   type PlantingFields,
   type PlantingValues,
 } from "./planting-form";
+import { UnitField } from "./unit-field";
 
 const EMPTY: PlantingFields = {
   cropName: "",
@@ -25,6 +32,8 @@ const EMPTY: PlantingFields = {
 };
 
 type PlantingFormViewProps = {
+  // The bed the planting is in, so the unit picker can suggest units already used in its garden.
+  gardenBedId: string;
   initial?: PlantingFields;
   submitLabel: string;
   // Gets the checked values and any photo chosen. If it rejects, the reason is shown and what was
@@ -36,6 +45,7 @@ type PlantingFormViewProps = {
 // The form for creating or editing a planting. It checks the fields before asking the server, and
 // keeps what was typed after any error.
 export function PlantingFormView({
+  gardenBedId,
   initial = EMPTY,
   submitLabel,
   onSubmit,
@@ -66,22 +76,35 @@ export function PlantingFormView({
 
   return (
     <View style={styles.form}>
-      <TextField label="Crop" placeholder="Tomato" {...fieldProps("cropName")} />
-      <TextField label="Variety" optional placeholder="Roma" {...fieldProps("variety")} />
+      <CropField maxLength={MAX_CROP_LENGTH} {...fieldProps("cropName")} />
       <TextField
-        label="Date planted"
-        placeholder="YYYY-MM-DD"
-        helper="For example, 2026-03-15"
-        {...fieldProps("plantedOn")}
+        label="Variety"
+        optional
+        placeholder="e.g. Cherokee Purple"
+        maxLength={MAX_VARIETY_LENGTH}
+        {...fieldProps("variety")}
       />
+      <DateField label="Date planted" {...fieldProps("plantedOn")} />
       <TextField
         label="Quantity"
-        placeholder="6"
+        placeholder="e.g. 30"
         keyboardType="decimal-pad"
+        maxLength={MAX_QUANTITY_LENGTH}
         {...fieldProps("initialQuantity")}
       />
-      <TextField label="Unit" placeholder="plants" {...fieldProps("initialQuantityUnit")} />
-      <TextField label="Notes" optional multiline {...fieldProps("notes")} />
+      <UnitField
+        gardenBedId={gardenBedId}
+        value={fields.initialQuantityUnit}
+        onChange={(unit) => setFields((current) => ({ ...current, initialQuantityUnit: unit }))}
+        error={errors.initialQuantityUnit}
+      />
+      <TextField
+        label="Notes"
+        optional
+        multiline
+        maxLength={MAX_NOTES_LENGTH}
+        {...fieldProps("notes")}
+      />
       <PhotoField photo={photo} onChange={setPhoto} disabled={submitting.busy} />
       {submitting.error ? <ErrorNote message={submitting.error} /> : null}
       <Button label={submitLabel} loading={submitting.busy} onPress={submit} />

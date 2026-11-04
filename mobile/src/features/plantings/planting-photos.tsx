@@ -14,10 +14,18 @@ import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 
 import { deletePlantingPhoto, listPlantingPhotos } from "./api";
+import type { PlantingPhoto } from "./types";
 
-// A planting's photos, each removable after a confirmation. Their links expire, so the list reloads
-// whenever the screen comes back into focus.
-export function PlantingPhotos({ plantingId }: { plantingId: string }) {
+type PlantingPhotosProps = {
+  plantingId: string;
+  // Whether the person may delete this photo: anyone with edit_planting, or whoever added it. The API
+  // refuses everyone else anyway. Without it, every photo can be deleted.
+  canDelete?: (photo: PlantingPhoto) => boolean;
+};
+
+// A planting's photos, each removable after a confirmation by those allowed to. Their links expire,
+// so the list reloads whenever the screen comes back into focus.
+export function PlantingPhotos({ plantingId, canDelete = () => true }: PlantingPhotosProps) {
   const loadPage = useCallback(
     (cursor?: string) => listPlantingPhotos(plantingId, { cursor }),
     [plantingId],
@@ -56,7 +64,7 @@ export function PlantingPhotos({ plantingId }: { plantingId: string }) {
             <Text style={styles.empty}>This photo isn&apos;t available right now.</Text>
           )}
           {photo.caption ? <Text style={styles.caption}>{photo.caption}</Text> : null}
-          {confirming === photo.id ? (
+          {!canDelete(photo) ? null : confirming === photo.id ? (
             <>
               <ConfirmPanel
                 question="Delete this photo? This can't be undone."
