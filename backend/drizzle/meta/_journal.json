@@ -78,6 +78,27 @@
       "when": 1793576761308,
       "tag": "0010_create-photo-tables",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793776953843,
+      "tag": "0011_add-garden-grid-size",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793781905790,
+      "tag": "0012_backfill-garden-bed-grid-position",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793781975644,
+      "tag": "0013_require-garden-bed-grid-position",
+      "breakpoints": true
     }
   ]
 }
