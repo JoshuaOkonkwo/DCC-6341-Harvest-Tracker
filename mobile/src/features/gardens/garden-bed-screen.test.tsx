@@ -38,6 +38,8 @@ function bed(overrides: Partial<GardenBedDetail> = {}): GardenBedDetail {
     name: "Bed A",
     description: "Sunny",
     qrIdentifier: "qr-1",
+    gridRow: 2,
+    gridColumn: 3,
     createdByUserId: "u-1",
     createdAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-10-01T00:00:00.000Z",
@@ -67,6 +69,14 @@ describe("GardenBedScreen: messages from the planting screens", () => {
     await act(async () => runFocusEffect());
 
     expect(screen.getByText("Planting added.")).toBeTruthy();
+  });
+});
+
+describe("GardenBedScreen: where the bed sits", () => {
+  it("says which cell of the garden's grid the bed is in", async () => {
+    await showScreen();
+
+    expect(screen.getByText("Row 2, column 3")).toBeTruthy();
   });
 });
 

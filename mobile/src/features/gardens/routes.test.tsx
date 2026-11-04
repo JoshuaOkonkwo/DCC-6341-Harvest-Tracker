@@ -136,7 +136,40 @@ describe("garden routes", () => {
 
     await render(<NewGardenBedRoute />);
 
-    expect(lastProps(NewGardenBedScreen)).toEqual({ gardenId: "g-4" });
+    expect(lastProps(NewGardenBedScreen)).toEqual({
+      gardenId: "g-4",
+      row: undefined,
+      column: undefined,
+    });
+  });
+
+  it("passes the row and column of the cell the bed is being added to", async () => {
+    mockParams.gardenId = "g-4";
+    mockParams.row = "2";
+    mockParams.column = "10";
+
+    await render(<NewGardenBedRoute />);
+
+    expect(lastProps(NewGardenBedScreen)).toEqual({ gardenId: "g-4", row: 2, column: 10 });
+  });
+
+  it.each([
+    ["only a row", { row: "2" }],
+    ["only a column", { column: "2" }],
+    ["text instead of numbers", { row: "two", column: "three" }],
+    ["a row of zero", { row: "0", column: "1" }],
+    ["a fraction", { row: "1.5", column: "1" }],
+  ])("adds the bed without a spot for %s", async (_name, params) => {
+    mockParams.gardenId = "g-4";
+    Object.assign(mockParams, params);
+
+    await render(<NewGardenBedRoute />);
+
+    expect(lastProps(NewGardenBedScreen)).toEqual({
+      gardenId: "g-4",
+      row: undefined,
+      column: undefined,
+    });
   });
 
   it("shows a bed at /garden-beds/:gardenBedId", async () => {

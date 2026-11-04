@@ -98,6 +98,7 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
         <Card>
           <Text style={styles.title}>{bed.name}</Text>
           {bed.description ? <Text style={styles.description}>{bed.description}</Text> : null}
+          <Text style={styles.description}>{`Row ${bed.gridRow}, column ${bed.gridColumn}`}</Text>
         </Card>
       )}
 

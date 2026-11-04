@@ -118,3 +118,74 @@ describe("NameDescriptionForm", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("NameDescriptionForm with a grid size", () => {
+  async function showForm() {
+    await render(
+      <NameDescriptionForm
+        noun="garden"
+        gridSize={{ rows: 5, columns: 5 }}
+        submitLabel="Create garden"
+        onSubmit={onSubmit}
+      />,
+    );
+  }
+
+  it("has no size fields unless it is given a size, as for a bed", async () => {
+    await render(<NameDescriptionForm noun="bed" submitLabel="Add bed" onSubmit={onSubmit} />);
+
+    expect(screen.queryByLabelText("Rows")).toBeNull();
+    expect(screen.queryByLabelText("Columns")).toBeNull();
+  });
+
+  it("shows rows and columns, starting from the size it is given, with number keyboards", async () => {
+    await showForm();
+
+    expect(screen.getByLabelText("Rows").props.value).toBe("5");
+    expect(screen.getByLabelText("Columns").props.value).toBe("5");
+    expect(screen.getByLabelText("Rows").props.keyboardType).toBe("number-pad");
+    expect(screen.getByLabelText("Columns").props.keyboardType).toBe("number-pad");
+    expect(screen.getAllByText("From 1 to 13")).toHaveLength(2);
+  });
+
+  it("submits the size along with the name and description", async () => {
+    await showForm();
+
+    await fill("Back yard", "By the shed");
+    await fireEvent.changeText(screen.getByLabelText("Rows"), " 4");
+    await fireEvent.changeText(screen.getByLabelText("Columns"), "6");
+    await fireEvent.press(screen.getByRole("button", { name: "Create garden" }));
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      name: "Back yard",
+      description: "By the shed",
+      gridRows: 4,
+      gridColumns: 6,
+    });
+  });
+
+  it("explains a size that doesn't fit next to its field, without submitting", async () => {
+    await showForm();
+
+    await fill("Back yard");
+    await fireEvent.changeText(screen.getByLabelText("Rows"), "14");
+    await fireEvent.changeText(screen.getByLabelText("Columns"), "");
+    await fireEvent.press(screen.getByRole("button", { name: "Create garden" }));
+
+    expect(screen.getByText("Enter a number of rows from 1 to 13.")).toBeTruthy();
+    expect(screen.getByText("Enter a number of columns from 1 to 13.")).toBeTruthy();
+    expect(screen.getByLabelText("Rows").props.value).toBe("14");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("shows a missing name and a bad size together", async () => {
+    await showForm();
+
+    await fireEvent.changeText(screen.getByLabelText("Rows"), "0");
+    await fireEvent.press(screen.getByRole("button", { name: "Create garden" }));
+
+    expect(screen.getByText("Enter a name for the garden.")).toBeTruthy();
+    expect(screen.getByText("Enter a number of rows from 1 to 13.")).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
