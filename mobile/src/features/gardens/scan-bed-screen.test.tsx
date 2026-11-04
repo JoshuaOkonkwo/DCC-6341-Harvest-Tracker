@@ -43,6 +43,8 @@ const bed: GardenBedDetail = {
   name: "Bed A",
   description: null,
   qrIdentifier: "7f3c2a10-1b2c-4d5e-8f90-123456789abc",
+  gridRow: 1,
+  gridColumn: 1,
   createdByUserId: "u-1",
   createdAt: "2026-10-01T00:00:00.000Z",
   updatedAt: "2026-10-01T00:00:00.000Z",

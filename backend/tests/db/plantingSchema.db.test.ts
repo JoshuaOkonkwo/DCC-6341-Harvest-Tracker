@@ -23,7 +23,13 @@ async function bedSetup() {
   fixtures.trackGarden(personalGarden.id);
   const [bed] = await db
     .insert(gardenBed)
-    .values({ gardenId: personalGarden.id, name: "Bed A", createdByUserId: userId })
+    .values({
+      gardenId: personalGarden.id,
+      name: "Bed A",
+      gridRow: 1,
+      gridColumn: 1,
+      createdByUserId: userId,
+    })
     .returning();
   if (!bed) throw new Error("Failed to create test bed");
   return { userId, personalGarden, bed };

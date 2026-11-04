@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import {
   capability,
   organization,
@@ -78,6 +78,29 @@ export async function findMembershipByUser(
       ),
     );
   return membership;
+}
+
+// Whether the user is an active member whose role is the built-in Manager or Educator. A role an
+// organization made for itself doesn't count, even when it is named "Manager".
+export async function isActiveManagerOrEducator(
+  executor: Executor,
+  organizationId: string,
+  userId: string,
+) {
+  const [found] = await executor
+    .select({ id: organizationMembership.id })
+    .from(organizationMembership)
+    .innerJoin(resourceRole, eq(resourceRole.id, organizationMembership.resourceRoleId))
+    .where(
+      and(
+        eq(organizationMembership.organizationId, organizationId),
+        eq(organizationMembership.userId, userId),
+        eq(organizationMembership.status, "active"),
+        isNull(resourceRole.organizationId),
+        inArray(resourceRole.name, ["Manager", "Educator"]),
+      ),
+    );
+  return found !== undefined;
 }
 
 // Scoped to the organization, so a membership id from another organization finds nothing.

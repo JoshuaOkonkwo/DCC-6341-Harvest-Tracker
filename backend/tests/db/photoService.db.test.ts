@@ -6,14 +6,15 @@ import { PHOTO_BUCKET } from "../../src/lib/photoStorage.js";
 import { supabaseAdmin } from "../../src/lib/supabase.js";
 import { setGardenPermission } from "../../src/repositories/gardenPermissionRepository.js";
 import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.js";
-import { createGardenBed, deleteGardenBed } from "../../src/services/gardenBedService.js";
-import { createGarden } from "../../src/services/gardenService.js";
+import { deleteGardenBed } from "../../src/services/gardenBedService.js";
+import { createGarden, deleteGarden, getGarden } from "../../src/services/gardenService.js";
 import {
   attachPhoto,
   deletePhoto,
   listPhotos,
   startPhotoUpload,
 } from "../../src/services/photoService.js";
+import { addBed } from "./support/beds.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 
@@ -78,7 +79,7 @@ async function personalSetup() {
   const ownerId = await fixtures.user("Maya", "Lopez");
   const garden = await createGarden(ownerId, { name: "Back yard" });
   fixtures.trackGarden(garden.id);
-  const bed = await createGardenBed(ownerId, garden.id, { name: "Bed A" });
+  const bed = await addBed(ownerId, garden.id, { name: "Bed A" });
   return { ownerId, bed, plantingRow: await addPlanting(bed.id, ownerId) };
 }
 
@@ -101,7 +102,7 @@ async function organizationSetup() {
     gardenId: garden.id,
     resourceRoleId: await roleId("Contributor"),
   });
-  const bed = await createGardenBed(managerId, garden.id, { name: "Bed A" });
+  const bed = await addBed(managerId, garden.id, { name: "Bed A" });
   const plantingRow = await addPlanting(bed.id, managerId);
   return { managerId, member, student, outsider, contributor, bed, plantingRow };
 }
@@ -419,7 +420,7 @@ describe("deleteGardenBed", () => {
 
   it("leaves other beds' files alone", async () => {
     const { ownerId, bed, plantingRow } = await personalSetup();
-    const otherBed = await createGardenBed(ownerId, bed.gardenId, { name: "Bed B" });
+    const otherBed = await addBed(ownerId, bed.gardenId, { name: "Bed B" });
     const otherPlanting = await addPlanting(otherBed.id, ownerId);
     await addPhoto(ownerId, plantingRow.id);
     const kept = await addPhoto(ownerId, otherPlanting.id);
@@ -438,6 +439,64 @@ describe("deleteGardenBed", () => {
     const status = await errorStatus(deleteGardenBed(ownerId, bed.id));
 
     expect(status).toBe(500);
+    expect((await listPhotos(ownerId, plantingRow.id, PAGE)).items).toHaveLength(1);
+  });
+});
+
+describe("deleteGarden", () => {
+  it("removes the files of every planting in every bed, attached or pending", async () => {
+    const { ownerId, bed, plantingRow } = await personalSetup();
+    const otherBed = await addBed(ownerId, bed.gardenId, { name: "Bed B" });
+    const otherPlanting = await addPlanting(otherBed.id, ownerId);
+    const attached = await addPhoto(ownerId, plantingRow.id);
+    const inOtherBed = await addPhoto(ownerId, otherPlanting.id);
+    const pending = await startPhotoUpload(ownerId, otherPlanting.id, PNG_DETAILS);
+    await sendFile(pending.uploadUrl);
+    const keys = await Promise.all(
+      [attached.storedFileId, inOtherBed.storedFileId, pending.storedFileId].map(objectKeyOf),
+    );
+
+    await deleteGarden(ownerId, bed.gardenId);
+
+    expect(await Promise.all(keys.map(fileExists))).toEqual([false, false, false]);
+    expect(
+      await db
+        .select()
+        .from(storedFile)
+        .where(
+          inArray(storedFile.id, [
+            attached.storedFileId,
+            inOtherBed.storedFileId,
+            pending.storedFileId,
+          ]),
+        ),
+    ).toEqual([]);
+  });
+
+  it("leaves other gardens' files alone", async () => {
+    const { ownerId, bed, plantingRow } = await personalSetup();
+    const other = await createGarden(ownerId, { name: "Front yard" });
+    fixtures.trackGarden(other.id);
+    const otherBed = await addBed(ownerId, other.id, { name: "Bed Z" });
+    const otherPlanting = await addPlanting(otherBed.id, ownerId);
+    await addPhoto(ownerId, plantingRow.id);
+    const kept = await addPhoto(ownerId, otherPlanting.id);
+
+    await deleteGarden(ownerId, bed.gardenId);
+
+    expect(await fileExists(await objectKeyOf(kept.storedFileId))).toBe(true);
+  });
+
+  it("keeps the garden if Storage can't remove its files", async () => {
+    const { ownerId, bed, plantingRow } = await personalSetup();
+    await addPhoto(ownerId, plantingRow.id);
+    const fileApi = Object.getPrototypeOf(supabaseAdmin.storage.from(PHOTO_BUCKET));
+    vi.spyOn(fileApi, "remove").mockResolvedValueOnce({ data: null, error: new Error("down") });
+
+    const status = await errorStatus(deleteGarden(ownerId, bed.gardenId));
+
+    expect(status).toBe(500);
+    expect((await getGarden(ownerId, bed.gardenId)).id).toBe(bed.gardenId);
     expect((await listPhotos(ownerId, plantingRow.id, PAGE)).items).toHaveLength(1);
   });
 });

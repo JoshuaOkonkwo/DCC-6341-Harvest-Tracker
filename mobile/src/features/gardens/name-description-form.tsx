@@ -8,47 +8,66 @@ import { useAction } from "@/hooks/use-action";
 
 import {
   MAX_DESCRIPTION_LENGTH,
+  MAX_GRID_SIZE,
   MAX_NAME_LENGTH,
+  validateGridSize,
   validateNameAndDescription,
+  type GridSize,
   type NameAndDescription,
   type Noun,
 } from "./garden-form";
+
+// What a form hands on: the name and description, and the size of the grid when it asked for one.
+export type FormValues = NameAndDescription & Partial<GridSize>;
 
 type NameDescriptionFormProps = {
   // What is being named, for the wording of its error messages.
   noun: Noun;
   initialName?: string;
   initialDescription?: string;
+  // Gives the form rows and columns fields, starting from this size. Only a garden has a grid.
+  gridSize?: { rows: number; columns: number };
   submitLabel: string;
-  // Gets the trimmed name, and the description unless it is empty. If it rejects, the reason is
-  // shown and what was typed stays.
-  onSubmit: (values: NameAndDescription) => Promise<unknown>;
+  // Gets the trimmed name, the description unless it is empty, and the grid size when the form has
+  // one. If it rejects, the reason is shown and what was typed stays.
+  onSubmit: (values: FormValues) => Promise<unknown>;
   onCancel?: () => void;
 };
 
-// The form for a garden or a bed: a name and an optional description. It checks them before
-// asking the server, and keeps what was typed after any error.
+type Errors = { name?: string; description?: string; rows?: string; columns?: string };
+
+// The form for a garden or a bed: a name and an optional description, and for a garden the size of
+// its grid. It checks them before asking the server, and keeps what was typed after any error.
 export function NameDescriptionForm({
   noun,
   initialName = "",
   initialDescription = "",
+  gridSize,
   submitLabel,
   onSubmit,
   onCancel,
 }: NameDescriptionFormProps) {
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
-  const [errors, setErrors] = useState<{ name?: string; description?: string }>({});
+  const [rows, setRows] = useState(String(gridSize?.rows ?? ""));
+  const [columns, setColumns] = useState(String(gridSize?.columns ?? ""));
+  const [errors, setErrors] = useState<Errors>({});
   const submitting = useAction();
 
   async function submit() {
     const checked = validateNameAndDescription({ name, description }, noun);
-    if ("errors" in checked) {
-      setErrors(checked.errors);
+    const size = gridSize ? validateGridSize({ rows, columns }) : undefined;
+    const found: Errors = {
+      ...("errors" in checked ? checked.errors : {}),
+      ...(size && "errors" in size ? size.errors : {}),
+    };
+    if ("errors" in checked || (size && "errors" in size)) {
+      setErrors(found);
       return;
     }
     setErrors({});
-    await submitting.run(() => onSubmit(checked.values));
+    const values: FormValues = { ...checked.values, ...(size && "values" in size && size.values) };
+    await submitting.run(() => onSubmit(values));
   }
 
   return (
@@ -69,6 +88,32 @@ export function NameDescriptionForm({
         onChangeText={setDescription}
         error={errors.description}
       />
+      {gridSize ? (
+        <View style={styles.size}>
+          <View style={styles.sizeField}>
+            <TextField
+              label="Rows"
+              helper={`From 1 to ${MAX_GRID_SIZE}`}
+              keyboardType="number-pad"
+              maxLength={2}
+              value={rows}
+              onChangeText={setRows}
+              error={errors.rows}
+            />
+          </View>
+          <View style={styles.sizeField}>
+            <TextField
+              label="Columns"
+              helper={`From 1 to ${MAX_GRID_SIZE}`}
+              keyboardType="number-pad"
+              maxLength={2}
+              value={columns}
+              onChangeText={setColumns}
+              error={errors.columns}
+            />
+          </View>
+        </View>
+      ) : null}
       {submitting.error ? <ErrorNote message={submitting.error} /> : null}
       <Button label={submitLabel} loading={submitting.busy} onPress={submit} />
       {onCancel ? (
@@ -80,4 +125,6 @@ export function NameDescriptionForm({
 
 const styles = StyleSheet.create({
   form: { gap: 16 },
+  size: { flexDirection: "row", gap: 12 },
+  sizeField: { flex: 1 },
 });

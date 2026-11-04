@@ -46,6 +46,52 @@ export function changesFrom(
   return changes;
 }
 
+// The largest grid a garden can have, in rows and in columns (see docs/api.md).
+export const MAX_GRID_SIZE = 13;
+
+export type GridSize = { gridRows: number; gridColumns: number };
+
+type GridSizeErrors = { rows?: string; columns?: string };
+
+// Reads what was typed for the size of a garden's grid. Only plain digits count, so "2.5", "1e1"
+// and "+3" are asked for again rather than guessed at.
+export function validateGridSize(input: {
+  rows: string;
+  columns: string;
+}): { values: GridSize } | { errors: GridSizeErrors } {
+  const rows = readSize(input.rows);
+  const columns = readSize(input.columns);
+  const errors: GridSizeErrors = {};
+  if (rows === undefined) errors.rows = `Enter a number of rows from 1 to ${MAX_GRID_SIZE}.`;
+  if (columns === undefined) {
+    errors.columns = `Enter a number of columns from 1 to ${MAX_GRID_SIZE}.`;
+  }
+  if (rows === undefined || columns === undefined) return { errors };
+  return { values: { gridRows: rows, gridColumns: columns } };
+}
+
+function readSize(typed: string) {
+  const text = typed.trim();
+  if (!/^\d+$/.test(text)) return undefined;
+  const size = Number(text);
+  return size >= 1 && size <= MAX_GRID_SIZE ? size : undefined;
+}
+
+// What to send to change a garden into what the form now holds: only the fields that differ, as
+// with changesFrom. Empty means nothing changed.
+export function gardenChangesFrom(
+  current: { name: string; description: string | null } & GridSize,
+  next: NameAndDescription & GridSize,
+) {
+  const changes: { name?: string; description?: string | null } & Partial<GridSize> = changesFrom(
+    current,
+    next,
+  );
+  if (next.gridRows !== current.gridRows) changes.gridRows = next.gridRows;
+  if (next.gridColumns !== current.gridColumns) changes.gridColumns = next.gridColumns;
+  return changes;
+}
+
 // Whose a garden is: an organization's, or the person's own.
 export function ownerLabel(garden: { organizationId: string | null }) {
   return garden.organizationId ? "Organization" : "Personal";

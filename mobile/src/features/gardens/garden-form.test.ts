@@ -1,4 +1,10 @@
-import { changesFrom, ownerLabel, validateNameAndDescription } from "./garden-form";
+import {
+  changesFrom,
+  gardenChangesFrom,
+  ownerLabel,
+  validateGridSize,
+  validateNameAndDescription,
+} from "./garden-form";
 
 describe("validateNameAndDescription", () => {
   it("accepts a name, trimmed, and leaves the description out when it is empty", () => {
@@ -89,6 +95,74 @@ describe("changesFrom", () => {
     const noDescription = { name: "Bed A", description: null };
 
     expect(changesFrom(noDescription, { name: "Bed A", description: undefined })).toEqual({});
+  });
+});
+
+describe("validateGridSize", () => {
+  it("accepts a number of rows and columns, trimmed", () => {
+    expect(validateGridSize({ rows: " 4 ", columns: "6" })).toEqual({
+      values: { gridRows: 4, gridColumns: 6 },
+    });
+  });
+
+  it("accepts the smallest grid and the largest", () => {
+    expect(validateGridSize({ rows: "1", columns: "1" })).toHaveProperty("values");
+    expect(validateGridSize({ rows: "13", columns: "13" })).toHaveProperty("values");
+  });
+
+  it("asks for a number from 1 to 13 for each, naming which one", () => {
+    expect(validateGridSize({ rows: "", columns: "5" })).toEqual({
+      errors: { rows: "Enter a number of rows from 1 to 13." },
+    });
+    expect(validateGridSize({ rows: "5", columns: "  " })).toEqual({
+      errors: { columns: "Enter a number of columns from 1 to 13." },
+    });
+  });
+
+  it.each(["0", "14", "-2", "2.5", "four", "1e1", "5 6", "+3"])(
+    "refuses %s, which isn't a whole number from 1 to 13",
+    (typed) => {
+      expect(validateGridSize({ rows: typed, columns: "5" })).toEqual({
+        errors: { rows: "Enter a number of rows from 1 to 13." },
+      });
+    },
+  );
+
+  it("reports both when neither is right", () => {
+    expect(validateGridSize({ rows: "0", columns: "99" })).toEqual({
+      errors: {
+        rows: "Enter a number of rows from 1 to 13.",
+        columns: "Enter a number of columns from 1 to 13.",
+      },
+    });
+  });
+});
+
+describe("gardenChangesFrom", () => {
+  const current = {
+    name: "Back yard",
+    description: "By the shed" as string | null,
+    gridRows: 4,
+    gridColumns: 6,
+  };
+  const same = { name: "Back yard", description: "By the shed", gridRows: 4, gridColumns: 6 };
+
+  it("is empty when nothing differs", () => {
+    expect(gardenChangesFrom(current, same)).toEqual({});
+  });
+
+  it("holds only the fields that differ", () => {
+    expect(gardenChangesFrom(current, { ...same, name: "Front yard", gridRows: 8 })).toEqual({
+      name: "Front yard",
+      gridRows: 8,
+    });
+    expect(gardenChangesFrom(current, { ...same, gridColumns: 2 })).toEqual({ gridColumns: 2 });
+  });
+
+  it("clears a description that was emptied", () => {
+    expect(gardenChangesFrom(current, { ...same, description: undefined })).toEqual({
+      description: null,
+    });
   });
 });
 

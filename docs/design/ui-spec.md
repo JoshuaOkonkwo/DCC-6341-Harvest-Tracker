@@ -124,6 +124,16 @@ Use the primary button for the main task on a screen; keep secondary actions qui
 - **Personal tabs:** Home, Gardens, Statistics, Organizations, Profile.
 - **Classroom tabs:** Home, Classrooms, Gardens, Profile — compact 11 px labels.
 
+### Garden grid
+
+A garden shows its beds on a grid of up to 13 by 13 cells (`features/gardens/garden-grid.tsx`).
+
+- **Cells:** square, 4 px apart, 10 px radius. A cell is never smaller than 44 px (the touch target), so a grid too wide for the screen scrolls sideways instead of shrinking.
+- **A bed:** `#DCEEDB` fill with a `#3F7B59` border, and its name in bold dark green, up to two lines. A screen reader hears "Open Bed A, row 2, column 3".
+- **An empty cell:** `#EDF6EC` fill with a `#DDE8DF` border. Where the person can add beds it shows a green "+" and is pressable ("Add bed at row 2, column 3"); otherwise it is plain.
+- Position is never shown by colour alone: every cell has a text label for screen readers, and a bed's name is on the cell.
+- Every bed has a cell, so every bed is on the grid and nothing is listed outside it. A bed is only added by pressing an empty cell.
+
 ## 5. Forms and validation
 
 Labels sit outside fields. Mark optional fields, keep entered values after errors, and explain how to fix each error.
