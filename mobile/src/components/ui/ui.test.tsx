@@ -352,6 +352,25 @@ describe("PageHeader", () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it("can offer a second action with its own icon and word", async () => {
+    const onPress = jest.fn();
+    await render(
+      <PageHeader
+        title="Gardens"
+        secondaryAction={{
+          icon: "qr-code-outline",
+          label: "Scan",
+          accessibilityLabel: "Scan a code",
+          onPress,
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Scan")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Scan a code" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
   it("can have no action", async () => {
     await render(<PageHeader title="Gardens" />);
 

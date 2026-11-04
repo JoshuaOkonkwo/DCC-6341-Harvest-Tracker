@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Palette } from "@/constants/palette";
 
-import { AddButton } from "./add-button";
+import { AddButton, type AddButtonProps } from "./add-button";
 
 type HeaderAction = {
   // The short word on the pill, e.g. "New".
@@ -16,12 +16,14 @@ type HeaderAction = {
 type PageHeaderProps = {
   title: string;
   action?: HeaderAction;
+  // Another action, with its own icon, shown before the main one.
+  secondaryAction?: AddButtonProps;
 };
 
 // The top of a tab screen, which has no navigation header of its own: a page title (ui-spec.md,
-// section 2) and an optional compact add action beside it. It starts below the status bar and any
-// notch, so nothing on the screen is drawn underneath them. Pass it to Screen as `header`.
-export function PageHeader({ title, action }: PageHeaderProps) {
+// section 2) and optional compact actions beside it. It starts below the status bar and any notch,
+// so nothing on the screen is drawn underneath them. Pass it to Screen as `header`.
+export function PageHeader({ title, action, secondaryAction }: PageHeaderProps) {
   const insets = useSafeAreaInsets();
 
   return (
@@ -29,6 +31,7 @@ export function PageHeader({ title, action }: PageHeaderProps) {
       <Text accessibilityRole="header" style={styles.title} numberOfLines={1}>
         {title}
       </Text>
+      {secondaryAction ? <AddButton {...secondaryAction} /> : null}
       {action ? <AddButton {...action} /> : null}
     </View>
   );
