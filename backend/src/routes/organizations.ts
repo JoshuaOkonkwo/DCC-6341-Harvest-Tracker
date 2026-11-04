@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
 import { pageOf, parseId, parsePage } from "../lib/requestInput.js";
-import { validationError } from "../lib/validation.js";
+import { requireSomeField, validationError } from "../lib/validation.js";
 import {
   createOrganization,
   getOrganization,
@@ -29,17 +29,15 @@ const organizationIdParam = z.uuid();
 
 // Every field is optional, but at least one must be sent. null clears the description
 // and removes the member limit.
-const updateOrganizationBody = z
-  .strictObject({
+const updateOrganizationBody = requireSomeField(
+  z.strictObject({
     name: organizationName.optional(),
     description: z.string().trim().max(500).nullable().optional(),
     isPublic: z.boolean().optional(),
     memberLimit: z.number().int().positive().max(MAX_MEMBER_LIMIT).nullable().optional(),
     organizationType: z.enum(["standard", "educational"]).optional(),
-  })
-  .refine((body) => Object.keys(body).length > 0, {
-    message: "Provide at least one field to change",
-  });
+  }),
+);
 
 const router = Router();
 

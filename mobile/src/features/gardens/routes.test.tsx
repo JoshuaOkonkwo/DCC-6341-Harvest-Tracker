@@ -6,10 +6,18 @@ import GardenRoute from "@/app/gardens/[gardenId]/index";
 import NewGardenBedRoute from "@/app/gardens/[gardenId]/garden-beds/new";
 import GardenBedRoute from "@/app/garden-beds/[gardenBedId]/index";
 import GardenBedQrRoute from "@/app/garden-beds/[gardenBedId]/qr";
+import NewPlantingRoute from "@/app/garden-beds/[gardenBedId]/plantings/new";
+import EditPlantingRoute from "@/app/plantings/[plantingId]/edit";
+import PlantingRoute from "@/app/plantings/[plantingId]/index";
+import { EditPlantingScreen } from "@/features/plantings/edit-planting-screen";
+import { NewPlantingScreen } from "@/features/plantings/new-planting-screen";
+import { PlantingScreen } from "@/features/plantings/planting-screen";
 import ScanRoute from "@/app/scan";
+import OpenBedLinkRoute from "@/app/beds/qr/[qrIdentifier]";
 
 import { GardenBedQrScreen } from "./garden-bed-qr-screen";
 import { GardenBedScreen } from "./garden-bed-screen";
+import { OpenBedLinkScreen } from "./open-bed-link-screen";
 import { GardenScreen } from "./garden-screen";
 import { GardensScreen } from "./gardens-screen";
 import { NewGardenBedScreen } from "./new-garden-bed-screen";
@@ -29,7 +37,17 @@ jest.mock("./garden-screen", () => ({ GardenScreen: jest.fn(() => null) }));
 jest.mock("./new-garden-bed-screen", () => ({ NewGardenBedScreen: jest.fn(() => null) }));
 jest.mock("./garden-bed-screen", () => ({ GardenBedScreen: jest.fn(() => null) }));
 jest.mock("./garden-bed-qr-screen", () => ({ GardenBedQrScreen: jest.fn(() => null) }));
+jest.mock("@/features/plantings/new-planting-screen", () => ({
+  NewPlantingScreen: jest.fn(() => null),
+}));
+jest.mock("@/features/plantings/edit-planting-screen", () => ({
+  EditPlantingScreen: jest.fn(() => null),
+}));
+jest.mock("@/features/plantings/planting-screen", () => ({
+  PlantingScreen: jest.fn(() => null),
+}));
 jest.mock("./scan-bed-screen", () => ({ ScanBedScreen: jest.fn(() => null) }));
+jest.mock("./open-bed-link-screen", () => ({ OpenBedLinkScreen: jest.fn(() => null) }));
 
 function lastProps(screenComponent: unknown) {
   const calls = jest.mocked(screenComponent as jest.Mock).mock.calls;
@@ -41,7 +59,50 @@ beforeEach(() => {
   for (const key of Object.keys(mockParams)) delete mockParams[key];
 });
 
+describe("planting routes", () => {
+  it("adds a planting to the bed in the address", async () => {
+    mockParams.gardenBedId = "b-1";
+
+    await render(<NewPlantingRoute />);
+
+    expect(lastProps(NewPlantingScreen)).toEqual({ gardenBedId: "b-1" });
+  });
+
+  it("shows the planting in the address", async () => {
+    mockParams.plantingId = "p-1";
+
+    await render(<PlantingRoute />);
+
+    expect(lastProps(PlantingScreen)).toEqual({ plantingId: "p-1" });
+  });
+
+  it("edits the planting in the address", async () => {
+    mockParams.plantingId = "p-1";
+
+    await render(<EditPlantingRoute />);
+
+    expect(lastProps(EditPlantingScreen)).toEqual({ plantingId: "p-1", photoFailed: false });
+  });
+
+  it("passes on that a photo failed", async () => {
+    mockParams.plantingId = "p-1";
+    mockParams.photoFailed = "1";
+
+    await render(<EditPlantingRoute />);
+
+    expect(lastProps(EditPlantingScreen)).toEqual({ plantingId: "p-1", photoFailed: true });
+  });
+});
+
 describe("garden routes", () => {
+  it("opens the bed named in a label's link", async () => {
+    mockParams.qrIdentifier = "qr-1";
+
+    await render(<OpenBedLinkRoute />);
+
+    expect(lastProps(OpenBedLinkScreen)).toEqual({ qrIdentifier: "qr-1" });
+  });
+
   it("lists the person's gardens in the Gardens tab", async () => {
     await render(<GardensTab />);
 

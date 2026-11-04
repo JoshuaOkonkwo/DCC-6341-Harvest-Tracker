@@ -14,13 +14,13 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { AddButton } from "@/components/ui/add-button";
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LinkCard } from "@/components/ui/link-card";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Pill } from "@/components/ui/pill";
+import { SectionHeader } from "@/components/ui/section-header";
 import { Palette } from "@/constants/palette";
 import { listGardens } from "@/features/gardens/api";
 import { usePagedResource } from "@/hooks/use-paged-resource";
@@ -160,14 +160,14 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
             </LinkCard>
           ) : null}
 
-          <View style={styles.sectionHeader}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>
-              Gardens
-            </Text>
-            {canManage && gardens.items && gardens.items.length > 0 ? (
-              <AddButton label="New" accessibilityLabel="Create garden" onPress={createGarden} />
-            ) : null}
-          </View>
+          <SectionHeader
+            title="Gardens"
+            action={
+              canManage && gardens.items && gardens.items.length > 0
+                ? { label: "New", accessibilityLabel: "Create garden", onPress: createGarden }
+                : undefined
+            }
+          />
           <Gardens
             gardens={gardens}
             canCreate={canManage}
@@ -293,14 +293,6 @@ const styles = StyleSheet.create({
   more: { color: Palette.actionGreen, fontSize: 14, fontWeight: "600" },
   nudgeTitle: { color: Palette.forest, fontSize: 14, fontWeight: "700" },
   nudgeText: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19 },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 8,
-    minHeight: 44,
-  },
-  sectionTitle: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
   empty: { gap: 12 },
   emptyText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   gardenName: { color: Palette.forest, fontSize: 16, fontWeight: "700" },

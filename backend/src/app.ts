@@ -12,6 +12,7 @@ import meRouter from "./routes/me.js";
 import organizationAccessRouter from "./routes/organizationAccess.js";
 import organizationsRouter from "./routes/organizations.js";
 import photosRouter from "./routes/photos.js";
+import plantingsRouter from "./routes/plantings.js";
 
 const app = express();
 
@@ -31,6 +32,7 @@ app.use("/api/v1", organizationAccessRouter);
 app.use("/api/v1/gardens", gardensRouter);
 app.use("/api/v1/garden-beds", gardenBedsRouter);
 app.use("/api/v1", photosRouter);
+app.use("/api/v1", plantingsRouter);
 
 app.use(notFound);
 app.use(errorHandler);

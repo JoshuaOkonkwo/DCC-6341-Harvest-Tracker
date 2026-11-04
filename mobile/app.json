@@ -35,11 +35,21 @@
       ],
       "expo-sqlite",
       "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Harvest Tracker uses your photos so you can add them to your plantings.",
+          "cameraPermission": "Harvest Tracker uses your camera to take photos of your plantings and to scan the QR codes on garden bed labels.",
+          "microphonePermission": false
+        }
+      ],
       "@react-native-vector-icons/ionicons",
+      "@react-native-community/datetimepicker",
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow $(PRODUCT_NAME) to use the camera to scan the QR codes on garden bed labels.",
+          "cameraPermission": "Harvest Tracker uses your camera to take photos of your plantings and to scan the QR codes on garden bed labels.",
+          "microphonePermission": false,
           "recordAudioAndroid": false
         }
       ]

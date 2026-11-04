@@ -6,8 +6,10 @@ import { Palette } from "@/constants/palette";
 
 import { AddButton } from "./add-button";
 import { Button } from "./button";
+import { Chip } from "./chip";
 import { ConfirmPanel } from "./confirm-panel";
 import { ErrorNote } from "./error-note";
+import { Fact, FactList } from "./fact-list";
 import { FormSection } from "./form-section";
 import { LinkGroup, LinkRow } from "./link-row";
 import { LoadFailed } from "./load-failed";
@@ -15,6 +17,8 @@ import { LoadingNote } from "./loading-note";
 import { OptionPicker } from "./option-picker";
 import { PageHeader } from "./page-header";
 import { Screen } from "./screen";
+import { SectionHeader } from "./section-header";
+import { Sheet } from "./sheet";
 import { SuccessDialog } from "./success-dialog";
 import { SuccessNote } from "./success-note";
 import { TextField } from "./text-field";
@@ -348,6 +352,25 @@ describe("PageHeader", () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it("can offer a second action with its own icon and word", async () => {
+    const onPress = jest.fn();
+    await render(
+      <PageHeader
+        title="Gardens"
+        secondaryAction={{
+          icon: "qr-code-outline",
+          label: "Scan",
+          accessibilityLabel: "Scan a code",
+          onPress,
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Scan")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Scan a code" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
   it("can have no action", async () => {
     await render(<PageHeader title="Gardens" />);
 
@@ -435,5 +458,69 @@ describe("TextField: character limit", () => {
     await render(<TextField label="Name" value="Garden Club" onChangeText={jest.fn()} />);
 
     expect(screen.queryByText(/\/\d+$/)).toBeNull();
+  });
+});
+
+describe("Chip", () => {
+  it("is a button by default, named for what it does", async () => {
+    const onPress = jest.fn();
+    await render(<Chip label="Tomato" accessibilityLabel="Use Tomato" onPress={onPress} />);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Use Tomato" }));
+
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("says whether it's chosen when it's one of a set", async () => {
+    await render(<Chip role="radio" label="seeds" selected onPress={jest.fn()} />);
+
+    expect(screen.getByRole("radio", { name: "seeds" })).toBeChecked();
+  });
+});
+
+describe("Sheet", () => {
+  it("shows its content only while visible", async () => {
+    const { rerender } = await render(
+      <Sheet visible={false} onClose={jest.fn()}>
+        <Text>Choose a unit</Text>
+      </Sheet>,
+    );
+    expect(screen.queryByText("Choose a unit")).toBeNull();
+
+    await rerender(
+      <Sheet visible onClose={jest.fn()}>
+        <Text>Choose a unit</Text>
+      </Sheet>,
+    );
+    expect(screen.getByText("Choose a unit")).toBeTruthy();
+  });
+});
+
+describe("FactList", () => {
+  it("shows each label with its value", async () => {
+    await render(
+      <FactList>
+        <Fact label="Planted" value="Mar 15, 2025" />
+      </FactList>,
+    );
+
+    expect(screen.getByText("Planted")).toBeTruthy();
+    expect(screen.getByText("Mar 15, 2025")).toBeTruthy();
+  });
+});
+
+describe("SectionHeader", () => {
+  it("titles a section and offers its add action", async () => {
+    const onPress = jest.fn();
+    await render(
+      <SectionHeader
+        title="Plantings"
+        action={{ label: "Add", accessibilityLabel: "Add planting", onPress }}
+      />,
+    );
+
+    expect(screen.getByRole("header", { name: "Plantings" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Add planting" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 });

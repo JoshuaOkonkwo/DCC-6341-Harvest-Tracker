@@ -1,0 +1,28 @@
+// A crop or batch planted in a bed. Quantities are text because the server keeps them exact.
+export type Planting = {
+  id: string;
+  gardenBedId: string;
+  cropName: string;
+  variety: string | null;
+  plantedAt: string;
+  initialQuantity: string;
+  initialQuantityUnit: string;
+  notes: string | null;
+  createdByUserId: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+// One planting on its own also says what the signed-in person may do on its garden.
+export type PlantingDetail = Planting & { capabilities: string[] };
+
+export type PlantingPhoto = {
+  id: string;
+  plantingId: string;
+  caption: string | null;
+  mediaType: string;
+  uploadedByUserId: string;
+  createdAt: string;
+  // A link that expires. null if Storage can't find the file.
+  url: string | null;
+};

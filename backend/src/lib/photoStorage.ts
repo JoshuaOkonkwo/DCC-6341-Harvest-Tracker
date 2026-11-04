@@ -4,6 +4,12 @@ import { supabaseAdmin } from "./supabase.js";
 // which are never stored.
 export const PHOTO_BUCKET = "photos";
 
+// A photo's file lives under its planting, so a file can't be attached to a different one, and a
+// pending file can still be traced to its planting.
+export function plantingFolder(plantingId: string) {
+  return `plantings/${plantingId}/`;
+}
+
 // How long a link to view a photo keeps working, in seconds.
 const VIEW_URL_SECONDS = 15 * 60;
 

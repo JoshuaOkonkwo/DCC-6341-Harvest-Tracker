@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
 import { descriptionField, nameField } from "../lib/fieldRules.js";
 import { parseBody, parseId } from "../lib/requestInput.js";
+import { requireSomeField } from "../lib/validation.js";
 import {
   deleteGardenBed,
   getGardenBed,
@@ -14,14 +15,12 @@ import {
 // garden, in gardens.ts.
 
 // Every field is optional, but at least one must be sent. null clears the description.
-const updateGardenBedBody = z
-  .strictObject({
+const updateGardenBedBody = requireSomeField(
+  z.strictObject({
     name: nameField.optional(),
     description: descriptionField.nullable().optional(),
-  })
-  .refine((body) => Object.keys(body).length > 0, {
-    message: "Provide at least one field to change",
-  });
+  }),
+);
 
 const router = Router();
 

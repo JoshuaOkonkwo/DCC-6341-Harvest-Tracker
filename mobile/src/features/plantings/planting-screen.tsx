@@ -1,0 +1,141 @@
+import { useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ConfirmPanel } from "@/components/ui/confirm-panel";
+import { ErrorNote } from "@/components/ui/error-note";
+import { Fact, FactList } from "@/components/ui/fact-list";
+import { LoadFailed } from "@/components/ui/load-failed";
+import { LoadingNote } from "@/components/ui/loading-note";
+import { Screen } from "@/components/ui/screen";
+import { SectionHeader } from "@/components/ui/section-header";
+import { Palette } from "@/constants/palette";
+import { useAuth } from "@/contexts/AuthContext";
+import { useAction } from "@/hooks/use-action";
+import { bedFlashKey, leaveFlash } from "@/hooks/use-flash";
+import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
+import { useResource } from "@/hooks/use-resource";
+
+import { AddPhoto } from "./add-photo";
+import { deletePlanting, getPlanting } from "./api";
+import { formatPlantedOn, plantingTitle, quantityLabel } from "./format";
+import { PlantingPhotos } from "./planting-photos";
+
+// One planting, for everyone who can see it: what was planted, when and how much, its notes, and
+// its photos. Editing and deleting it take edit_planting, and adding a photo takes upload_photo; each
+// is left out for people without it. The API refuses them anyway.
+export function PlantingScreen({ plantingId }: { plantingId: string }) {
+  const router = useRouter();
+  const { session } = useAuth();
+  const load = useCallback(() => getPlanting(plantingId), [plantingId]);
+  const planting = useResource(load);
+  const deleting = useAction();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // Bumped after a photo is added, so the list shows it.
+  const [photosVersion, setPhotosVersion] = useState(0);
+  useRefreshOnFocus(planting.reload);
+
+  if (planting.error && !planting.data) {
+    return (
+      <Screen>
+        <LoadFailed message={planting.error.message} onRetry={planting.reload} />
+      </Screen>
+    );
+  }
+
+  if (!planting.data) {
+    return (
+      <Screen>
+        <LoadingNote label="Loading planting…" />
+      </Screen>
+    );
+  }
+
+  const shown = planting.data;
+  const canEdit = shown.capabilities.includes("edit_planting");
+  const canAddPhotos = shown.capabilities.includes("upload_photo");
+  const userId = session?.user.id;
+
+  // Back to the bed, which says the planting is gone. A planting opened without its bed underneath
+  // (a link) opens the bed instead.
+  async function remove() {
+    if (await deleting.run(() => deletePlanting(plantingId))) {
+      leaveFlash(bedFlashKey(shown.gardenBedId), "Planting deleted.");
+      if (router.canGoBack()) router.back();
+      else router.replace(`/garden-beds/${shown.gardenBedId}`);
+    }
+  }
+
+  return (
+    <Screen>
+      {/* A refresh that failed. What's shown is from before it. */}
+      {planting.error ? (
+        <LoadFailed message={planting.error.message} onRetry={planting.reload} />
+      ) : null}
+
+      <Card>
+        <Text accessibilityRole="header" style={styles.title}>
+          {plantingTitle(shown)}
+        </Text>
+        <FactList>
+          <Fact label="Planted" value={formatPlantedOn(shown.plantedAt)} />
+          <Fact label="Quantity" value={quantityLabel(shown)} />
+        </FactList>
+        {shown.notes ? <Text style={styles.notes}>{shown.notes}</Text> : null}
+      </Card>
+
+      {canEdit && !confirmingDelete ? (
+        <View style={styles.actions}>
+          <Button
+            label="Edit planting"
+            variant="secondary"
+            onPress={() => router.push(`/plantings/${plantingId}/edit`)}
+          />
+          <Button
+            label="Delete planting"
+            variant="destructive"
+            onPress={() => {
+              deleting.clearError();
+              setConfirmingDelete(true);
+            }}
+          />
+        </View>
+      ) : null}
+
+      {confirmingDelete ? (
+        <Card>
+          <ConfirmPanel
+            question={`Delete ${plantingTitle(shown)}? This also deletes its photos, and it can't be undone.`}
+            confirmLabel="Yes, delete"
+            confirmAccessibilityLabel={`Yes, delete ${shown.cropName}`}
+            cancelAccessibilityLabel={`Cancel deleting ${shown.cropName}`}
+            busy={deleting.busy}
+            onConfirm={remove}
+            onCancel={() => setConfirmingDelete(false)}
+          />
+          {deleting.error ? <ErrorNote message={deleting.error} /> : null}
+        </Card>
+      ) : null}
+
+      <SectionHeader title="Photos" />
+      {canAddPhotos ? (
+        <AddPhoto plantingId={plantingId} onAdded={() => setPhotosVersion((v) => v + 1)} />
+      ) : null}
+      <PlantingPhotos
+        key={photosVersion}
+        plantingId={plantingId}
+        canDelete={(photo) =>
+          canEdit || (userId !== undefined && photo.uploadedByUserId === userId)
+        }
+      />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  title: { color: Palette.forest, fontSize: 22, fontWeight: "500" },
+  notes: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
+  actions: { gap: 8 },
+});

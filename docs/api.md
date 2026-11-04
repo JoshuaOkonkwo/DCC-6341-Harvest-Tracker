@@ -52,6 +52,7 @@ Expected route groups:
 - `/organization-members` and `/organization-invites` — one membership or invite by id
 - `/classrooms` — classrooms, activities, and submissions
 - `/gardens` and `/garden-beds` — gardens, beds, plantings, observations, milestones, harvests, and who can access a garden
+- `/plantings` and `/photos` — one planting or photo by id, and a planting's photos
 - `/files` — signed file transfers
 - `/reports` — imports and exports
 
@@ -293,7 +294,65 @@ harvesttracker://beds/qr/<qrIdentifier>
 - The code is drawn on the phone from the bed response; no endpoint generates it. Anyone with `view` on the bed can show and print it, since the code only names the bed.
 - The identifier never changes, so printing again gives the same code and old labels keep working. There is no way yet to replace a bed's code.
 - `GET /api/v1/garden-beds/qr/:qrIdentifier` finds the bed a code names. A code gives no extra access: it needs `view` on the bed, and a caller without it gets the same `404` as for a code that doesn't exist. A value that isn't a uuid gets `400`.
-- The app can't scan a code or open its link yet.
+- The app scans a code from the Gardens tab. Scanning a label with the phone's own camera opens the same link in the app, at the route `beds/qr/[qrIdentifier]`. Both look the bed up with this endpoint.
+
+### Plantings
+
+A planting is one crop or batch in one bed. Access comes from the bed's garden, the same way as for beds.
+
+| Endpoint | What it does | Needs |
+| --- | --- | --- |
+| `GET /api/v1/garden-beds/:gardenBedId/plantings` | Lists the bed's plantings, newest first | `view` |
+| `POST /api/v1/garden-beds/:gardenBedId/plantings` | Adds a planting (`201`), recording the caller as who added it | `create_planting` |
+| `GET /api/v1/plantings/:plantingId` | One planting | `view` |
+| `PATCH /api/v1/plantings/:plantingId` | Changes a planting | `edit_planting` |
+| `DELETE /api/v1/plantings/:plantingId` | Deletes a planting, its photos, and their files (`204`) | `edit_planting` |
+| `GET /api/v1/garden-beds/:gardenBedId/units` | Units already used for planting quantities, to suggest | `view` |
+
+Add a planting with a body like this (unknown fields are rejected):
+
+```json
+{
+  "cropName": "Tomato",
+  "variety": "Roma",
+  "plantedAt": "2026-03-15T12:00:00.000Z",
+  "initialQuantity": "6",
+  "initialQuantityUnit": "plants",
+  "notes": "Optional"
+}
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `cropName` | yes | 1 to 100 characters, whitespace trimmed |
+| `variety` | no | Up to 100 characters. Empty is stored as none |
+| `plantedAt` | yes | An ISO 8601 date-time with a time zone offset, such as `Z` |
+| `initialQuantity` | yes | A string holding a number greater than 0, such as `"6"` or `"2.5"`, up to 20 characters. It's a string so the amount is stored exactly |
+| `initialQuantityUnit` | yes | 1 to 50 characters, whitespace trimmed. Any unit is allowed; see [Units](data-model.md#units) |
+| `notes` | no | Up to 2000 characters. Empty is stored as none |
+
+`PATCH` takes the same fields, sends only the ones to change and at least one. `variety: null` and `notes: null` clear them.
+
+A planting comes back as all its fields, including `status`, `endedAt`, and the expected harvest and yield, which no endpoint sets yet. `initialQuantity` is a string. A single planting, and the answer to adding or changing one, also includes `capabilities`, the caller's capabilities on its garden, as beds do. A list doesn't repeat them.
+
+The units endpoint answers like this:
+
+```json
+{
+  "thisGarden": [{ "unit": "flats", "count": 12 }],
+  "elsewhere": [{ "unit": "slips", "count": 3 }]
+}
+```
+
+- `thisGarden` is the units used on plantings in the bed's garden. `elsewhere` is the units used in the owner's other gardens (the same organization's, or the same person's personal gardens) that the caller can see, leaving out any already in `thisGarden`. Units from gardens the caller can't see never appear.
+- Spellings that differ only in case or surrounding spaces count as one unit, shown the way it was written most often. Each list is ordered most used first, then alphabetically, and holds at most 50.
+
+Rules these endpoints enforce:
+
+- A caller who can't see the garden gets `404`, the same as for a bed or planting that doesn't exist. A caller who can see it but lacks the capability gets `403`.
+- Deleting a planting removes its photos and their Storage files, including uploads never attached. If Storage fails, the planting is kept and the delete can be retried.
+
+Other responses: `400` for an invalid body, query, cursor, or id, and `401` for a missing or invalid access token.
 
 ### Planting photos
 

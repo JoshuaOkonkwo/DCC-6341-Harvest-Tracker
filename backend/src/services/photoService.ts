@@ -5,13 +5,13 @@ import {
   createPhotoUploadUrl,
   createPhotoViewUrls,
   findUploadedPhoto,
+  plantingFolder,
   removePhotoFiles,
 } from "../lib/photoStorage.js";
-import { inTransaction, type Executor } from "../repositories/executor.js";
+import { inTransaction } from "../repositories/executor.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
 import {
   findPhotoDetails,
-  findPlantingGarden,
   insertPhoto,
   listPhotosOfPlanting,
   removePhoto,
@@ -24,6 +24,7 @@ import {
 } from "../repositories/storedFileRepository.js";
 import { config } from "../config.js";
 import { requireGardenCapability } from "./gardenAccess.js";
+import { requirePlantingCapability } from "./plantingService.js";
 
 export type PhotoMediaType = "image/jpeg" | "image/png";
 
@@ -32,31 +33,8 @@ const FILE_EXTENSIONS: Record<PhotoMediaType, string> = {
   "image/png": "png",
 };
 
-const PLANTING_NOT_FOUND = "Planting not found.";
 const PHOTO_NOT_FOUND = "Photo not found.";
 const UPLOAD_NOT_FOUND = "Photo upload not found.";
-
-// A photo's file lives under its planting, so a file can't be attached to a different one.
-function plantingFolder(plantingId: string) {
-  return `plantings/${plantingId}/`;
-}
-
-// Checks the caller holds the capability on the planting's garden. Anyone who can't see the garden
-// is told the planting doesn't exist, the same answer as for one that doesn't.
-async function requirePlantingCapability(
-  tx: Executor,
-  request: { plantingId: string; userId: string; capability: string; denied: string },
-) {
-  const found = await findPlantingGarden(tx, request.plantingId);
-  if (!found) throw httpError(404, PLANTING_NOT_FOUND);
-  return requireGardenCapability(tx, {
-    gardenId: found.gardenId,
-    userId: request.userId,
-    capability: request.capability,
-    denied: request.denied,
-    notFound: PLANTING_NOT_FOUND,
-  });
-}
 
 const UPLOAD_DENIED = "You do not have permission to add photos to this planting.";
 
