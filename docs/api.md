@@ -294,7 +294,7 @@ harvesttracker://beds/qr/<qrIdentifier>
 - The code is drawn on the phone from the bed response; no endpoint generates it. Anyone with `view` on the bed can show and print it, since the code only names the bed.
 - The identifier never changes, so printing again gives the same code and old labels keep working. There is no way yet to replace a bed's code.
 - `GET /api/v1/garden-beds/qr/:qrIdentifier` finds the bed a code names. A code gives no extra access: it needs `view` on the bed, and a caller without it gets the same `404` as for a code that doesn't exist. A value that isn't a uuid gets `400`.
-- The app can't scan a code or open its link yet.
+- The app scans a code from the Gardens tab. Scanning a label with the phone's own camera opens the same link in the app, at the route `beds/qr/[qrIdentifier]`. Both look the bed up with this endpoint.
 
 ### Plantings
 

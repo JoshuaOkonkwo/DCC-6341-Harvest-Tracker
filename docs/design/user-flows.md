@@ -65,7 +65,7 @@ Gardens
 - Missing required fields show inline errors and keep everything already entered.
 - Success shows a confirmation banner and returns to the bed with the new planting.
 - Deleting a garden or bed asks for confirmation first and removes everything inside it.
-- Scanning a bed's printed QR code opens that bed. A code that isn't a bed label, and a bed that doesn't exist or that the person can't see, each show a message and let them scan again. Scanning never gives access the person doesn't already have.
+- Scanning a bed's printed QR code, in the app or with the phone's own camera, opens that bed. A code that isn't a bed label, and a bed that doesn't exist or that the person can't see, each show a message and let them scan again. Scanning never gives access the person doesn't already have.
 
 ## 4. Planting detail
 

@@ -13,9 +13,11 @@ import { EditPlantingScreen } from "@/features/plantings/edit-planting-screen";
 import { NewPlantingScreen } from "@/features/plantings/new-planting-screen";
 import { PlantingScreen } from "@/features/plantings/planting-screen";
 import ScanRoute from "@/app/scan";
+import OpenBedLinkRoute from "@/app/beds/qr/[qrIdentifier]";
 
 import { GardenBedQrScreen } from "./garden-bed-qr-screen";
 import { GardenBedScreen } from "./garden-bed-screen";
+import { OpenBedLinkScreen } from "./open-bed-link-screen";
 import { GardenScreen } from "./garden-screen";
 import { GardensScreen } from "./gardens-screen";
 import { NewGardenBedScreen } from "./new-garden-bed-screen";
@@ -45,6 +47,7 @@ jest.mock("@/features/plantings/planting-screen", () => ({
   PlantingScreen: jest.fn(() => null),
 }));
 jest.mock("./scan-bed-screen", () => ({ ScanBedScreen: jest.fn(() => null) }));
+jest.mock("./open-bed-link-screen", () => ({ OpenBedLinkScreen: jest.fn(() => null) }));
 
 function lastProps(screenComponent: unknown) {
   const calls = jest.mocked(screenComponent as jest.Mock).mock.calls;
@@ -92,6 +95,14 @@ describe("planting routes", () => {
 });
 
 describe("garden routes", () => {
+  it("opens the bed named in a label's link", async () => {
+    mockParams.qrIdentifier = "qr-1";
+
+    await render(<OpenBedLinkRoute />);
+
+    expect(lastProps(OpenBedLinkScreen)).toEqual({ qrIdentifier: "qr-1" });
+  });
+
   it("lists the person's gardens in the Gardens tab", async () => {
     await render(<GardensTab />);
 

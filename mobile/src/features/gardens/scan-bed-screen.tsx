@@ -10,14 +10,12 @@ import { ErrorNote } from "@/components/ui/error-note";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
 import { Palette } from "@/constants/palette";
-import { ApiError, errorMessage } from "@/lib/api";
 
 import { getGardenBedByQrIdentifier } from "./api";
+import { bedLookupProblem } from "./bed-lookup-problem";
 import { parseBedQrLink } from "./qr-link";
 
 const NOT_OURS = "This isn't a Harvest Tracker bed code. Point the camera at a bed's label.";
-// The same words whether the bed is gone or the person can't see it, so private beds aren't revealed.
-const NOT_FOUND = "We couldn't find this bed, or you don't have access to it.";
 
 // Scans a bed's printed QR code and opens the bed. The code only names the bed: opening it still
 // needs permission to see it, which the API checks.
@@ -50,8 +48,7 @@ export function ScanBedScreen() {
       router.replace(`/garden-beds/${bed.id}`);
     } catch (error) {
       lastFailed.current = data;
-      const notFound = error instanceof ApiError && (error.status === 404 || error.status === 400);
-      setProblem(notFound ? NOT_FOUND : errorMessage(error));
+      setProblem(bedLookupProblem(error));
     } finally {
       busy.current = false;
       setLooking(false);
