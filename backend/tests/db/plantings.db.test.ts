@@ -9,8 +9,8 @@ import { planting } from "../../src/db/schema/index.js";
 import { supabaseAdmin } from "../../src/lib/supabase.js";
 import { setGardenPermission } from "../../src/repositories/gardenPermissionRepository.js";
 import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.js";
-import { createGardenBed } from "../../src/services/gardenBedService.js";
 import { createGarden } from "../../src/services/gardenService.js";
+import { addBed } from "./support/beds.js";
 import { createFixtures } from "./support/fixtures.js";
 
 // D6HT-36: the Harvest Tracker iteration plan's rules for creating, editing, seeing and deleting a
@@ -116,7 +116,7 @@ async function personalSetup() {
   const ownerId = await fixtures.user("Maya", "Lopez");
   const garden = await createGarden(ownerId, { name: "Back yard" });
   fixtures.trackGarden(garden.id);
-  const bed = await createGardenBed(ownerId, garden.id, { name: "Bed A" });
+  const bed = await addBed(ownerId, garden.id, { name: "Bed A" });
   return { ownerId, bed };
 }
 
@@ -145,7 +145,7 @@ async function organizationSetup() {
     gardenId: garden.id,
     resourceRoleId: contributorRole.id,
   });
-  const bed = await createGardenBed(manager, garden.id, { name: "Bed A" });
+  const bed = await addBed(manager, garden.id, { name: "Bed A" });
   return { manager, secondManager, member, contributor, student, removed, outsider, bed };
 }
 
@@ -590,7 +590,7 @@ describe("who can see a planting", () => {
     const { ownerId, bed } = await personalSetup();
     const garden = await createGarden(ownerId, { name: "Front yard" });
     fixtures.trackGarden(garden.id);
-    const otherBed = await createGardenBed(ownerId, garden.id, { name: "Bed B" });
+    const otherBed = await addBed(ownerId, garden.id, { name: "Bed B" });
     const here = await addPlanting(bed.id, ownerId);
     await addPlanting(otherBed.id, ownerId);
 
