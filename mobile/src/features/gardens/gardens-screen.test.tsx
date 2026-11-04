@@ -84,6 +84,18 @@ describe("GardensScreen", () => {
     expect(mockPush).toHaveBeenCalledWith("/gardens/new");
   });
 
+  it.each([
+    ["there are gardens", [garden()]],
+    ["there are none yet", []],
+  ])("opens the QR scanner when %s", async (_name, items) => {
+    listGardens.mockResolvedValue(page(items));
+    await render(<GardensScreen />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Scan a bed's QR code" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/scan");
+  });
+
   it("starts the page with its title", async () => {
     await render(<GardensScreen />);
 
