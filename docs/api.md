@@ -241,24 +241,28 @@ Responses:
 
 ### Gardens and garden beds
 
-A garden is personal (owned by one person) or belongs to an organization. A bed lives in one garden. These endpoints require authentication. What a caller may do on a garden comes from the [authorization rule](data-model.md#authorization-rule): the owner of a personal garden has full control and nobody else has any access, and on an organization garden it is the capabilities of the member's role, or of their [garden override](#members-invites-and-garden-access). Only the garden capabilities are involved here, never organization ones like `manage_members`.
+A garden is personal (owned by one person) or belongs to an organization. A bed lives in one garden, in a cell of the garden's grid. These endpoints require authentication. What a caller may do in a garden (see and add beds, and so on) comes from the [authorization rule](data-model.md#authorization-rule): the owner of a personal garden has full control and nobody else has any access, and on an organization garden it is the capabilities of the member's role, or of their [garden override](#members-invites-and-garden-access). Only the garden capabilities are involved here, never organization ones like `manage_members`.
+
+Changing or deleting the garden itself is different: it goes by the caller's role in the organization, not by capabilities or overrides. Only the owner of a personal garden, or an `active` member of the garden's organization whose role is the built-in Manager or Educator, may do it. A role an organization made for itself doesn't count, even one named Manager.
 
 | Endpoint | What it does | Needs |
 | --- | --- | --- |
-| `POST /api/v1/gardens` | Creates a garden (`201`). Personal unless `organizationId` is given | Anyone for a personal garden. `manage_members` in the organization for an organization garden |
+| `POST /api/v1/gardens` | Creates a garden (`201`) with a grid of the given size. Personal unless `organizationId` is given | Anyone for a personal garden. `manage_members` in the organization for an organization garden |
 | `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first. `?organizationId=` narrows it to that organization's gardens, under the same rule | Signed in. With `organizationId`, an `active` member of that organization |
 | `GET /api/v1/gardens/:gardenId` | One garden | `view` |
-| `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) | `create_bed` |
+| `PATCH /api/v1/gardens/:gardenId` | Changes a garden: its name, description, or grid size | The owner of a personal garden, or a Manager or Educator of the organization |
+| `DELETE /api/v1/gardens/:gardenId` | Deletes a garden and everything under it (`204`) | The same |
+| `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) in a cell of the garden's grid | `create_bed` |
 | `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first | `view` |
 | `GET /api/v1/garden-beds/qr/:qrIdentifier` | The bed a QR code names, the same response as by id | `view` |
 | `GET /api/v1/garden-beds/:gardenBedId` | One bed | `view` |
-| `PATCH /api/v1/garden-beds/:gardenBedId` | Changes a bed | `edit_bed` |
+| `PATCH /api/v1/garden-beds/:gardenBedId` | Changes a bed, including its cell | `edit_bed` |
 | `DELETE /api/v1/garden-beds/:gardenBedId` | Deletes a bed and everything under it (`204`) | `edit_bed` |
 
-Create a garden with a body like this (unknown fields are rejected). A bed takes only `name` and `description`:
+Create a garden with a body like this (unknown fields are rejected). A bed takes `name`, `description`, and the `gridRow` and `gridColumn` of the cell it goes in:
 
 ```json
-{ "name": "Back yard", "description": "Optional", "organizationId": "…" }
+{ "name": "Back yard", "description": "Optional", "organizationId": "…", "gridRows": 4, "gridColumns": 6 }
 ```
 
 | Field | Required | Notes |
@@ -266,10 +270,12 @@ Create a garden with a body like this (unknown fields are rejected). A bed takes
 | `name` | yes | 1 to 100 characters, whitespace trimmed. Names aren't unique |
 | `description` | no | Up to 500 characters |
 | `organizationId` | no | Gardens only. Makes it an organization garden |
+| `gridRows`, `gridColumns` | yes, for a garden | Whole numbers from 1 to 13: the size of the garden's grid. Gardens only |
+| `gridRow`, `gridColumn` | yes, for a bed | Beds only. The bed's cell in the garden's grid, counted from 1. Every bed has one, so a bed can't be made without them |
 
-`PATCH` takes `name` and `description`, sends only the fields to change and at least one. `description: null` clears it. A bed's `qrIdentifier` never changes when the bed is renamed.
+`PATCH` sends only the fields to change and at least one. `description: null` clears it. A garden's `PATCH` takes `name`, `description`, `gridRows` and `gridColumns` (it can't change owner). A bed's takes `name`, `description`, and `gridRow` with `gridColumn` (given together) to move the bed to another cell. A bed can't be taken off the grid, so `null` is refused for them. A bed's `qrIdentifier` never changes when the bed is renamed or moved.
 
-Gardens and single beds include `capabilities`, the garden capabilities the caller holds on that garden (for example `["view", "create_bed", "edit_bed"]`), so a client can hide actions the caller can't use. The API still enforces them. A list of beds doesn't repeat them: use the garden's.
+Gardens and single beds include `capabilities`, the garden capabilities the caller holds on that garden (for example `["view", "create_bed", "edit_bed"]`), so a client can hide actions the caller can't use. The API still enforces them. A list of beds doesn't repeat them: use the garden's. One garden (`GET`, `POST`, `PATCH`) also includes `canManage`, whether the caller may change or delete the garden itself; the list of gardens doesn't.
 
 Rules these endpoints enforce:
 
@@ -277,10 +283,13 @@ Rules these endpoints enforce:
 - A caller who can see it but lacks the capability gets `403`.
 - `GET /api/v1/gardens?organizationId=` never includes personal gardens. A caller who isn't an `active` member of the organization, or asks about one that doesn't exist, gets `404` "Organization not found." either way. A member whose role can't view gardens (a Student) gets an empty page. A value that isn't a uuid gets `400`.
 - Deleting a bed removes everything under it, including the Storage files of its plantings' photos. If Storage fails, the bed is kept and the delete can be retried. The rest are removed by their own tables as those arrive.
-- There is no endpoint yet to change or delete a garden.
+- A bed's cell must be inside the garden's grid (`400` "That spot is outside the garden's 3 by 4 grid.") and not hold another bed (`409` "That spot already has a bed."). If two callers ask for the same empty cell at once, one succeeds and the other gets `409`.
+- A garden can grow, but it can't shrink past a bed that sits in a cell it would lose: `PATCH` answers `409` "Move or delete Tomatoes first.", naming one such bed, and changes nothing.
+- A caller who can see a garden but may not change or delete it gets `403`. One who can't see it gets `404`, as above. Managing the garden goes by the role in the organization, so a garden override doesn't give it and doesn't take it away.
+- Deleting a garden removes its beds and everything under them, including the Storage files of every planting's photos, like deleting each bed. If Storage fails, the garden is kept and the delete can be retried.
 - Access for students through a classroom, and overrides on a single bed or planting, aren't applied yet. Only the owner, the member's role, and the garden override count.
 
-Other responses: `400` for an invalid body, query, cursor, or id, `401` for a missing or invalid access token, and `404` for an organization the caller isn't an active member of when creating an organization garden.
+Other responses: `400` for an invalid body, query, cursor, or id (including a size outside 1 to 13 and a row without a column), `401` for a missing or invalid access token, `404` for an organization the caller isn't an active member of when creating an organization garden, and `409` for a taken cell or a garden that can't shrink.
 
 #### Bed QR codes
 

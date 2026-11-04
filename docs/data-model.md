@@ -425,14 +425,21 @@ organization_id              optional -> ORGANIZATION
 name
 description                  optional
 
+grid_rows                    1 to 13, default 5
+grid_columns                 1 to 13, default 5
+
 created_by_user_id           -> PROFILE
 created_at
 updated_at
 ```
 
-**Constraint:** exactly one of `owner_user_id` and `organization_id` is set.
+**Constraints:** exactly one of `owner_user_id` and `organization_id` is set, and `grid_rows` and `grid_columns` are each between 1 and 13. The default of 5 only gives gardens made before the grid a size; the API requires a size when a garden is created.
+
+A garden's beds sit on a grid of `grid_rows` by `grid_columns`. The grid can grow at any time, but it can't shrink past a bed that has been placed on it (see [Garden Bed](#10-garden-bed)).
 
 Creating an organization garden takes the `manage_members` capability, because there is no garden yet to hold a garden capability. The owner of a personal garden has every garden capability on it.
+
+Changing or deleting the garden itself doesn't use capabilities. Only the owner of a personal garden, or an `active` member of the garden's organization whose role is the built-in Manager or Educator, may do it. A garden override doesn't give it or take it away, and a role an organization made for itself doesn't count, even one named Manager. Using what is inside a garden (viewing, adding and editing beds) follows the [authorization rule](#authorization-rule) as before.
 
 Deleting a user or an organization that still owns gardens is blocked (`ON DELETE NO ACTION`). Its gardens must be deleted or transferred first, which an account or organization deletion flow will need to handle.
 
@@ -463,15 +470,17 @@ description                  optional
 
 qr_identifier                unique
 
-grid_row                     optional, from 1
-grid_column                  optional, from 1
+grid_row                     from 1
+grid_column                  from 1
 
 created_by_user_id           -> PROFILE
 created_at
 updated_at
 ```
 
-`grid_row` and `grid_column` place the bed in its garden's grid. Both are set or both are empty (a bed that hasn't been placed yet), and they start at 1. Two beds in one garden can't share a cell, but beds in different gardens can. The garden's own size isn't stored yet, so nothing limits how far a position can go.
+`grid_row` and `grid_column` are the cell the bed sits in on its garden's grid. Every bed has one, so both are required, and they start at 1. Two beds in one garden can't share a cell, but beds in different gardens can. A cell must also fall inside the garden's `grid_rows` by `grid_columns`. The database can't compare columns across two tables, so the API checks that when a bed is added or moved, and when the garden is resized.
+
+Beds made before the cell was required were given the next free cell of their garden by migration `0012` (oldest first, left to right, then top to bottom), and their garden got more rows if it ran out of cells.
 
 Editing and deleting a bed both take `edit_bed`, because there is no separate delete capability. Deleting a bed removes everything under it.
 

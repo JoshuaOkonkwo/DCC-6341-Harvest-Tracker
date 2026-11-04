@@ -42,10 +42,12 @@ Home | Gardens | Statistics | Organizations | Profile
 
 ```text
 Gardens
-├── Create garden → name, description → garden detail
+├── Create garden → name, description, grid size → garden detail
 ├── Scan a bed's QR code → camera → bed detail
-└── Garden → garden detail (beds)
-    ├── Add bed → name, description → bed detail
+└── Garden → garden detail (beds on the garden's grid)
+    ├── Edit garden → name, description, grid size (the garden's owner, or a Manager or Educator)
+    ├── Delete garden → confirm (the same people)
+    ├── Empty cell (+) → name, description → bed detail, in that cell (the only way to add a bed)
     └── Bed → bed detail (plantings)
         ├── Add planting → planting detail
         └── Planting → planting detail
@@ -159,7 +161,7 @@ Every error pairs color with an icon and text (see [ui-spec.md](ui-spec.md)).
 
 ## Open questions
 
-1. **Garden layout.** A garden is shown as a grid of spaces. `GARDEN_BED` now has a position (`grid_row`, `grid_column`); `GARDEN` still has no dimensions, so there is no size limit or "garden full" state yet.
+1. **Garden layout.** A garden is shown as a grid of spaces, up to 13 by 13, with a size set when the garden is created. Still open: a "garden full" state, and moving a bed to another cell from the grid (today a bed's cell is set when it is added, and the API can move it).
 2. **Classroom discussions.** Discussion screens for classrooms have been sketched, but nothing in the data model supports them. In scope or not?
 3. **Joining public organizations.** Does Join add the user immediately, or send a request for a manager to approve? Today the data model only supports joining by invite.
 4. **Student side of Classroom Mode.** Viewing assignments and submitting work still need flows.
