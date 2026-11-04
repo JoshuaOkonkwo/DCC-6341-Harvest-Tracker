@@ -197,12 +197,12 @@ describe("createPlanting", () => {
     const personal = await personalSetup();
 
     for (const attempt of [
-      createPlanting(student, bed.id, TOMATO),
-      createPlanting(outsider, bed.id, TOMATO),
-      createPlanting(outsider, personal.bed.id, TOMATO),
-      createPlanting(outsider, MISSING_ID, TOMATO),
+      () => createPlanting(student, bed.id, TOMATO),
+      () => createPlanting(outsider, bed.id, TOMATO),
+      () => createPlanting(outsider, personal.bed.id, TOMATO),
+      () => createPlanting(outsider, MISSING_ID, TOMATO),
     ]) {
-      expect(await errorStatus(attempt)).toBe(404);
+      expect(await errorStatus(attempt())).toBe(404);
     }
     expect(await errorMessage(createPlanting(outsider, bed.id, TOMATO))).toBe(
       await errorMessage(createPlanting(outsider, MISSING_ID, TOMATO)),
