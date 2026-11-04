@@ -20,6 +20,8 @@ export type NewGarden = {
   description?: string;
   ownerUserId?: string;
   organizationId?: string;
+  gridRows?: number;
+  gridColumns?: number;
   createdByUserId: string;
 };
 
@@ -29,9 +31,39 @@ export async function insertGarden(executor: Executor, input: NewGarden) {
   return created;
 }
 
-export async function findGarden(executor: Executor, gardenId: string) {
-  const [found] = await executor.select().from(garden).where(eq(garden.id, gardenId));
+// lock holds the garden row until the transaction ends. A change to the garden's size takes "update"
+// and a bed that is being placed takes "share", so a bed can't land in a cell a resize just removed.
+// Call it inside a transaction.
+export async function findGarden(executor: Executor, gardenId: string, lock?: "update" | "share") {
+  const query = executor.select().from(garden).where(eq(garden.id, gardenId));
+  const [found] = lock ? await query.for(lock) : await query;
   return found;
+}
+
+// The garden's beds, and everything under them, go with it (ON DELETE CASCADE). Returns whether a
+// garden was deleted.
+export async function removeGarden(executor: Executor, gardenId: string) {
+  const removed = await executor
+    .delete(garden)
+    .where(eq(garden.id, gardenId))
+    .returning({ id: garden.id });
+  return removed.length > 0;
+}
+
+export type GardenChanges = {
+  name?: string;
+  description?: string | null;
+  gridRows?: number;
+  gridColumns?: number;
+};
+
+export async function patchGarden(executor: Executor, gardenId: string, changes: GardenChanges) {
+  const [updated] = await executor
+    .update(garden)
+    .set(changes)
+    .where(eq(garden.id, gardenId))
+    .returning();
+  return updated;
 }
 
 // The role a user holds on an organization garden: their override for that garden if they have
@@ -129,6 +161,8 @@ export async function listGardensVisibleTo(
       description: garden.description,
       ownerUserId: garden.ownerUserId,
       organizationId: garden.organizationId,
+      gridRows: garden.gridRows,
+      gridColumns: garden.gridColumns,
       createdByUserId: garden.createdByUserId,
       createdAt: garden.createdAt,
       updatedAt: garden.updatedAt,

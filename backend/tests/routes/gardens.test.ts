@@ -8,6 +8,8 @@ const services = vi.hoisted(() => ({
   createGarden: vi.fn(),
   getGarden: vi.fn(),
   listGardens: vi.fn(),
+  updateGarden: vi.fn(),
+  deleteGarden: vi.fn(),
   createGardenBed: vi.fn(),
   listGardenBeds: vi.fn(),
   getGardenBed: vi.fn(),
@@ -20,6 +22,8 @@ vi.mock("../../src/services/gardenService.js", () => ({
   createGarden: services.createGarden,
   getGarden: services.getGarden,
   listGardens: services.listGardens,
+  updateGarden: services.updateGarden,
+  deleteGarden: services.deleteGarden,
 }));
 vi.mock("../../src/services/gardenBedService.js", () => ({
   createGardenBed: services.createGardenBed,
@@ -61,6 +65,8 @@ describe("authentication", () => {
     ["post", "/api/v1/gardens"],
     ["get", "/api/v1/gardens"],
     ["get", `/api/v1/gardens/${GARDEN}`],
+    ["patch", `/api/v1/gardens/${GARDEN}`],
+    ["delete", `/api/v1/gardens/${GARDEN}`],
     ["post", `/api/v1/gardens/${GARDEN}/garden-beds`],
     ["get", `/api/v1/gardens/${GARDEN}/garden-beds`],
     ["get", `/api/v1/garden-beds/${BED}`],
@@ -81,7 +87,7 @@ describe("POST /gardens", () => {
 
     const res = await request(makeApp("u1"))
       .post("/api/v1/gardens")
-      .send({ name: "  Back yard  ", description: "By the shed" });
+      .send({ name: "  Back yard  ", description: "By the shed", gridRows: 4, gridColumns: 6 });
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ id: GARDEN, name: "Back yard", capabilities: [] });
@@ -89,6 +95,8 @@ describe("POST /gardens", () => {
       name: "Back yard",
       description: "By the shed",
       organizationId: undefined,
+      gridRows: 4,
+      gridColumns: 6,
     });
   });
 
@@ -97,22 +105,37 @@ describe("POST /gardens", () => {
 
     await request(makeApp("u1"))
       .post("/api/v1/gardens")
-      .send({ name: "School garden", organizationId: ORG });
+      .send({ name: "School garden", organizationId: ORG, gridRows: 13, gridColumns: 1 });
 
     expect(services.createGarden).toHaveBeenCalledWith("u1", {
       name: "School garden",
       description: undefined,
       organizationId: ORG,
+      gridRows: 13,
+      gridColumns: 1,
     });
   });
 
+  const SIZE = { gridRows: 4, gridColumns: 6 };
+
   it.each([
-    ["no name", {}],
-    ["an empty name", { name: "   " }],
-    ["a name over 100 characters", { name: "x".repeat(101) }],
-    ["a description over 500 characters", { name: "Herbs", description: "x".repeat(501) }],
-    ["an organization id that isn't a uuid", { name: "Herbs", organizationId: "my-school" }],
-    ["unknown fields", { name: "Herbs", ownerUserId: "u2" }],
+    ["no name", { ...SIZE }],
+    ["an empty name", { name: "   ", ...SIZE }],
+    ["a name over 100 characters", { name: "x".repeat(101), ...SIZE }],
+    ["a description over 500 characters", { name: "Herbs", description: "x".repeat(501), ...SIZE }],
+    [
+      "an organization id that isn't a uuid",
+      { name: "Herbs", organizationId: "my-school", ...SIZE },
+    ],
+    ["unknown fields", { name: "Herbs", ownerUserId: "u2", ...SIZE }],
+    ["no size", { name: "Herbs" }],
+    ["no columns", { name: "Herbs", gridRows: 4 }],
+    ["no rows", { name: "Herbs", gridColumns: 4 }],
+    ["no rows or columns at all", { name: "Herbs", gridRows: 0, gridColumns: 0 }],
+    ["more rows than the largest grid", { name: "Herbs", gridRows: 14, gridColumns: 4 }],
+    ["more columns than the largest grid", { name: "Herbs", gridRows: 4, gridColumns: 14 }],
+    ["a fractional size", { name: "Herbs", gridRows: 2.5, gridColumns: 4 }],
+    ["a size written as text", { name: "Herbs", gridRows: "4", gridColumns: 4 }],
   ])("returns 400 for %s", async (_name, body) => {
     const res = await request(makeApp("u1")).post("/api/v1/gardens").send(body);
 
@@ -129,7 +152,7 @@ describe("POST /gardens", () => {
 
     const res = await request(makeApp("u1"))
       .post("/api/v1/gardens")
-      .send({ name: "School garden", organizationId: ORG });
+      .send({ name: "School garden", organizationId: ORG, gridRows: 4, gridColumns: 6 });
 
     expect(res.status).toBe(403);
     expect(res.body).toEqual({
@@ -222,28 +245,150 @@ describe("GET /gardens/:gardenId", () => {
   });
 });
 
+describe("PATCH /gardens/:gardenId", () => {
+  it("changes a garden", async () => {
+    services.updateGarden.mockResolvedValue({ id: GARDEN, name: "Front yard" });
+
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/gardens/${GARDEN}`)
+      .send({ name: " Front yard ", gridRows: 8 });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: GARDEN, name: "Front yard" });
+    expect(services.updateGarden).toHaveBeenCalledWith("u1", GARDEN, {
+      name: "Front yard",
+      gridRows: 8,
+    });
+  });
+
+  it("can clear the description with null", async () => {
+    services.updateGarden.mockResolvedValue({ id: GARDEN });
+
+    await request(makeApp("u1")).patch(`/api/v1/gardens/${GARDEN}`).send({ description: null });
+
+    expect(services.updateGarden).toHaveBeenCalledWith("u1", GARDEN, { description: null });
+  });
+
+  it.each([
+    ["an empty body", {}],
+    ["an empty name", { name: "  " }],
+    ["a name over 100 characters", { name: "x".repeat(101) }],
+    ["more rows than the largest grid", { gridRows: 14 }],
+    ["no columns", { gridColumns: 0 }],
+    ["a fractional size", { gridRows: 2.5 }],
+    ["a null size", { gridRows: null }],
+    ["a new owner", { name: "Herbs", ownerUserId: "u2" }],
+    ["a different organization", { name: "Herbs", organizationId: ORG }],
+  ])("returns 400 for %s", async (_name, body) => {
+    const res = await request(makeApp("u1")).patch(`/api/v1/gardens/${GARDEN}`).send(body);
+
+    expect(res.status).toBe(400);
+    expect(services.updateGarden).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for an invalid garden id", async () => {
+    const res = await request(makeApp("u1")).patch("/api/v1/gardens/nope").send({ name: "X" });
+
+    expect(res.status).toBe(400);
+    expect(services.updateGarden).not.toHaveBeenCalled();
+  });
+
+  it("passes a 409 through, naming the bed in the way", async () => {
+    services.updateGarden.mockRejectedValue(
+      Object.assign(new Error("Move or delete Tomatoes first."), { status: 409 }),
+    );
+
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/gardens/${GARDEN}`)
+      .send({ gridRows: 2 });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: "Move or delete Tomatoes first." });
+  });
+});
+
+describe("DELETE /gardens/:gardenId", () => {
+  it("removes the garden and returns 204", async () => {
+    services.deleteGarden.mockResolvedValue(undefined);
+
+    const res = await request(makeApp("u1")).delete(`/api/v1/gardens/${GARDEN}`);
+
+    expect(res.status).toBe(204);
+    expect(services.deleteGarden).toHaveBeenCalledWith("u1", GARDEN);
+  });
+
+  it("returns 400 for an invalid garden id", async () => {
+    const res = await request(makeApp("u1")).delete("/api/v1/gardens/nope");
+
+    expect(res.status).toBe(400);
+    expect(services.deleteGarden).not.toHaveBeenCalled();
+  });
+
+  it("passes a 403 through", async () => {
+    services.deleteGarden.mockRejectedValue(
+      Object.assign(new Error("You do not have permission to delete this garden."), {
+        status: 403,
+      }),
+    );
+
+    const res = await request(makeApp("u1")).delete(`/api/v1/gardens/${GARDEN}`);
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "You do not have permission to delete this garden." });
+  });
+});
+
 describe("garden beds of a garden", () => {
   it("POST adds a bed", async () => {
     services.createGardenBed.mockResolvedValue({ id: BED, name: "Bed A" });
 
     const res = await request(makeApp("u1"))
       .post(`/api/v1/gardens/${GARDEN}/garden-beds`)
-      .send({ name: " Bed A ", description: "Sunny" });
+      .send({ name: " Bed A ", description: "Sunny", gridRow: 2, gridColumn: 3 });
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ id: BED, name: "Bed A" });
     expect(services.createGardenBed).toHaveBeenCalledWith("u1", GARDEN, {
       name: "Bed A",
       description: "Sunny",
+      gridRow: 2,
+      gridColumn: 3,
     });
   });
 
+  it("POST passes a 409 through when the cell is taken", async () => {
+    services.createGardenBed.mockRejectedValue(
+      Object.assign(new Error("That spot already has a bed."), { status: 409 }),
+    );
+
+    const res = await request(makeApp("u1"))
+      .post(`/api/v1/gardens/${GARDEN}/garden-beds`)
+      .send({ name: "Bed A", gridRow: 1, gridColumn: 1 });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: "That spot already has a bed." });
+  });
+
   it.each([
-    ["no name", {}],
-    ["an empty name", { name: "" }],
-    ["a name over 100 characters", { name: "x".repeat(101) }],
-    ["a description over 500 characters", { name: "Bed A", description: "x".repeat(501) }],
-    ["unknown fields", { name: "Bed A", gardenId: GARDEN, qrIdentifier: "mine" }],
+    ["no name", { gridRow: 1, gridColumn: 1 }],
+    ["an empty name", { name: "", gridRow: 1, gridColumn: 1 }],
+    ["a name over 100 characters", { name: "x".repeat(101), gridRow: 1, gridColumn: 1 }],
+    [
+      "a description over 500 characters",
+      { name: "Bed A", description: "x".repeat(501), gridRow: 1, gridColumn: 1 },
+    ],
+    [
+      "unknown fields",
+      { name: "Bed A", gridRow: 1, gridColumn: 1, gardenId: GARDEN, qrIdentifier: "mine" },
+    ],
+    ["no cell at all, since every bed has one", { name: "Bed A" }],
+    ["a row without a column", { name: "Bed A", gridRow: 1 }],
+    ["a column without a row", { name: "Bed A", gridColumn: 1 }],
+    ["row 0", { name: "Bed A", gridRow: 0, gridColumn: 1 }],
+    ["a negative column", { name: "Bed A", gridRow: 1, gridColumn: -2 }],
+    ["a fractional row", { name: "Bed A", gridRow: 1.5, gridColumn: 1 }],
+    ["a position written as text", { name: "Bed A", gridRow: "1", gridColumn: 1 }],
+    ["a null position", { name: "Bed A", gridRow: null, gridColumn: null }],
   ])("POST returns 400 for %s", async (_name, body) => {
     const res = await request(makeApp("u1"))
       .post(`/api/v1/gardens/${GARDEN}/garden-beds`)
@@ -256,7 +401,7 @@ describe("garden beds of a garden", () => {
   it("POST returns 400 for an invalid garden id", async () => {
     const res = await request(makeApp("u1"))
       .post("/api/v1/gardens/nope/garden-beds")
-      .send({ name: "Bed A" });
+      .send({ name: "Bed A", gridRow: 1, gridColumn: 1 });
 
     expect(res.status).toBe(400);
   });
@@ -345,12 +490,28 @@ describe("/garden-beds/:gardenBedId", () => {
     expect(services.updateGardenBed).toHaveBeenCalledWith("u1", BED, { description: null });
   });
 
+  it("PATCH moves a bed to a cell", async () => {
+    services.updateGardenBed.mockResolvedValue({ id: BED });
+
+    await request(makeApp("u1"))
+      .patch(`/api/v1/garden-beds/${BED}`)
+      .send({ gridRow: 3, gridColumn: 2 });
+
+    expect(services.updateGardenBed).toHaveBeenCalledWith("u1", BED, { gridRow: 3, gridColumn: 2 });
+  });
+
   it.each([
     ["an empty body", {}],
     ["an empty name", { name: "  " }],
     ["a name over 100 characters", { name: "x".repeat(101) }],
     ["unknown fields", { name: "Bed A", gardenId: GARDEN }],
     ["a new QR identifier", { name: "Bed A", qrIdentifier: QR }],
+    ["a row without a column", { gridRow: 1 }],
+    ["a column without a row", { gridColumn: 1 }],
+    ["a number for the row and null for the column", { gridRow: 1, gridColumn: null }],
+    ["null for both, since a bed can't leave the grid", { gridRow: null, gridColumn: null }],
+    ["row 0", { gridRow: 0, gridColumn: 1 }],
+    ["a fractional column", { gridRow: 1, gridColumn: 2.5 }],
   ])("PATCH returns 400 for %s", async (_name, body) => {
     const res = await request(makeApp("u1")).patch(`/api/v1/garden-beds/${BED}`).send(body);
 

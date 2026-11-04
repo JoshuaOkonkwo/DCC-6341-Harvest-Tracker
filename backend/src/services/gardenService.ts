@@ -1,10 +1,28 @@
 import { httpError } from "../lib/httpError.js";
+import { PHOTO_BUCKET, removePhotoFiles } from "../lib/photoStorage.js";
 import { inTransaction } from "../repositories/executor.js";
-import { insertGarden, listGardensVisibleTo } from "../repositories/gardenRepository.js";
+import { findBedOutsideGrid } from "../repositories/gardenBedRepository.js";
+import {
+  findGarden,
+  insertGarden,
+  listGardensVisibleTo,
+  patchGarden,
+  removeGarden,
+  type GardenChanges,
+} from "../repositories/gardenRepository.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
 import { findMembershipByUser } from "../repositories/organizationMemberRepository.js";
 import { getCapabilityKeysByRole } from "../repositories/resourceRoleRepository.js";
-import { capabilitiesOnGarden, requireGardenCapability } from "./gardenAccess.js";
+import {
+  listStoredFilesInGarden,
+  removeStoredFiles,
+} from "../repositories/storedFileRepository.js";
+import {
+  canManageGarden,
+  capabilitiesOnGarden,
+  requireGardenCapability,
+  requireGardenManager,
+} from "./gardenAccess.js";
 import { GARDEN_CAPABILITIES, onlyGardenCapabilities } from "./gardenCapabilities.js";
 import { requireCapability } from "./organizationAccess.js";
 
@@ -15,7 +33,13 @@ export type GardenPage = { limit: number; after?: PageCursor; organizationId?: s
 // for an organization takes the manage_members capability.
 export async function createGarden(
   userId: string,
-  input: { name: string; description?: string; organizationId?: string },
+  input: {
+    name: string;
+    description?: string;
+    organizationId?: string;
+    gridRows?: number;
+    gridColumns?: number;
+  },
 ) {
   return inTransaction(async (tx) => {
     if (input.organizationId) {
@@ -29,11 +53,17 @@ export async function createGarden(
     const created = await insertGarden(tx, {
       name: input.name,
       description: input.description,
+      gridRows: input.gridRows,
+      gridColumns: input.gridColumns,
       ownerUserId: input.organizationId ? undefined : userId,
       organizationId: input.organizationId,
       createdByUserId: userId,
     });
-    return { ...created, capabilities: await capabilitiesOnGarden(tx, created, userId) };
+    return {
+      ...created,
+      capabilities: await capabilitiesOnGarden(tx, created, userId),
+      canManage: await canManageGarden(tx, created, userId),
+    };
   });
 }
 
@@ -45,7 +75,53 @@ export async function getGarden(userId: string, gardenId: string) {
       capability: "view",
       denied: "You do not have permission to see this garden.",
     });
-    return { ...garden, capabilities };
+    return { ...garden, capabilities, canManage: await canManageGarden(tx, garden, userId) };
+  });
+}
+
+// Renames a garden, changes its description, or resizes its grid. A garden can't shrink past a bed
+// that sits in a cell it would lose: the person is told which bed to move or delete first.
+export async function updateGarden(userId: string, gardenId: string, changes: GardenChanges) {
+  return inTransaction(async (tx) => {
+    const { capabilities } = await requireGardenManager(tx, {
+      gardenId,
+      userId,
+      denied: "You do not have permission to change this garden.",
+    });
+    // Only now, once the caller is known to be allowed, is the garden row held, so someone who may
+    // not touch it can't make everyone else wait. A bed being placed takes the same row, so it
+    // can't land in a cell this resize is taking away. The size is read again under the lock.
+    const garden = await findGarden(tx, gardenId, "update");
+    if (!garden) throw httpError(404, "Garden not found.");
+    const rows = changes.gridRows ?? garden.gridRows;
+    const columns = changes.gridColumns ?? garden.gridColumns;
+    if (rows < garden.gridRows || columns < garden.gridColumns) {
+      const outside = await findBedOutsideGrid(tx, garden.id, { rows, columns });
+      if (outside) throw httpError(409, `Move or delete ${outside.name} first.`);
+    }
+    const updated = await patchGarden(tx, garden.id, changes);
+    if (!updated) throw httpError(404, "Garden not found.");
+    return { ...updated, capabilities, canManage: true };
+  });
+}
+
+// Deletes a garden and everything under it: its beds, their plantings, and the plantings' photos.
+export async function deleteGarden(userId: string, gardenId: string) {
+  return inTransaction(async (tx) => {
+    const { garden } = await requireGardenManager(tx, {
+      gardenId,
+      userId,
+      denied: "You do not have permission to delete this garden.",
+    });
+    const files = await listStoredFilesInGarden(tx, garden.id, PHOTO_BUCKET);
+    if (!(await removeGarden(tx, garden.id))) throw httpError(404, "Garden not found.");
+    await removeStoredFiles(
+      tx,
+      files.map((file) => file.id),
+    );
+    // Storage is outside the database, so deleting the garden can't remove the files by itself. This
+    // goes last: if Storage fails, the transaction undoes the rest and the delete can be retried.
+    await removePhotoFiles(files.map((file) => file.storageObjectKey));
   });
 }
 
