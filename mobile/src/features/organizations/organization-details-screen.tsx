@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Card } from "@/components/ui/card";
+import { Fact, FactList } from "@/components/ui/fact-list";
 import { LinkGroup, LinkRow } from "@/components/ui/link-row";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
@@ -58,14 +59,16 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
             <Text style={styles.context}>{membersLabel(org)}</Text>
           </View>
         </View>
-        <View style={styles.facts}>
-          <Fact label="Type" value={typeLabel(org.organizationType)} />
-          <Fact label="Your role" value={org.role.name} />
-          <Fact
-            label="Member limit"
-            value={org.memberLimit === null ? "No limit" : String(org.memberLimit)}
-          />
-          <Fact label="Created" value={formatDate(org.createdAt)} />
+        <View style={styles.factsDivider}>
+          <FactList>
+            <Fact label="Type" value={typeLabel(org.organizationType)} />
+            <Fact label="Your role" value={org.role.name} />
+            <Fact
+              label="Member limit"
+              value={org.memberLimit === null ? "No limit" : String(org.memberLimit)}
+            />
+            <Fact label="Created" value={formatDate(org.createdAt)} />
+          </FactList>
         </View>
       </Card>
 
@@ -93,34 +96,15 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.fact}>
-      <Text style={styles.factLabel}>{label}</Text>
-      <Text style={styles.factValue}>{value}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   identity: { flexDirection: "row", alignItems: "center", gap: 12 },
   identityText: { flex: 1, gap: 2 },
   name: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
   context: { color: Palette.secondaryText, fontSize: 12 },
-  facts: {
-    gap: 8,
+  factsDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Palette.border,
     paddingTop: 12,
-  },
-  fact: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
-  factLabel: { color: Palette.secondaryText, fontSize: 14 },
-  factValue: {
-    flexShrink: 1,
-    color: Palette.forest,
-    fontSize: 14,
-    fontWeight: "500",
-    textAlign: "right",
   },
   heading: { color: Palette.forest, fontSize: 16, fontWeight: "700", marginTop: 8 },
   note: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },

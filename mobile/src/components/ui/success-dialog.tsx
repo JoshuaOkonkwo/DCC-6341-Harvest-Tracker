@@ -1,9 +1,10 @@
 import { Ionicons } from "@react-native-vector-icons/ionicons";
-import { Modal, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { Palette } from "@/constants/palette";
 
 import { Button } from "./button";
+import { Sheet } from "./sheet";
 
 type SuccessDialogProps = {
   visible: boolean;
@@ -28,50 +29,36 @@ export function SuccessDialog({
   onAction,
 }: SuccessDialogProps) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onAction}>
-      <View style={styles.scrim}>
-        <View accessibilityViewIsModal style={styles.surface}>
-          <View
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={styles.mark}
-          >
-            <Ionicons name="checkmark" size={36} color={Palette.actionGreen} />
-          </View>
-          <Text accessibilityRole="header" style={styles.title}>
-            {title}
-          </Text>
-          <Text style={styles.outcome}>{outcome}</Text>
-          {detail ? <Text style={styles.detail}>{detail}</Text> : null}
-          <View style={styles.action}>
-            <Button label={actionLabel} onPress={onAction} />
-          </View>
-        </View>
+    <Sheet visible={visible} onClose={onAction} style={styles.surface}>
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={styles.mark}
+      >
+        <Ionicons name="checkmark" size={36} color={Palette.actionGreen} />
       </View>
-    </Modal>
+      <Text accessibilityRole="header" style={styles.title}>
+        {title}
+      </Text>
+      <Text style={styles.outcome}>{outcome}</Text>
+      {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+      <View style={styles.action}>
+        <Button label={actionLabel} onPress={onAction} />
+      </View>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  scrim: {
-    flex: 1,
-    backgroundColor: Palette.scrim,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 24,
-  },
+  // ui-spec.md, section 6: 342 × 342, 24 px padding, a pale-green border, content centered.
   surface: {
-    width: "100%",
     maxWidth: 342,
     minHeight: 342,
     justifyContent: "center",
     alignItems: "center",
-    gap: 12,
     padding: 24,
-    borderRadius: 24,
     borderWidth: 1,
     borderColor: Palette.selectedGreen,
-    backgroundColor: Palette.white,
   },
   mark: {
     width: 68,
