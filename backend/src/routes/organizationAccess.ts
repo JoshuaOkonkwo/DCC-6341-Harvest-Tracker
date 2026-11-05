@@ -10,11 +10,14 @@ import {
 import {
   createOrganizationInvite,
   listOrganizationInvites,
+  lookUpOrganizationInvite,
+  redeemOrganizationInvite,
   revokeOrganizationInvite,
 } from "../services/organizationInviteService.js";
 import { listOrganizationRoles } from "../services/organizationRoleService.js";
 import {
   changeMemberRole,
+  leaveOrganization,
   listOrganizationMembers,
   reinstateMember,
   removeMember,
@@ -34,6 +37,10 @@ const createInviteBody = z.strictObject({
   expiresIn: z.enum(["1d", "7d", "30d", "never"]).optional(),
   maxUses: z.number().int().min(1).optional(),
 });
+
+// The code goes in the body, not the address, because hosts often log addresses and a code is a
+// secret. Spaces and dashes are removed later, so a typed code doesn't need to be neat.
+const inviteCodeBody = z.strictObject({ token: z.string().trim().min(1).max(64) });
 
 const gardenOverrideBody = z.strictObject({ roleId: z.uuid() });
 
@@ -100,6 +107,25 @@ router.get("/organizations/:organizationId/invites", async (req, res) => {
   const organizationId = parseId(req.params.organizationId, "organization id");
   const page = await listOrganizationInvites(userId, organizationId, parsePage(req.query));
   res.json(pageOf(page.items, page.next));
+});
+
+router.post("/organization-invites/lookup", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const { token } = parseBody(inviteCodeBody, req.body, "Invalid invite code");
+  res.json(await lookUpOrganizationInvite(userId, token));
+});
+
+router.post("/organization-invites/redeem", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const { token } = parseBody(inviteCodeBody, req.body, "Invalid invite code");
+  const { membership, joined } = await redeemOrganizationInvite(userId, token);
+  res.status(joined ? 201 : 200).json(membership);
+});
+
+router.delete("/organizations/:organizationId/membership", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  await leaveOrganization(userId, parseId(req.params.organizationId, "organization id"));
+  res.status(204).end();
 });
 
 router.delete("/organization-invites/:inviteId", async (req, res) => {

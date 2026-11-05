@@ -5,8 +5,10 @@ import {
   countActiveMembersWithCapability,
   countMembershipsTowardLimit,
   findMembershipById,
+  findMembershipByUser,
   findMembershipOrganizationId,
   listMembers,
+  lockOrganization,
   updateMembershipRole,
   updateMembershipStatus,
   type LockedOrganization,
@@ -85,6 +87,12 @@ async function requireAnotherManager(
   if (others === 0) throw httpError(409, "An organization needs at least one manager.");
 }
 
+async function endMembership(tx: Executor, organizationId: string, membershipId: string) {
+  await updateMembershipStatus(tx, organizationId, membershipId, "removed");
+  // Otherwise an old exception would come back if the member is reinstated or joins again.
+  await deleteGardenPermissionsForMembership(tx, membershipId);
+}
+
 async function readMembership(tx: Executor, organizationId: string, membershipId: string) {
   const membership = await findMembershipById(tx, organizationId, membershipId);
   if (!membership) throw httpError(404, "Member not found.");
@@ -122,10 +130,39 @@ export async function removeMember(userId: string, membershipId: string) {
       }
     }
 
-    await updateMembershipStatus(tx, organization.id, target.id, "removed");
-    // Otherwise an old exception would come back if the member is reinstated or joins again.
-    await deleteGardenPermissionsForMembership(tx, target.id);
+    await endMembership(tx, organization.id, target.id);
     return readMembership(tx, organization.id, target.id);
+  });
+}
+
+// The caller leaves on their own, which takes no capability. Leaving and being removed are the same
+// status, so they can come back with an invite either way.
+export async function leaveOrganization(userId: string, organizationId: string) {
+  return inTransaction(async (tx) => {
+    const requireActiveMembership = async () => {
+      const membership = await findMembershipByUser(tx, organizationId, userId);
+      if (membership?.status !== "active") throw httpError(404, "Organization not found.");
+      return membership;
+    };
+
+    await requireActiveMembership();
+    await lockOrganization(tx, organizationId);
+    // Read again: their role may have changed while they waited for the lock.
+    const membership = await requireActiveMembership();
+
+    if (await roleHasCapability(tx, membership.roleId, "manage_members")) {
+      const others = await countActiveMembersWithCapability(tx, organizationId, "manage_members", {
+        excluding: membership.id,
+      });
+      if (others === 0) {
+        throw httpError(
+          409,
+          "You're this organization's only manager. Make another member a manager before you leave.",
+        );
+      }
+    }
+
+    await endMembership(tx, organizationId, membership.id);
   });
 }
 

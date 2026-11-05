@@ -7,3 +7,4 @@ export * from "./photo.js";
 export * from "./capability.js";
 export * from "./gardenPermission.js";
 export * from "./organizationInvite.js";
+export * from "./rateLimit.js";
