@@ -7,6 +7,7 @@ import { ErrorNote } from "@/components/ui/error-note";
 import { TextField } from "@/components/ui/text-field";
 import { Palette } from "@/constants/palette";
 import { Spacing } from "@/constants/theme";
+import { SignInReason } from "@/features/auth/sign-in-reason";
 import { supabase } from "@/lib/supabase";
 import { validateEmail, validateRequiredPassword } from "@/lib/validation";
 
@@ -80,6 +81,8 @@ export default function LoginPage() {
             Pick up where you left off. Your quiet moment is ready.
           </ThemedText>
         </View>
+
+        <SignInReason lead="Log in" />
 
         <View style={styles.form}>
           <TextField

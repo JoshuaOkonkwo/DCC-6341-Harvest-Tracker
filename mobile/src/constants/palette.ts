@@ -24,4 +24,6 @@ export const Palette = {
   invalidFill: "#FFF3F0",
   warningText: "#7A6030",
   warningSurface: "#F7EEDC",
+  information: "#416B78",
+  informationSurface: "#E8F1F5",
 } as const;
