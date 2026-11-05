@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import * as gardensApi from "@/features/gardens/api";
 import type { Garden } from "@/features/gardens/types";
+import { takeFlash } from "@/hooks/use-flash";
 import { ApiError } from "@/lib/api";
 
 import * as api from "./api";
@@ -14,6 +15,7 @@ jest.mock("@/features/gardens/api");
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
+const mockDismissTo = jest.fn();
 let mockCanGoBack = true;
 let runFocusEffect: () => void;
 jest.mock("expo-router", () => ({
@@ -21,6 +23,7 @@ jest.mock("expo-router", () => ({
     push: mockPush,
     replace: mockReplace,
     back: mockBack,
+    dismissTo: mockDismissTo,
     canGoBack: () => mockCanGoBack,
   }),
   useFocusEffect: (effect: () => void) => {
@@ -30,6 +33,7 @@ jest.mock("expo-router", () => ({
 
 const getOrganization = jest.mocked(api.getOrganization);
 const listGardens = jest.mocked(gardensApi.listGardens);
+const leaveOrganization = jest.mocked(api.leaveOrganization);
 
 function view(overrides: Partial<OrganizationView> = {}): OrganizationView {
   return {
@@ -241,5 +245,79 @@ describe("OrganizationDetailsScreen", () => {
 
     expect(await screen.findByText("Can't reach the server.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+});
+
+describe("leaving an organization", () => {
+  async function askToLeave() {
+    getOrganization.mockResolvedValue(view(member));
+    await render(<OrganizationDetailsScreen organizationId="o-1" />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Leave organization" }));
+  }
+
+  it("asks first, and does nothing until confirmed", async () => {
+    await askToLeave();
+
+    expect(screen.getByText(/You'll lose access to its gardens/)).toBeTruthy();
+    expect(leaveOrganization).not.toHaveBeenCalled();
+  });
+
+  it("can be cancelled", async () => {
+    await askToLeave();
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Cancel leaving Maple Community Garden Club" }),
+    );
+
+    expect(screen.getByRole("button", { name: "Leave organization" })).toBeTruthy();
+    expect(leaveOrganization).not.toHaveBeenCalled();
+  });
+
+  it("leaves, then goes back past this organization's pages with a message", async () => {
+    leaveOrganization.mockResolvedValue(undefined);
+    await askToLeave();
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Yes, leave Maple Community Garden Club" }),
+    );
+
+    expect(leaveOrganization).toHaveBeenCalledWith("o-1");
+    expect(mockDismissTo).toHaveBeenCalledWith("/organizations");
+    expect(takeFlash("organizations")).toBe("You've left Maple Community Garden Club.");
+  });
+
+  it("explains why a last manager can't leave, and stays on the page", async () => {
+    const message =
+      "You're this organization's only manager. Make another member a manager before you leave.";
+    leaveOrganization.mockRejectedValue(new ApiError(409, message));
+    await askToLeave();
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Yes, leave Maple Community Garden Club" }),
+    );
+
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(mockDismissTo).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Leave organization" })).toBeTruthy();
+  });
+
+  it("is offered to managers too", async () => {
+    getOrganization.mockResolvedValue(view());
+    await render(<OrganizationDetailsScreen organizationId="o-1" />);
+
+    expect(await screen.findByRole("button", { name: "Leave organization" })).toBeTruthy();
+  });
+});
+
+describe("after joining", () => {
+  it("tells a role with no garden access where gardens will come from", async () => {
+    listGardens.mockResolvedValue({ items: [], nextCursor: null });
+    getOrganization.mockResolvedValue(
+      view({ role: { id: "r-student", name: "Student" }, capabilities: ["submit_activity"] }),
+    );
+
+    await render(<OrganizationScreen organizationId="o-1" />);
+
+    expect(await screen.findByText(/You'll reach gardens through your classrooms/)).toBeTruthy();
   });
 });

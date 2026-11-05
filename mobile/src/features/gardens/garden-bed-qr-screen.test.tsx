@@ -79,7 +79,7 @@ describe("GardenBedQrScreen: showing the code", () => {
   it("draws the bed's link with the bed and garden names", async () => {
     await showScreen();
 
-    expect(mockQrCode).toHaveBeenLastCalledWith("harvesttracker://beds/qr/qr-1");
+    expect(mockQrCode).toHaveBeenLastCalledWith("harvesttracker-d6ht://beds/qr/qr-1");
     expect(screen.getByLabelText("QR code for Bed A")).toBeTruthy();
     expect(screen.getByText("Back yard")).toBeTruthy();
     expect(getGardenBed).toHaveBeenCalledWith("b-1");
@@ -99,7 +99,7 @@ describe("GardenBedQrScreen: showing the code", () => {
     await render(<GardenBedQrScreen gardenBedId="b-1" />);
     await screen.findByText("Raised bed 2");
 
-    expect(mockQrCode).toHaveBeenLastCalledWith("harvesttracker://beds/qr/qr-1");
+    expect(mockQrCode).toHaveBeenLastCalledWith("harvesttracker-d6ht://beds/qr/qr-1");
   });
 
   it("shows a loading message first", async () => {

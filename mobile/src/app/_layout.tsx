@@ -1,12 +1,12 @@
 import { ActivityIndicator, View, Text, Pressable } from "react-native";
-import { Stack } from "expo-router";
+import { Stack, type Href } from "expo-router";
 
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { ThemedText } from "@/components/themed-text";
 
 function RootNavigator() {
-  const { session, isLoading, profileStatus, retryProfile } = useAuth();
+  const { session, isLoading, profileStatus, retryProfile, pendingDestination } = useAuth();
 
   const isAuthenticated = !!session;
   const canAccessApp = isAuthenticated && profileStatus === "ready";
@@ -59,8 +59,12 @@ function RootNavigator() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       {/* Signed-out users. Signing in leaves the user on one of these screens, so send them to
-          Home: no signed-in screen lives at "/", and the default fallback would show Unmatched Route. */}
-      <Stack.Protected guard={!isAuthenticated} redirectTo="/home">
+          the page a link was opening, or to Home: no signed-in screen lives at "/", and the default
+          fallback would show Unmatched Route. Going straight there means Home never flashes first. */}
+      <Stack.Protected
+        guard={!isAuthenticated}
+        redirectTo={(pendingDestination ?? "/home") as Href}
+      >
         <Stack.Screen name="index" />
         <Stack.Screen name="login" />
         <Stack.Screen name="signup" />
@@ -81,14 +85,19 @@ function RootNavigator() {
         <Stack.Screen name="plantings/[plantingId]/index" />
         <Stack.Screen name="plantings/[plantingId]/edit" />
         <Stack.Screen name="scan" />
-        <Stack.Screen name="beds/qr/[qrIdentifier]" />
         <Stack.Screen name="organizations/new" />
+        <Stack.Screen name="organizations/join" />
         <Stack.Screen name="organizations/[organizationId]/index" />
         <Stack.Screen name="organizations/[organizationId]/details" />
         <Stack.Screen name="organizations/[organizationId]/settings" />
         <Stack.Screen name="organizations/[organizationId]/members" />
         <Stack.Screen name="organizations/[organizationId]/invites" />
       </Stack.Protected>
+
+      {/* Pages a link from outside the app can open. They're open to everyone because a guard would
+          lose the link: each one wraps itself in RequiresSignIn, and the API still checks access. */}
+      <Stack.Screen name="beds/qr/[qrIdentifier]" />
+      <Stack.Screen name="invites/[token]" />
     </Stack>
   );
 }

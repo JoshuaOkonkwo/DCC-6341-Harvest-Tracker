@@ -7,6 +7,7 @@ import { ErrorNote } from "@/components/ui/error-note";
 import { TextField } from "@/components/ui/text-field";
 import { Palette } from "@/constants/palette";
 import { Spacing } from "@/constants/theme";
+import { SignInReason } from "@/features/auth/sign-in-reason";
 import { supabase } from "@/lib/supabase";
 import { validateEmail, validateName, validateNewPassword } from "@/lib/validation";
 
@@ -102,6 +103,8 @@ export default function SignupScreen() {
             A gentle place to check in, reset, and build your gardens.
           </ThemedText>
         </View>
+
+        <SignInReason lead="Create an account" />
 
         <View style={styles.form}>
           <TextField

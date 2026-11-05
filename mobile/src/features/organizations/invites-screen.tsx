@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Share, StyleSheet, Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -17,6 +17,7 @@ import { useResource } from "@/hooks/use-resource";
 import { createInvite, listInvites, listRoles } from "./api";
 import { formatDate } from "./format";
 import { parseMaxUses } from "./invite-form";
+import { shareInvite } from "./invite-link";
 import { InviteRow } from "./invite-row";
 import { membershipRolesOf, roleOptions } from "./roles";
 import type { InviteExpiry } from "./types";
@@ -83,7 +84,7 @@ export function InvitesScreen({ organizationId }: { organizationId: string }) {
   async function share(token: string) {
     setShareNote(undefined);
     try {
-      await Share.share({ message: `Join us on Harvest Tracker with the invite code ${token}.` });
+      await shareInvite(token);
     } catch {
       setShareNote("Sharing isn't available here. Copy the code above instead.");
     }
@@ -158,7 +159,7 @@ export function InvitesScreen({ organizationId }: { organizationId: string }) {
             Anyone with this code can join as {created.roleName}
             {created.expiresAt ? ` until ${formatDate(created.expiresAt)}` : ", with no expiry"}.
           </Text>
-          <Button label="Share code" variant="secondary" onPress={() => share(created.token)} />
+          <Button label="Share invite" variant="secondary" onPress={() => share(created.token)} />
           {shareNote ? <ErrorNote message={shareNote} /> : null}
         </Card>
       ) : null}

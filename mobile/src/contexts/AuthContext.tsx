@@ -1,8 +1,13 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 
 import { supabase } from "@/lib/supabase";
 import { ApiError } from "@/lib/api";
+import {
+  clearPendingDestination,
+  loadPendingDestination,
+  savePendingDestination,
+} from "@/lib/pending-destination";
 import { getMyProfile, initializeMyProfile } from "@/services/profile";
 
 type ProfileStatus = "idle" | "loading" | "ready" | "error";
@@ -12,6 +17,10 @@ type AuthContextType = {
   isLoading: boolean;
   profileStatus: ProfileStatus;
   retryProfile: () => void;
+  // The page a link was opening when the person had to sign in first. See RequiresSignIn.
+  pendingDestination: string | null;
+  rememberDestination: (destination: string) => void;
+  forgetDestination: () => void;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -29,6 +38,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const [retryCount, setRetryCount] = useState(0);
 
+  // undefined = not read from storage yet. It's read before the app is shown, so a saved page is
+  // known by the time signing in needs it.
+  const [pendingDestination, setPendingDestination] = useState<string | null | undefined>(
+    undefined,
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadPendingDestination().then((destination) => {
+      // A link may have been remembered while this was being read. That one is newer.
+      if (!cancelled) setPendingDestination((current) => current ?? destination);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const rememberDestination = useCallback((destination: string) => {
+    setPendingDestination(destination);
+    void savePendingDestination(destination);
+  }, []);
+
+  const forgetDestination = useCallback(() => {
+    setPendingDestination(null);
+    void clearPendingDestination();
+  }, []);
+
   // 1. Listen for Supabase authentication changes.
   useEffect(() => {
     const {
@@ -43,10 +79,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ) {
         setSession(nextSession);
       }
+      // A link saved for this person shouldn't open for whoever signs in next.
+      if (event === "SIGNED_OUT") forgetDestination();
     });
 
     return () => subscription.unsubscribe();
-  }, []);
+  }, [forgetDestination]);
 
   // 2. Check/create the application profile.
   const userId = session?.user.id;
@@ -123,9 +161,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         session: session ?? null,
-        isLoading: session === undefined,
+        isLoading: session === undefined || pendingDestination === undefined,
         profileStatus,
         retryProfile,
+        pendingDestination: pendingDestination ?? null,
+        rememberDestination,
+        forgetDestination,
       }}
     >
       {children}

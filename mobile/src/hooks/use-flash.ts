@@ -37,3 +37,11 @@ export function useFlash(key: string) {
 export function bedFlashKey(gardenBedId: string) {
   return `garden-bed:${gardenBedId}`;
 }
+
+// The key for messages meant for an organization's page.
+export function organizationFlashKey(organizationId: string) {
+  return `organization:${organizationId}`;
+}
+
+// The key for messages meant for the Organizations tab.
+export const ORGANIZATIONS_FLASH_KEY = "organizations";

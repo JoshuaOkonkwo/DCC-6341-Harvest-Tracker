@@ -1,5 +1,5 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { organizationInvite, resourceRole } from "../db/schema/index.js";
+import { organization, organizationInvite, resourceRole } from "../db/schema/index.js";
 import { generateInviteToken } from "../lib/inviteToken.js";
 import type { Executor } from "./executor.js";
 import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
@@ -95,4 +95,33 @@ export async function findInviteOrganizationId(executor: Executor, inviteId: str
     .from(organizationInvite)
     .where(eq(organizationInvite.id, inviteId));
   return row?.organizationId;
+}
+
+// An invite by its code, with what someone deciding whether to join needs to see.
+export async function findInviteByToken(executor: Executor, token: string) {
+  const [invite] = await executor
+    .select({
+      id: organizationInvite.id,
+      organizationId: organizationInvite.organizationId,
+      organizationName: organization.name,
+      organizationType: organization.organizationType,
+      roleId: resourceRole.id,
+      roleName: resourceRole.name,
+      expiresAt: organizationInvite.expiresAt,
+      maxUses: organizationInvite.maxUses,
+      useCount: organizationInvite.useCount,
+      revokedAt: organizationInvite.revokedAt,
+    })
+    .from(organizationInvite)
+    .innerJoin(organization, eq(organization.id, organizationInvite.organizationId))
+    .innerJoin(resourceRole, eq(resourceRole.id, organizationInvite.resourceRoleId))
+    .where(eq(organizationInvite.token, token));
+  return invite;
+}
+
+export async function countInviteUse(executor: Executor, inviteId: string) {
+  await executor
+    .update(organizationInvite)
+    .set({ useCount: sql`${organizationInvite.useCount} + 1` })
+    .where(eq(organizationInvite.id, inviteId));
 }

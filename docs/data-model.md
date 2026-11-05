@@ -187,8 +187,8 @@ created_at
 
 - **Organization invite** (`classroom_id` null): accepting creates an `active` `ORGANIZATION_MEMBERSHIP` with `resource_role_id`.
 - **Classroom invite** (`classroom_id` set): adds a student to the class. The user must already have an `active` organization membership whose role has `submit_activity`. Accepting creates an `active` `CLASSROOM_MEMBERSHIP` with role `student`.
-- An invite is usable only while `revoked_at` is null, `expires_at` is null or in the future, `use_count < max_uses` (when set), and, for organization invites, the member limit is not reached. Anything else is rejected with an "expired or invalid invite" error.
-- Accepting never creates a duplicate membership; the unique constraints on both membership tables enforce this.
+- An invite is usable only while `revoked_at` is null, `expires_at` is null or in the future, and `use_count < max_uses` (when set). Anything else is rejected with an "expired or invalid invite" error. An organization invite also can't be used while the member limit is reached, which has its own error, because the code itself is fine.
+- Accepting never creates a duplicate membership; the unique constraints on both membership tables enforce this. Someone already active stays as they are and doesn't use up the invite. Someone who left or was removed gets their old membership back, with the invite's role.
 
 #### Constraints
 
@@ -211,6 +211,25 @@ CLASSROOM --- targeted_by --- ORGANIZATION_INVITE
 RESOURCE_ROLE --- granted_by --- ORGANIZATION_INVITE
                 1            N
 ```
+
+---
+
+### 4a. Rate Limit Counter
+
+How many tries one account has used on one action in the current window. It backs the limit on wrong invite codes (see [api.md](api.md#joining-with-an-invite)). It lives in the database so the limit holds however many copies of the API are running.
+
+```text
+RATE_LIMIT_COUNTER
+--------------------------------
+user_id                      -> PROFILE
+action                       such as "invite-code"
+attempts
+window_started_at
+
+primary key (user_id, action)
+```
+
+A new window reuses the row, so the table holds at most one row per account and action and needs no cleanup.
 
 ---
 

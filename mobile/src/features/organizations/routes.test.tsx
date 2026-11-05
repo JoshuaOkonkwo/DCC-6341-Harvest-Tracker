@@ -6,11 +6,16 @@ import OrganizationRoute from "@/app/organizations/[organizationId]/index";
 import InvitesRoute from "@/app/organizations/[organizationId]/invites";
 import MembersRoute from "@/app/organizations/[organizationId]/members";
 import OrganizationSettingsRoute from "@/app/organizations/[organizationId]/settings";
+import InviteRoute from "@/app/invites/[token]";
+import JoinOrganizationRoute from "@/app/organizations/join";
 import NewOrganizationRoute from "@/app/organizations/new";
+import { RequiresSignIn } from "@/features/auth/requires-sign-in";
 import OrganizationsTab from "@/app/(tabs)/organizations";
 import { GardenAccessScreen } from "@/features/gardens/garden-access-screen";
 
+import { InviteScreen } from "./invite-screen";
 import { InvitesScreen } from "./invites-screen";
+import { JoinOrganizationScreen } from "./join-organization-screen";
 import { MembersScreen } from "./members-screen";
 import { NewOrganizationScreen } from "./new-organization-screen";
 import { OrganizationDetailsScreen } from "./organization-details-screen";
@@ -25,6 +30,11 @@ jest.mock("expo-router", () => ({
 }));
 
 // The screens have their own tests. Here they only record what the routes pass them.
+jest.mock("@/features/auth/requires-sign-in", () => ({
+  RequiresSignIn: jest.fn(({ children }) => children),
+}));
+jest.mock("./invite-screen", () => ({ InviteScreen: jest.fn(() => null) }));
+jest.mock("./join-organization-screen", () => ({ JoinOrganizationScreen: jest.fn(() => null) }));
 jest.mock("./members-screen", () => ({ MembersScreen: jest.fn(() => null) }));
 jest.mock("./invites-screen", () => ({ InvitesScreen: jest.fn(() => null) }));
 jest.mock("./organizations-screen", () => ({ OrganizationsScreen: jest.fn(() => null) }));
@@ -61,6 +71,21 @@ describe("routes", () => {
     await render(<NewOrganizationRoute />);
 
     expect(NewOrganizationScreen).toHaveBeenCalled();
+  });
+
+  it("joins with a code at /organizations/join", async () => {
+    await render(<JoinOrganizationRoute />);
+
+    expect(JoinOrganizationScreen).toHaveBeenCalled();
+  });
+
+  it("opens the invite in a shared link, once signed in", async () => {
+    mockParams.token = "ABCDEFGH23";
+
+    await render(<InviteRoute />);
+
+    expect(lastProps(InviteScreen)).toEqual({ token: "ABCDEFGH23" });
+    expect(lastProps(RequiresSignIn).destination).toBe("/invites/ABCDEFGH23");
   });
 
   it("shows an organization at /organizations/:organizationId", async () => {

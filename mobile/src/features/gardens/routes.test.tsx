@@ -13,6 +13,7 @@ import { EditPlantingScreen } from "@/features/plantings/edit-planting-screen";
 import { NewPlantingScreen } from "@/features/plantings/new-planting-screen";
 import { PlantingScreen } from "@/features/plantings/planting-screen";
 import ScanRoute from "@/app/scan";
+import { RequiresSignIn } from "@/features/auth/requires-sign-in";
 import OpenBedLinkRoute from "@/app/beds/qr/[qrIdentifier]";
 
 import { GardenBedQrScreen } from "./garden-bed-qr-screen";
@@ -48,6 +49,9 @@ jest.mock("@/features/plantings/planting-screen", () => ({
 }));
 jest.mock("./scan-bed-screen", () => ({ ScanBedScreen: jest.fn(() => null) }));
 jest.mock("./open-bed-link-screen", () => ({ OpenBedLinkScreen: jest.fn(() => null) }));
+jest.mock("@/features/auth/requires-sign-in", () => ({
+  RequiresSignIn: jest.fn(({ children }) => children),
+}));
 
 function lastProps(screenComponent: unknown) {
   const calls = jest.mocked(screenComponent as jest.Mock).mock.calls;
@@ -101,6 +105,7 @@ describe("garden routes", () => {
     await render(<OpenBedLinkRoute />);
 
     expect(lastProps(OpenBedLinkScreen)).toEqual({ qrIdentifier: "qr-1" });
+    expect(lastProps(RequiresSignIn).destination).toBe("/beds/qr/qr-1");
   });
 
   it("lists the person's gardens in the Gardens tab", async () => {
