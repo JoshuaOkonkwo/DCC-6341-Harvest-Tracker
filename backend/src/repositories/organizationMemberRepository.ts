@@ -168,6 +168,28 @@ export async function updateMembershipStatus(
   return updated;
 }
 
+// Adds someone to the organization, or brings back the membership they already have: there is only
+// ever one per person. joined_at keeps the first time they became active.
+export async function activateMembership(
+  executor: Executor,
+  organizationId: string,
+  userId: string,
+  resourceRoleId: string,
+) {
+  await executor
+    .insert(organizationMembership)
+    .values({ organizationId, userId, resourceRoleId, status: "active", joinedAt: sql`now()` })
+    .onConflictDoUpdate({
+      target: [organizationMembership.organizationId, organizationMembership.userId],
+      set: {
+        resourceRoleId,
+        status: "active",
+        joinedAt: sql`coalesce(${organizationMembership.joinedAt}, now())`,
+      },
+    });
+  return findMembershipByUser(executor, organizationId, userId);
+}
+
 // The organization's type and member limit, without taking the lock.
 export async function findOrganizationSettings(executor: Executor, organizationId: string) {
   const [found] = await executor

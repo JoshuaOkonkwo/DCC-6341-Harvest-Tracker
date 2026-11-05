@@ -110,6 +110,24 @@ npm run db:local:stop    # when you're done
 
 Local Studio (a copy of the Supabase dashboard for the local stack) is at `http://127.0.0.1:54323`.
 
+### Running the app against local Supabase
+
+To try things without touching the shared project, run both apps against the local stack. This overrides what your `.env` files say about Supabase, so there's nothing to change in them. It refuses to start if the stack's address isn't local.
+
+```bash
+cd backend
+npm run db:local:start
+npm run test:db     # once, to apply the migrations
+npm run dev:local
+```
+
+```bash
+cd mobile
+npm run start:local
+```
+
+The local API runs on port 3001, so it can run beside a normal `npm run dev`. This works on web and an iOS simulator. A physical phone or Android emulator can't reach your computer as `127.0.0.1`.
+
 ## Scripts
 
 ### `backend/`
@@ -117,6 +135,7 @@ Local Studio (a copy of the Supabase dashboard for the local stack) is at `http:
 | Command | Does |
 | --- | --- |
 | `npm run dev` | Start the API with hot reload |
+| `npm run dev:local` | The same, against local Supabase |
 | `npm run build` | Compile to `dist/` |
 | `npm start` | Run the compiled build |
 | `npm test` | Run tests once, without a database (`npm run test:watch` to watch) |
@@ -135,6 +154,7 @@ Local Studio (a copy of the Supabase dashboard for the local stack) is at `http:
 | Command | Does |
 | --- | --- |
 | `npx expo start` | Start the dev server |
+| `npm run start:local` | The same, against local Supabase |
 | `npx tsc --noEmit` | Type-check |
 | `npx expo-doctor` | Diagnose dependency and config issues |
 | `npx expo install <pkg>` | Add a dependency (use instead of `npm install <pkg>`) |

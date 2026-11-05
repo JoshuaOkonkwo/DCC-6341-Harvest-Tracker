@@ -6,6 +6,7 @@ import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { Button } from "@/components/ui/button";
 import { WebBadge } from "@/components/web-badge";
+import { SignInReason } from "@/features/auth/sign-in-reason";
 import { Palette } from "@/constants/palette";
 import { Spacing } from "@/constants/theme";
 
@@ -26,6 +27,7 @@ export default function LandingScreen() {
       </ThemedView>
 
       <ThemedView style={styles.buttonContainer}>
+        <SignInReason lead="Log in or create an account" />
         <Button label="Sign Up" onPress={() => router.navigate("/signup")} />
         <Button label="Log In" variant="secondary" onPress={() => router.navigate("/login")} />
       </ThemedView>

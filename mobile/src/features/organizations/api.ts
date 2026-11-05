@@ -3,6 +3,7 @@ import { apiRequest } from "@/lib/api";
 import type {
   Invite,
   InviteExpiry,
+  InviteLookup,
   Member,
   Membership,
   Organization,
@@ -99,6 +100,25 @@ export function createInvite(
 
 export function revokeInvite(inviteId: string) {
   return apiRequest<void>(`/organization-invites/${inviteId}`, { method: "DELETE" });
+}
+
+// The code goes in the request's body, not its address, because a code is a secret.
+export function lookUpInvite(token: string) {
+  return apiRequest<InviteLookup>("/organization-invites/lookup", {
+    method: "POST",
+    body: { token },
+  });
+}
+
+export function redeemInvite(token: string) {
+  return apiRequest<Membership>("/organization-invites/redeem", {
+    method: "POST",
+    body: { token },
+  });
+}
+
+export function leaveOrganization(organizationId: string) {
+  return apiRequest<void>(`/organizations/${organizationId}/membership`, { method: "DELETE" });
 }
 
 export function listRoles(organizationId: string) {

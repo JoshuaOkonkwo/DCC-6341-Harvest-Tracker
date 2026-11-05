@@ -21,8 +21,10 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Pill } from "@/components/ui/pill";
 import { SectionHeader } from "@/components/ui/section-header";
+import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
 import { listGardens } from "@/features/gardens/api";
+import { organizationFlashKey, useFlash } from "@/hooks/use-flash";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
@@ -52,6 +54,8 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
     [organizationId],
   );
   const gardens = usePagedResource(loadGardens);
+
+  const flash = useFlash(organizationFlashKey(organizationId));
 
   const { reload: reloadOrganization } = organization;
   const { reload: reloadGardens } = gardens;
@@ -143,6 +147,9 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
             {org.description ? <Description text={org.description} /> : null}
           </View>
 
+          {/* Below the thumbnail, which overlaps the top of this section. */}
+          {flash.message ? <SuccessNote message={flash.message} /> : null}
+
           {/* A refresh that failed. What's shown is from before it. */}
           {organization.error ? (
             <LoadFailed message={organization.error.message} onRetry={organization.reload} />
@@ -171,6 +178,7 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
           <Gardens
             gardens={gardens}
             canCreate={canManage}
+            viaClassrooms={!org.capabilities.includes("view")}
             onCreate={createGarden}
             onOpen={(gardenId) => router.push(`/gardens/${gardenId}`)}
           />
@@ -210,13 +218,15 @@ type GardensProps = {
     typeof usePagedResource<{ id: string; name: string; description: string | null }>
   >;
   canCreate: boolean;
+  // A role with no garden access of its own, such as Student.
+  viaClassrooms: boolean;
   onCreate: () => void;
   onOpen: (gardenId: string) => void;
 };
 
 // The organization's gardens the person can see. Students see none through the organization
 // itself; they reach garden resources through their classrooms.
-function Gardens({ gardens, canCreate, onCreate, onOpen }: GardensProps) {
+function Gardens({ gardens, canCreate, viaClassrooms, onCreate, onOpen }: GardensProps) {
   if (gardens.error && !gardens.items) {
     return <LoadFailed message={gardens.error.message} onRetry={gardens.reload} />;
   }
@@ -232,7 +242,9 @@ function Gardens({ gardens, canCreate, onCreate, onOpen }: GardensProps) {
           <Text style={styles.emptyText}>
             {canCreate
               ? "No gardens yet. Add one so members have somewhere to record what they grow."
-              : "There aren't any gardens here that you can see yet."}
+              : viaClassrooms
+                ? "You'll reach gardens through your classrooms. They'll appear once a classroom shares them with you."
+                : "There aren't any gardens here that you can see yet."}
           </Text>
           {canCreate ? <Button label="Create garden" onPress={onCreate} /> : null}
         </View>

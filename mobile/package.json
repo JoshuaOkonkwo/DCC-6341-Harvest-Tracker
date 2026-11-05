@@ -54,6 +54,7 @@
   },
   "scripts": {
     "start": "expo start",
+    "start:local": "node ../backend/scripts/with-local-supabase.mjs expo start --clear",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",
     "ios": "expo start --ios",

@@ -11,6 +11,7 @@ import { useAction } from "@/hooks/use-action";
 
 import { revokeInvite } from "./api";
 import { formatDate } from "./format";
+import { shareInvite } from "./invite-link";
 import type { Invite } from "./types";
 
 type InviteState = "active" | "revoked" | "expired" | "used up";
@@ -46,6 +47,16 @@ export function InviteRow({ invite, onChanged }: { invite: Invite; onChanged: ()
   const state = stateOf(invite);
   const [confirming, setConfirming] = useState(false);
   const action = useAction();
+  const [shareNote, setShareNote] = useState<string>();
+
+  async function share() {
+    setShareNote(undefined);
+    try {
+      await shareInvite(invite.token);
+    } catch {
+      setShareNote("Sharing isn't available here. Copy the code above instead.");
+    }
+  }
 
   async function revoke() {
     if (await action.run(() => revokeInvite(invite.id))) {
@@ -65,6 +76,16 @@ export function InviteRow({ invite, onChanged }: { invite: Invite; onChanged: ()
       </View>
       <Text style={styles.detail}>{usesText(invite)}</Text>
       <Text style={styles.detail}>{expiryText(invite, state)}</Text>
+
+      {state === "active" && !confirming ? (
+        <Button
+          label="Share"
+          accessibilityLabel={`Share invite ${invite.token}`}
+          variant="secondary"
+          onPress={share}
+        />
+      ) : null}
+      {shareNote ? <ErrorNote message={shareNote} /> : null}
 
       {state === "active" && !confirming ? (
         <Button

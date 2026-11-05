@@ -34,6 +34,7 @@ Errors use standard HTTP status codes and a single body shape:
 | `403` | The caller can see the resource but isn't allowed to perform this action |
 | `404` | The resource doesn't exist, **or** the caller isn't allowed to see it |
 | `409` | The request conflicts with current state (duplicate membership, member limit reached, removing the last manager) |
+| `429` | Too many failed tries at something open to guessing, such as an invite code. Safe to retry after waiting |
 | `500` | Unexpected server error — the message is always the generic `"Internal server error"` and details are only logged |
 | `503` | A service the API depends on (e.g. Supabase Auth while checking a token) couldn't be reached. Safe to retry; the message is the same generic one as `500` |
 
@@ -296,14 +297,15 @@ Other responses: `400` for an invalid body, query, cursor, or id (including a si
 A bed's printed QR code holds this link, built by the mobile app from the bed's `qrIdentifier` (`mobile/src/features/gardens/qr-link.ts`):
 
 ```text
-harvesttracker://beds/qr/<qrIdentifier>
+harvesttracker-d6ht://beds/qr/<qrIdentifier>
 ```
 
 - Printed labels outlive app versions, so this format must never change. A test locks it.
 - The code is drawn on the phone from the bed response; no endpoint generates it. Anyone with `view` on the bed can show and print it, since the code only names the bed.
 - The identifier never changes, so printing again gives the same code and old labels keep working. There is no way yet to replace a bed's code.
 - `GET /api/v1/garden-beds/qr/:qrIdentifier` finds the bed a code names. A code gives no extra access: it needs `view` on the bed, and a caller without it gets the same `404` as for a code that doesn't exist. A value that isn't a uuid gets `400`.
-- The app scans a code from the Gardens tab. Scanning a label with the phone's own camera opens the same link in the app, at the route `beds/qr/[qrIdentifier]`. Both look the bed up with this endpoint.
+- The app scans a code from the Gardens tab. Scanning a label with the phone's own camera opens the same link in the app, at the route `beds/qr/[qrIdentifier]`. Both look the bed up with this endpoint. Someone signed out is asked to sign in first, then brought back to the bed.
+- The scheme is distinctive because no app owns a custom scheme, and two apps claiming the same one could open each other's links. It doesn't stop another app copying it on purpose: that takes verified `https` links, which need a hosted domain.
 
 ### Plantings
 
@@ -402,6 +404,9 @@ Collections return `{ "items": [...], "nextCursor": "..." | null }` and take `?l
 | `GET /api/v1/organizations/:organizationId/invites` | Lists invites, newest first, including revoked and expired ones | `manage_members` |
 | `GET /api/v1/organizations/:organizationId/roles` | Lists the roles a manager can choose from: `{ id, name, description, kind }`, where `kind` is `membership` (roles for a member or invite, filtered to the organization type) or `access` (Viewer and Contributor, for garden overrides). Not paged | `manage_members` or `manage_permissions` |
 | `DELETE /api/v1/organization-invites/:inviteId` | Revokes the invite (`204`) | `manage_members` |
+| `POST /api/v1/organization-invites/lookup` | Body `{ "token" }` shows what an invite is for, without joining | Signed in, with a working code |
+| `POST /api/v1/organization-invites/redeem` | Body `{ "token" }` joins the organization (`201`), or returns the membership of someone already in it (`200`) | Signed in, with a working code |
+| `DELETE /api/v1/organizations/:organizationId/membership` | The caller leaves the organization (`204`) and their garden overrides are deleted | An `active` member |
 | `GET /api/v1/gardens/:gardenId/permissions` | Lists the overrides on an organization garden | `manage_permissions` |
 | `PUT /api/v1/gardens/:gardenId/permissions/:membershipId` | Body `{ "roleId" }` gives the member that role on this garden, replacing any earlier override | `manage_permissions` |
 | `DELETE /api/v1/gardens/:gardenId/permissions/:membershipId` | Removes the override (`204`) | `manage_permissions` |
@@ -428,7 +433,45 @@ Rules these endpoints enforce:
 - A garden override only applies to an organization garden, an active member of that organization, and a built-in role. Personal gardens, and gardens that don't exist, are `404`.
 - Membership changes and garden overrides lock the organization for the duration of the request, so two changes can't race each other.
 
-Role changes, removals, and reinstatements all return the membership as `{ id, organizationId, userId, status, roleId, roleName }`.
+Role changes, removals, reinstatements, and joining all return the membership as `{ id, organizationId, userId, status, roleId, roleName }`.
+
+#### Joining with an invite
+
+The code goes in the request body, not the address, because hosts often log addresses and a code is a secret. Spaces, dashes, and lowercase are accepted, so a typed code doesn't need to be neat.
+
+Looking up an invite answers like this:
+
+```json
+{
+  "organizationId": "…",
+  "organizationName": "Garden Club",
+  "organizationType": "standard",
+  "roleName": "Member",
+  "alreadyMember": false
+}
+```
+
+Rules these endpoints enforce:
+
+- A code that doesn't exist, or that has expired, been revoked, or been used up, gets `404` "This invite isn't valid or has expired." The answer is the same for all of them, so guessing can't tell them apart.
+- A full organization gets `409` "This organization has reached its member limit." `invited` and `active` members both count.
+- Someone already an `active` member stays as they are, and the invite isn't used up. A lookup says `alreadyMember: true`, even if the organization is full.
+- There is one membership per person, so someone who left or was removed gets their old one back, with the invite's role and without their old garden overrides. A ban doesn't exist yet: a removed member can rejoin with any working invite. A manager can also reinstate someone who left on their own, because the two aren't told apart.
+- Joins lock the organization, so two people can't take the last seat or an invite's last use.
+- **Rate limit:** an account gets 10 wrong codes a minute, shared between both endpoints, and then `429` until the minute is over. Only a `404` uses up a try, so someone joining normally isn't limited. A try counts from when a request starts until it's answered, so more than 10 requests sent at the same moment can get `429` even with a good code. That's far beyond a double tap, and it's what stops guesses sent all at once from getting past the limit. The count is kept in the database, so it holds however many copies of the API are running.
+- The last active member with `manage_members` can't leave: `409`. That includes a manager who is the only member, because organizations can't be deleted yet.
+
+#### Invite links
+
+A shared invite holds this link, built by the mobile app (`mobile/src/features/organizations/invite-link.ts`), along with the typed code for apps that don't make the link tappable:
+
+```text
+harvesttracker-d6ht://invites/<token>
+```
+
+- Shared links can outlive app versions, so this format must not change. A test locks it.
+- The link opens the route `invites/[token]`, which asks the person to confirm. Opening a link never joins by itself.
+- Someone signed out is asked to sign in first, then brought back to the invite.
 
 Other responses: `400` for an invalid body or query (the message names each invalid field), an invalid id (a short message), or an invalid cursor. `401` for a missing or invalid access token. `404` for an unknown membership, invite, or garden, and for callers who aren't active members of the organization that owns it: they get the same message either way. `409` for the conflicts above.
 

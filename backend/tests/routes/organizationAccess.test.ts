@@ -12,6 +12,9 @@ const services = vi.hoisted(() => ({
   createOrganizationInvite: vi.fn(),
   listOrganizationInvites: vi.fn(),
   revokeOrganizationInvite: vi.fn(),
+  lookUpOrganizationInvite: vi.fn(),
+  redeemOrganizationInvite: vi.fn(),
+  leaveOrganization: vi.fn(),
   listGardenOverrides: vi.fn(),
   setGardenOverride: vi.fn(),
   removeGardenOverride: vi.fn(),
@@ -23,11 +26,14 @@ vi.mock("../../src/services/organizationMemberService.js", () => ({
   changeMemberRole: services.changeMemberRole,
   removeMember: services.removeMember,
   reinstateMember: services.reinstateMember,
+  leaveOrganization: services.leaveOrganization,
 }));
 vi.mock("../../src/services/organizationInviteService.js", () => ({
   createOrganizationInvite: services.createOrganizationInvite,
   listOrganizationInvites: services.listOrganizationInvites,
   revokeOrganizationInvite: services.revokeOrganizationInvite,
+  lookUpOrganizationInvite: services.lookUpOrganizationInvite,
+  redeemOrganizationInvite: services.redeemOrganizationInvite,
 }));
 vi.mock("../../src/services/organizationRoleService.js", () => ({
   listOrganizationRoles: services.listOrganizationRoles,
@@ -381,5 +387,92 @@ describe("GET /organizations/:organizationId/roles", () => {
     const res = await request(makeApp("u1")).get(`/api/v1/organizations/${ORG}/roles`);
 
     expect(res.status).toBe(403);
+  });
+});
+
+describe("joining and leaving", () => {
+  const USER = "66666666-6666-4666-8666-666666666666";
+  const membership = { id: MEMBERSHIP, organizationId: ORG, status: "active" };
+
+  it("looks up an invite without joining", async () => {
+    const found = { organizationId: ORG, organizationName: "Garden Club", alreadyMember: false };
+    services.lookUpOrganizationInvite.mockResolvedValue(found);
+
+    const res = await request(makeApp(USER))
+      .post("/api/v1/organization-invites/lookup")
+      .send({ token: " abcd-efgh23 " });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(found);
+    expect(services.lookUpOrganizationInvite).toHaveBeenCalledWith(USER, "abcd-efgh23");
+    expect(services.redeemOrganizationInvite).not.toHaveBeenCalled();
+  });
+
+  it("answers 201 to someone who joined", async () => {
+    services.redeemOrganizationInvite.mockResolvedValue({ membership, joined: true });
+
+    const res = await request(makeApp(USER))
+      .post("/api/v1/organization-invites/redeem")
+      .send({ token: "ABCDEFGH23" });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual(membership);
+  });
+
+  it("answers 200 to someone who was already a member", async () => {
+    services.redeemOrganizationInvite.mockResolvedValue({ membership, joined: false });
+
+    const res = await request(makeApp(USER))
+      .post("/api/v1/organization-invites/redeem")
+      .send({ token: "ABCDEFGH23" });
+
+    expect(res.status).toBe(200);
+  });
+
+  it.each([
+    ["no code", {}],
+    ["an empty code", { token: "   " }],
+    ["a code that isn't text", { token: 7 }],
+    ["a code that is far too long", { token: "A".repeat(65) }],
+    ["an unknown field", { token: "ABCDEFGH23", roleId: ROLE }],
+  ])("refuses %s", async (_name, body) => {
+    for (const path of ["lookup", "redeem"]) {
+      const res = await request(makeApp(USER))
+        .post(`/api/v1/organization-invites/${path}`)
+        .send(body);
+
+      expect(res.status).toBe(400);
+    }
+    expect(services.lookUpOrganizationInvite).not.toHaveBeenCalled();
+    expect(services.redeemOrganizationInvite).not.toHaveBeenCalled();
+  });
+
+  it("passes on a rate limit", async () => {
+    services.redeemOrganizationInvite.mockRejectedValue(
+      Object.assign(new Error("Too many tries. Wait a minute and try again."), { status: 429 }),
+    );
+
+    const res = await request(makeApp(USER))
+      .post("/api/v1/organization-invites/redeem")
+      .send({ token: "ABCDEFGH23" });
+
+    expect(res.status).toBe(429);
+    expect(res.body.error).toBe("Too many tries. Wait a minute and try again.");
+  });
+
+  it("leaves the organization", async () => {
+    services.leaveOrganization.mockResolvedValue(undefined);
+
+    const res = await request(makeApp(USER)).delete(`/api/v1/organizations/${ORG}/membership`);
+
+    expect(res.status).toBe(204);
+    expect(services.leaveOrganization).toHaveBeenCalledWith(USER, ORG);
+  });
+
+  it("refuses an invalid organization id when leaving", async () => {
+    const res = await request(makeApp(USER)).delete("/api/v1/organizations/nope/membership");
+
+    expect(res.status).toBe(400);
+    expect(services.leaveOrganization).not.toHaveBeenCalled();
   });
 });

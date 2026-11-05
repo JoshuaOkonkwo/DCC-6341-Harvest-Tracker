@@ -1,30 +1,38 @@
 import { useRouter } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ConfirmPanel } from "@/components/ui/confirm-panel";
+import { ErrorNote } from "@/components/ui/error-note";
 import { Fact, FactList } from "@/components/ui/fact-list";
 import { LinkGroup, LinkRow } from "@/components/ui/link-row";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
 import { Palette } from "@/constants/palette";
+import { useAction } from "@/hooks/use-action";
+import { leaveFlash, ORGANIZATIONS_FLASH_KEY } from "@/hooks/use-flash";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
 
-import { getOrganization } from "./api";
+import { getOrganization, leaveOrganization } from "./api";
 import { formatDate } from "./format";
 import { OrganizationThumbnail } from "./organization-art";
 import { membersLabel, typeLabel } from "./organization-form";
 
 // Everything about an organization that isn't its gardens. Everyone sees what it is and their own
 // role in it. Roles with manage_members also get its members, invites, and settings; the API refuses
-// those to everyone else anyway. Leaving the organization will go at the bottom (Story 3).
+// those to everyone else anyway. Anyone can leave, at the bottom, unless they're the last manager,
+// which the API refuses with an explanation.
 export function OrganizationDetailsScreen({ organizationId }: { organizationId: string }) {
   const router = useRouter();
   const load = useCallback(() => getOrganization(organizationId), [organizationId]);
   const organization = useResource(load);
   useRefreshOnFocus(organization.reload);
+  const [confirmingLeave, setConfirmingLeave] = useState(false);
+  const leaving = useAction();
 
   if (organization.error && !organization.data) {
     return (
@@ -46,6 +54,16 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
   const canManage = org.capabilities.includes("manage_members");
   const open = (page: "members" | "invites" | "settings") =>
     router.push(`/organizations/${organizationId}/${page}`);
+
+  async function leave() {
+    if (await leaving.run(() => leaveOrganization(organizationId))) {
+      leaveFlash(ORGANIZATIONS_FLASH_KEY, `You've left ${org.name}.`);
+      // Back past this organization's own pages, which this person can no longer open.
+      router.dismissTo("/organizations");
+    } else {
+      setConfirmingLeave(false);
+    }
+  }
 
   return (
     <Screen>
@@ -91,6 +109,28 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
         <Text style={styles.note}>
           {"Managers look after this organization's members and settings."}
         </Text>
+      )}
+
+      {leaving.error ? <ErrorNote message={leaving.error} /> : null}
+      {confirmingLeave ? (
+        <ConfirmPanel
+          question={`Leave ${org.name}? You'll lose access to its gardens. Your records stay, and you can come back with an invite.`}
+          confirmLabel="Yes, leave"
+          confirmAccessibilityLabel={`Yes, leave ${org.name}`}
+          cancelAccessibilityLabel={`Cancel leaving ${org.name}`}
+          busy={leaving.busy}
+          onConfirm={leave}
+          onCancel={() => setConfirmingLeave(false)}
+        />
+      ) : (
+        <Button
+          label="Leave organization"
+          variant="destructive"
+          onPress={() => {
+            leaving.clearError();
+            setConfirmingLeave(true);
+          }}
+        />
       )}
     </Screen>
   );

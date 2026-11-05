@@ -10,7 +10,9 @@ import { LoadingNote } from "@/components/ui/loading-note";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pill } from "@/components/ui/pill";
 import { Screen } from "@/components/ui/screen";
+import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
+import { ORGANIZATIONS_FLASH_KEY, useFlash } from "@/hooks/use-flash";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 
@@ -20,14 +22,16 @@ import { membersLabel } from "./organization-form";
 
 const loadPage = (cursor?: string) => listOrganizations({ cursor });
 
-// The organizations the person belongs to, and a way to create one. Creating one is rare, so it
-// sits in the header as a compact action, except when the list is empty: then it is the one thing
-// to do, and the empty state offers it as the main button instead.
+// The organizations the person belongs to, and ways to create or join one. Those are rare, so they
+// sit in the header as compact actions, except when the list is empty: then they are the things to
+// do, and the empty state offers them as buttons instead.
 export function OrganizationsScreen() {
   const router = useRouter();
   const organizations = usePagedResource(loadPage);
+  const flash = useFlash(ORGANIZATIONS_FLASH_KEY);
   useRefreshOnFocus(organizations.reload);
   const create = () => router.push("/organizations/new");
+  const join = () => router.push("/organizations/join");
   const isEmpty = organizations.items?.length === 0;
 
   const header = (
@@ -36,6 +40,16 @@ export function OrganizationsScreen() {
       action={
         organizations.items && !isEmpty
           ? { label: "New", accessibilityLabel: "Create organization", onPress: create }
+          : undefined
+      }
+      secondaryAction={
+        organizations.items && !isEmpty
+          ? {
+              label: "Join",
+              accessibilityLabel: "Join an organization with a code",
+              onPress: join,
+              icon: "enter-outline",
+            }
           : undefined
       }
     />
@@ -59,6 +73,7 @@ export function OrganizationsScreen() {
 
   return (
     <Screen header={header}>
+      {flash.message ? <SuccessNote message={flash.message} /> : null}
       {/* A refresh that failed. The organizations below are from before it. */}
       {organizations.error ? (
         <LoadFailed message={organizations.error.message} onRetry={organizations.reload} />
@@ -69,9 +84,16 @@ export function OrganizationsScreen() {
             No organizations yet
           </Text>
           <Text style={styles.emptyText}>
-            Create one to share gardens with other people and decide what each of them can do.
+            Create one to share gardens with other people and decide what each of them can do, or
+            join one with an invite code.
           </Text>
           <Button label="Create organization" onPress={create} />
+          <Button
+            label="Join with a code"
+            accessibilityLabel="Join an organization with a code"
+            variant="secondary"
+            onPress={join}
+          />
         </Card>
       ) : null}
       {organizations.items.map((organization) => (

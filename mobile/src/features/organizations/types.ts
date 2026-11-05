@@ -48,6 +48,15 @@ export type Membership = {
   roleName: string;
 };
 
+// What someone holding an invite code sees before deciding to join.
+export type InviteLookup = {
+  organizationId: string;
+  organizationName: string;
+  organizationType: OrganizationType;
+  roleName: string;
+  alreadyMember: boolean;
+};
+
 export type InviteExpiry = "1d" | "7d" | "30d" | "never";
 
 export type Invite = {

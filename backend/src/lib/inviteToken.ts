@@ -13,3 +13,8 @@ export function generateInviteToken() {
   }
   return token;
 }
+
+// A code as it is stored, however it was typed: people add spaces and dashes and use lowercase.
+export function normalizeInviteToken(typed: string) {
+  return typed.replace(/[\s-]/g, "").toUpperCase();
+}

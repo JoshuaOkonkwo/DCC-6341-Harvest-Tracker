@@ -1,7 +1,6 @@
-// The app's URL scheme (app.json). Written out rather than built with expo-linking, which gives a
-// different address in development, because a printed code has to open the same way everywhere.
-const SCHEME = "harvesttracker";
-const BED_QR_PREFIX = `${SCHEME}://beds/qr/`;
+import { APP_SCHEME } from "@/lib/app-link";
+
+const BED_QR_PREFIX = `${APP_SCHEME}://beds/qr/`;
 
 // What a bed's QR code holds. It names the bed by its qrIdentifier, which never changes, so the
 // same code comes out every time and a printed label keeps working after the bed is renamed.
