@@ -14,6 +14,7 @@ type TextFieldProps = Pick<
   | "keyboardType"
   | "autoCapitalize"
   | "autoComplete"
+  | "autoCorrect"
   | "multiline"
   | "secureTextEntry"
 > & {

@@ -122,11 +122,40 @@ describe("InvitesScreen: creating an invite", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Create invite" }));
     await screen.findByText("NEWCODE234");
 
-    await fireEvent.press(screen.getByRole("button", { name: "Share code" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Share invite" }));
 
     expect(Share.share).toHaveBeenCalledWith(
       expect.objectContaining({ message: expect.stringContaining("NEWCODE234") }),
     );
+  });
+
+  it("shares a link and the code, for apps that don't make the link tappable", async () => {
+    await showScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Create invite" }));
+    await screen.findByText("NEWCODE234");
+
+    await fireEvent.press(screen.getByRole("button", { name: "Share invite" }));
+
+    const { message } = jest.mocked(Share.share).mock.calls[0]![0] as { message: string };
+    expect(message).toContain("harvesttracker-d6ht://invites/NEWCODE234");
+    expect(message).toContain("enter this code in the app: NEWCODE234");
+  });
+
+  it("shares an active invite from the list, but not a revoked one", async () => {
+    listInvites.mockResolvedValue(
+      page([
+        invite({ id: "i-1", token: "ACTIVECODE" }),
+        invite({ id: "i-2", token: "GONECODE23", revokedAt: "2026-10-02T00:00:00.000Z" }),
+      ]),
+    );
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Share invite ACTIVECODE" }));
+
+    expect(Share.share).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining("ACTIVECODE") }),
+    );
+    expect(screen.queryByRole("button", { name: "Share invite GONECODE23" })).toBeNull();
   });
 
   it("points to the code on screen when sharing isn't available", async () => {
@@ -135,7 +164,7 @@ describe("InvitesScreen: creating an invite", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Create invite" }));
     await screen.findByText("NEWCODE234");
 
-    await fireEvent.press(screen.getByRole("button", { name: "Share code" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Share invite" }));
 
     expect(
       await screen.findByText("Sharing isn't available here. Copy the code above instead."),

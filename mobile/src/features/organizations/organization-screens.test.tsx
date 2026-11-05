@@ -143,6 +143,28 @@ describe("NewOrganizationScreen", () => {
 });
 
 describe("OrganizationsScreen", () => {
+  it("offers joining from the empty state", async () => {
+    listOrganizations.mockResolvedValue({ items: [], nextCursor: null });
+    await render(<OrganizationsScreen />);
+
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Join an organization with a code" }),
+    );
+
+    expect(mockPush).toHaveBeenCalledWith("/organizations/join");
+  });
+
+  it("offers joining from the header once there are organizations", async () => {
+    listOrganizations.mockResolvedValue({ items: [view()], nextCursor: null });
+    await render(<OrganizationsScreen />);
+
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Join an organization with a code" }),
+    );
+
+    expect(mockPush).toHaveBeenCalledWith("/organizations/join");
+  });
+
   it("lists the person's organizations with their role, and opens one", async () => {
     listOrganizations.mockResolvedValue({
       items: [
