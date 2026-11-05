@@ -24,7 +24,7 @@ Landing
 
 ## 2. Navigation
 
-Signed-in users land on **Home** and move between five tabs:
+Signed-in users land on **Home** and move between five tabs. The exception is a link from outside the app, covered in [Links while signed out](#9-links-while-signed-out).
 
 ```text
 Home | Gardens | Statistics | Organizations | Profile
@@ -85,7 +85,7 @@ Fields marked `?` are optional. A planting can be harvested any number of times;
 Organizations
 ├── My organization → organization detail (Gardens | Statistics)
 ├── Public organization → Join
-├── Join with code or link → organization detail
+├── Join with code or link → confirm → organization detail
 └── Create organization
     ├── Incomplete form → inline errors
     └── Created → "You are the manager of this organization." → Continue → organization detail
@@ -95,6 +95,9 @@ Organizations
 - The creation form sets the name, description, whether it's educational, and an optional member limit.
 - Managers can view members, change roles and permissions, create and revoke invites, and remove members. The last manager can't leave or be demoted.
 - Invalid or expired invites, and full organizations, show a clear error.
+- Opening an invite never joins by itself: the person sees the organization and their role, then chooses Join or Not now.
+- Someone already in the organization goes straight to it.
+- Anyone can leave from the organization's details page, after a confirmation, and can come back with an invite.
 
 ## 6. Profile and sign out
 
@@ -152,10 +155,32 @@ By default, students can add observations, measurements, and photos to shared re
 | Create organization | Incomplete form           | Inline field errors                    |
 | Create organization | Created                   | Manager success dialog                 |
 | Join organization   | Invalid, expired, or full | Clear error                            |
+| Join organization   | Too many wrong codes      | Asked to wait a minute                 |
+| Join organization   | Joined                    | Success banner                         |
+| Leave organization  | Requested                 | Destructive confirmation               |
+| Leave organization  | Last manager              | Explains why, and stays                |
+| Leave organization  | Left                      | Success banner                         |
+| Open link           | Signed out                | Says what signing in is for            |
 | Delete garden/bed   | Requested                 | Destructive confirmation               |
 | Sign out            | Requested                 | Destructive confirmation               |
 
 Every error pairs color with an icon and text (see [ui-spec.md](ui-spec.md)).
+
+## 9. Links while signed out
+
+A bed's QR label and an invite link can both arrive while nobody is signed in. They come back to where they were going:
+
+```text
+Link opens, signed out
+→ remembers the page → landing page, saying "Log in or create an account to accept this invite."
+→ Log in or Sign up, with the same message
+→ the page the link was opening
+```
+
+- The app remembers the place, not the action: an invite still asks for confirmation, and a bed still needs permission to see it.
+- The message is generic, because a bed's or organization's name is private until the API knows who is asking.
+- The remembered page is forgotten once opened, on sign-out, and after a day.
+- Only pages listed in `mobile/src/lib/pending-destination.ts` can be remembered. To add a new kind of link, list it there and wrap its route in `RequiresSignIn`.
 
 ## Open questions
 
