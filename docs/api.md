@@ -47,7 +47,8 @@ Routes are RESTful and resource-oriented: plural nouns and standard HTTP methods
 
 Expected route groups:
 
-- `/me` — the authenticated user's profile and dashboard
+- `/me` — the authenticated user's profile
+- `/dashboard` — the authenticated user's dashboard summary
 - `/organizations` — organizations, and their members and invites
 - `/organization-members` and `/organization-invites` — one membership or invite by id
 - `/classrooms` — classrooms, activities, and submissions
@@ -60,6 +61,7 @@ Example routes:
 
 ```text
 GET   /api/v1/me
+GET   /api/v1/dashboard
 GET   /api/v1/garden-beds/:gardenBedId
 POST  /api/v1/garden-beds/:gardenBedId/plantings
 POST  /api/v1/classrooms/:classroomId/activities
@@ -127,6 +129,69 @@ Responses:
 - `200`: the profile already existed; it is returned unchanged
 - `400`: invalid body or unknown fields. The message names each invalid field
 - `401`: missing or invalid access token
+
+### Get your dashboard
+
+`GET /api/v1/dashboard`
+
+Returns the caller's dashboard summary as one object. Requires authentication. The response includes `Cache-Control: no-store`.
+
+| Query parameter | Required | Notes |
+| --- | --- | --- |
+| `timeZone` | no | A time zone name such as `America/New_York`. Defaults to `UTC`. Invalid names and non-string values return `400`. Currently validated but unused because harvest reporting is not implemented |
+
+Example response for a caller with a personal garden and active organization membership follows.
+
+```json
+{
+  "profile": {
+    "firstName": "Maya",
+    "lastName": "Chen"
+  },
+  "gardenCount": 1,
+  "gardenSnapshot": {
+    "id": "b619b6b2-1285-4c55-b4b3-418564e01b88",
+    "name": "Back yard",
+    "plantCount": 2
+  },
+  "todayHarvests": [],
+  "weeklyYield": [],
+  "community": {
+    "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "name": "Garden Club",
+    "memberCount": 3,
+    "gardenCount": 4
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `profile` | The caller's first and last name from their profile |
+| `gardenCount` | Number of personal gardens owned by the caller |
+| `gardenSnapshot` | Newest personal garden by `createdAt`, with garden id as the ascending tie-breaker. `null` when there are no personal gardens |
+| `gardenSnapshot.plantCount` | Number of active planting records across the garden's beds. Each record is a crop or batch, so this is an active planting count |
+| `todayHarvests` | Currently always `[]`. Reserved for entries shaped as `{ "cropName": "Basil", "quantity": 12, "unit": "bunches" }` when harvest recording is implemented |
+| `weeklyYield` | Currently always `[]`. Reserved for entries shaped as `{ "quantity": 3.8, "unit": "kg" }` when harvest recording is implemented |
+| `community` | One organization where the caller has an `active` membership. Selected by organization name ascending, then id ascending. `null` when none qualifies or the caller has no personal gardens |
+| `community.memberCount` | Active members only. Invited and removed memberships are excluded |
+| `community.gardenCount` | Total gardens belonging to the selected organization |
+
+The dashboard gate uses personal garden ownership. Organization gardens do not contribute to `gardenCount` or `gardenSnapshot`. The organization summary includes aggregate counts for an active member, without returning organization garden details. Its member count differs from `GET /api/v1/organizations/:organizationId`, which counts invited and active members for member-limit purposes.
+
+When the caller has no personal gardens, the endpoint still returns `200` and their profile, with `gardenCount: 0`, `gardenSnapshot: null`, `todayHarvests: []`, `weeklyYield: []`, and `community: null`. The mobile dashboard uses this result to show the first-garden message instead of cards. With a personal garden, the community card is shown only when `community` is non-null.
+
+Harvest records do not exist in the current schema. Expected planting yields do not populate actual harvest summaries.
+
+The endpoint reads the profile and summary within one read-only, repeatable-read transaction so the counts and snapshot are consistent. It has no request body or pagination.
+
+Responses follow the global error format.
+
+- `200` returns the dashboard, including an empty dashboard for zero personal gardens.
+- `400` indicates an invalid `timeZone`.
+- `401` indicates a missing, invalid, or expired access token.
+- `500` indicates an unexpected error, including a missing profile in the current implementation.
+- `503` indicates an authentication dependency is unavailable, as handled by the authentication middleware.
 
 ### Create an organization
 

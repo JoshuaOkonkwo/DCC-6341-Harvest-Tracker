@@ -1,54 +1,54 @@
 // TODO: IMPLEMENT PROPER EMAIL CONFIRMATION
-import { useState } from "react";
-import { supabase } from "@/lib/supabase";
-import { router, useLocalSearchParams } from "expo-router";
+// import { useState } from "react";
+// import { supabase } from "@/lib/supabase";
+// import { router, useLocalSearchParams } from "expo-router";
 
-import { initializeMyProfile } from "@/services/profile";
+// import { initializeMyProfile } from "@/services/profile";
 
-export default function VerifyEmailScreen() {
-  const { email } = useLocalSearchParams<{
-    email: string;
-  }>();
+// export default function VerifyEmailScreen() {
+//   const { email } = useLocalSearchParams<{
+//     email: string;
+//   }>();
 
-  const [code, setCode] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+//   const [code, setCode] = useState("");
+//   const [loading, setLoading] = useState(false);
+//   const [error, setError] = useState("");
 
-  async function handleVerify() {
-    if (loading) return;
+//   async function handleVerify() {
+//     if (loading) return;
 
-    if (!email || !/^\d{6}$/.test(code)) {
-      setError("Enter the verification code.");
-      return;
-    }
+//     if (!email || !/^\d{6}$/.test(code)) {
+//       setError("Enter the verification code.");
+//       return;
+//     }
 
-    setLoading(true);
-    setError("");
+//     setLoading(true);
+//     setError("");
 
-    try {
-      const { data, error } = await supabase.auth.verifyOtp({
-        email: email.trim(),
-        token: code,
-        type: "signup",
-      });
+//     try {
+//       const { data, error } = await supabase.auth.verifyOtp({
+//         email: email.trim(),
+//         token: code,
+//         type: "signup",
+//       });
 
-      if (error) throw error;
+//       if (error) throw error;
 
-      if (!data.session) {
-        setError("Verification completed, but no session was returned. Please log in.");
-        return;
-      }
+//       if (!data.session) {
+//         setError("Verification completed, but no session was returned. Please log in.");
+//         return;
+//       }
 
-      // The account is now authenticated.
-      // Profile initialization happens next.
+//       // The account is now authenticated.
+//       // Profile initialization happens next.
 
-      router.replace("/(tabs)/home");
-    } catch {
-      setError("Invalid or expired verification code. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  }
+//       router.replace("/(tabs)/home");
+//     } catch {
+//       setError("Invalid or expired verification code. Please try again.");
+//     } finally {
+//       setLoading(false);
+//     }
+//   }
 
-  // Render your themed verification form here.
-}
+//   // Render your themed verification form here.
+// }

@@ -1,19 +1,25 @@
-import { ThemedText } from "@/components/themed-text";
-import { ThemedView } from "@/components/themed-view";
-import { StyleSheet } from "react-native";
+import { router } from "expo-router";
+
+import DashboardScreen from "@/features/dashboard/dashboard-screen";
 
 export default function HomeScreen() {
   return (
-    <ThemedView style={styles.container}>
-      <ThemedText>This is the Home page</ThemedText>
-    </ThemedView>
+    <DashboardScreen
+      onCreateGarden={() => router.push("/gardens/new")}
+      onOpenGarden={(gardenId) =>
+        router.push({
+          pathname: "/gardens",
+          params: { id: gardenId },
+        })
+      }
+      onOpenCommunity={(communityId) =>
+        router.push({
+          pathname: "/organizations",
+          params: { id: communityId },
+        })
+      }
+      onOpenProfile={() => router.push("/profile")}
+      onOpenInsights={() => router.push("/statistics")}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-});

@@ -113,7 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [userId, retryCount]);
+  }, [userId, retryCount, session]);
 
   function retryProfile() {
     setRetryCount((count) => count + 1);
