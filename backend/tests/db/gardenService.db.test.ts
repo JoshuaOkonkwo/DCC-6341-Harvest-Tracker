@@ -1,8 +1,22 @@
+import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "../../src/db/index.js";
+import {
+  capability,
+  gardenBed,
+  organizationMembership,
+  resourceRole,
+  roleCapability,
+} from "../../src/db/schema/index.js";
 import { setGardenPermission } from "../../src/repositories/gardenPermissionRepository.js";
 import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.js";
-import { createGarden, getGarden, listGardens } from "../../src/services/gardenService.js";
+import {
+  createGarden,
+  deleteGarden,
+  getGarden,
+  listGardens,
+  updateGarden,
+} from "../../src/services/gardenService.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 
@@ -101,6 +115,81 @@ describe("createGarden", () => {
 
     expect([asMember, asOutsider, unknown]).toEqual([403, 404, 404]);
   });
+
+  it("keeps the grid size it is given", async () => {
+    const userId = await fixtures.user();
+
+    const created = await createGarden(userId, { name: "Herbs", gridRows: 4, gridColumns: 6 });
+    fixtures.trackGarden(created.id);
+
+    expect(created).toMatchObject({ gridRows: 4, gridColumns: 6 });
+  });
+
+  it("makes a garden 5 by 5 when no size is given", async () => {
+    const userId = await fixtures.user();
+
+    const created = await personal(userId);
+
+    expect(created).toMatchObject({ gridRows: 5, gridColumns: 5 });
+  });
+});
+
+describe("who can manage a garden", () => {
+  async function canManage(userId: string, gardenId: string) {
+    return (await getGarden(userId, gardenId)).canManage;
+  }
+
+  it("is the owner alone for a personal garden, whatever they manage elsewhere", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const ownerId = await fixtures.user("Sam", "Chen");
+    await fixtures.member(organization.id, ownerId, "Member");
+    const garden = await personal(ownerId);
+
+    expect(garden.canManage).toBe(true);
+    expect(await canManage(ownerId, garden.id)).toBe(true);
+    expect(await errorStatus(getGarden(managerId, garden.id))).toBe(404);
+  });
+
+  it("includes an active Manager or Educator of the garden's organization", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const educatorId = await fixtures.user("Priya", "Nair");
+    await fixtures.member(organization.id, educatorId, "Educator");
+    const garden = await fixtures.organizationGarden(organization.id, managerId);
+
+    expect(await canManage(managerId, garden.id)).toBe(true);
+    expect(await canManage(educatorId, garden.id)).toBe(true);
+  });
+
+  it("leaves out members who can see the garden but hold neither role", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const memberId = await fixtures.user("Sam", "Chen");
+    await fixtures.member(organization.id, memberId, "Member");
+    const garden = await fixtures.organizationGarden(organization.id, managerId);
+
+    expect(await canManage(memberId, garden.id)).toBe(false);
+  });
+
+  it("goes by the role in the organization, not by the garden override", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const secondManagerId = await fixtures.user("Priya", "Nair");
+    const secondManager = await fixtures.member(organization.id, secondManagerId, "Manager");
+    const memberId = await fixtures.user("Sam", "Chen");
+    const member = await fixtures.member(organization.id, memberId, "Member");
+    const garden = await fixtures.organizationGarden(organization.id, managerId);
+    await setGardenPermission(db, organization.id, {
+      organizationMembershipId: secondManager.id,
+      gardenId: garden.id,
+      resourceRoleId: await roleId("Viewer"),
+    });
+    await setGardenPermission(db, organization.id, {
+      organizationMembershipId: member.id,
+      gardenId: garden.id,
+      resourceRoleId: await roleId("Manager"),
+    });
+
+    expect(await canManage(secondManagerId, garden.id)).toBe(true);
+    expect(await canManage(memberId, garden.id)).toBe(false);
+  });
 });
 
 describe("getGarden", () => {
@@ -193,6 +282,18 @@ describe("getGarden", () => {
     expect(statuses).toEqual([404, 404, 404, 404]);
     expect(hidden).toBe("Garden not found.");
     expect(hidden).toBe(missing);
+  });
+});
+
+describe("listGardens: grid size", () => {
+  it("includes each garden's grid size, like a single garden does", async () => {
+    const ownerId = await fixtures.user();
+    const created = await createGarden(ownerId, { name: "Herbs", gridRows: 4, gridColumns: 7 });
+    fixtures.trackGarden(created.id);
+
+    const listed = await listGardens(ownerId, { limit: 10 });
+
+    expect(listed.items[0]).toMatchObject({ id: created.id, gridRows: 4, gridColumns: 7 });
   });
 });
 
@@ -360,5 +461,271 @@ describe("listGardens: one organization", () => {
     expect(page1.next).not.toBeNull();
     expect(page2.items.map((g) => g.id)).toEqual([first.id]);
     expect(page2.next).toBeNull();
+  });
+});
+
+async function bedAt(
+  gardenId: string,
+  createdByUserId: string,
+  name: string,
+  row: number,
+  col: number,
+) {
+  const [bed] = await db
+    .insert(gardenBed)
+    .values({ gardenId, name, gridRow: row, gridColumn: col, createdByUserId })
+    .returning();
+  if (!bed) throw new Error("Failed to create test bed");
+  return bed;
+}
+
+describe("updateGarden", () => {
+  it("renames a garden and changes its description, leaving everything else alone", async () => {
+    const ownerId = await fixtures.user();
+    const garden = await createGarden(ownerId, { name: "Back yard", gridRows: 4, gridColumns: 6 });
+    fixtures.trackGarden(garden.id);
+
+    const updated = await updateGarden(ownerId, garden.id, {
+      name: "Front yard",
+      description: "By the road",
+    });
+
+    expect(updated).toMatchObject({
+      id: garden.id,
+      name: "Front yard",
+      description: "By the road",
+      gridRows: 4,
+      gridColumns: 6,
+      canManage: true,
+    });
+  });
+
+  it("clears the description when told to", async () => {
+    const ownerId = await fixtures.user();
+    const garden = await createGarden(ownerId, { name: "Herbs", description: "By the door" });
+    fixtures.trackGarden(garden.id);
+
+    const updated = await updateGarden(ownerId, garden.id, { description: null });
+
+    expect(updated.description).toBeNull();
+  });
+
+  it("lets a Manager and an Educator edit an organization garden, and refuses a Member", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const educatorId = await fixtures.user("Priya", "Nair");
+    await fixtures.member(organization.id, educatorId, "Educator");
+    const memberId = await fixtures.user("Sam", "Chen");
+    await fixtures.member(organization.id, memberId, "Member");
+    const garden = await fixtures.organizationGarden(organization.id, managerId);
+
+    const asManager = await updateGarden(managerId, garden.id, { name: "By a Manager" });
+    const asEducator = await updateGarden(educatorId, garden.id, { name: "By an Educator" });
+    const asMember = await errorStatus(updateGarden(memberId, garden.id, { name: "Nope" }));
+
+    expect([asManager.name, asEducator.name, asMember]).toEqual([
+      "By a Manager",
+      "By an Educator",
+      403,
+    ]);
+  });
+
+  it("goes by the organization role: a Manager with a Viewer override can edit, a Member with a Manager override can't", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const secondManagerId = await fixtures.user("Priya", "Nair");
+    const secondManager = await fixtures.member(organization.id, secondManagerId, "Manager");
+    const memberId = await fixtures.user("Sam", "Chen");
+    const member = await fixtures.member(organization.id, memberId, "Member");
+    const garden = await fixtures.organizationGarden(organization.id, managerId);
+    await setGardenPermission(db, organization.id, {
+      organizationMembershipId: secondManager.id,
+      gardenId: garden.id,
+      resourceRoleId: await roleId("Viewer"),
+    });
+    await setGardenPermission(db, organization.id, {
+      organizationMembershipId: member.id,
+      gardenId: garden.id,
+      resourceRoleId: await roleId("Manager"),
+    });
+
+    const asSecondManager = await updateGarden(secondManagerId, garden.id, { name: "Renamed" });
+    const asMember = await errorStatus(updateGarden(memberId, garden.id, { name: "Nope" }));
+
+    expect(asSecondManager.name).toBe("Renamed");
+    expect(asMember).toBe(403);
+  });
+
+  it("doesn't count a role an organization made for itself, even one named Manager", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const [viewCapability] = await db.select().from(capability).where(eq(capability.key, "view"));
+    const [custom] = await db
+      .insert(resourceRole)
+      .values({ organizationId: organization.id, name: "Manager", isMembershipRole: true })
+      .returning();
+    if (!viewCapability || !custom) throw new Error("Failed to set up the custom role");
+    await db
+      .insert(roleCapability)
+      .values({ resourceRoleId: custom.id, capabilityId: viewCapability.id });
+    const impostorId = await fixtures.user("Ivy", "Impostor");
+    await db.insert(organizationMembership).values({
+      organizationId: organization.id,
+      userId: impostorId,
+      resourceRoleId: custom.id,
+      status: "active",
+      joinedAt: new Date(),
+    });
+    const garden = await fixtures.organizationGarden(organization.id, managerId);
+
+    const status = await errorStatus(updateGarden(impostorId, garden.id, { name: "Nope" }));
+
+    expect(status).toBe(403);
+  });
+
+  it("tells anyone who can't see the garden that it doesn't exist, including other people's personal gardens", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const removedId = await fixtures.user("Rex", "Removed");
+    await fixtures.member(organization.id, removedId, "Manager", "removed");
+    const invitedId = await fixtures.user("Ira", "Invited");
+    await fixtures.member(organization.id, invitedId, "Manager", "invited");
+    const outsiderId = await fixtures.user("Sue", "Stranger");
+    const orgGarden = await fixtures.organizationGarden(organization.id, managerId);
+    const ownersGarden = await personal(managerId);
+
+    const statuses = await Promise.all([
+      errorStatus(updateGarden(removedId, orgGarden.id, { name: "Nope" })),
+      errorStatus(updateGarden(invitedId, orgGarden.id, { name: "Nope" })),
+      errorStatus(updateGarden(outsiderId, orgGarden.id, { name: "Nope" })),
+      errorStatus(updateGarden(outsiderId, ownersGarden.id, { name: "Nope" })),
+      errorStatus(updateGarden(outsiderId, MISSING_ID, { name: "Nope" })),
+    ]);
+
+    expect(statuses).toEqual([404, 404, 404, 404, 404]);
+  });
+
+  it("resizes a garden, shrinking it as far as its beds allow", async () => {
+    const ownerId = await fixtures.user();
+    const garden = await createGarden(ownerId, { name: "Back yard", gridRows: 5, gridColumns: 5 });
+    fixtures.trackGarden(garden.id);
+    await bedAt(garden.id, ownerId, "Tomatoes", 3, 2);
+
+    const grown = await updateGarden(ownerId, garden.id, { gridRows: 8, gridColumns: 9 });
+    const exact = await updateGarden(ownerId, garden.id, { gridRows: 3, gridColumns: 2 });
+
+    expect(grown).toMatchObject({ gridRows: 8, gridColumns: 9 });
+    expect(exact).toMatchObject({ gridRows: 3, gridColumns: 2 });
+  });
+
+  it("refuses to shrink below a placed bed, naming the bed", async () => {
+    const ownerId = await fixtures.user();
+    const garden = await createGarden(ownerId, { name: "Back yard", gridRows: 5, gridColumns: 5 });
+    fixtures.trackGarden(garden.id);
+    await bedAt(garden.id, ownerId, "Tomatoes", 4, 1);
+    await bedAt(garden.id, ownerId, "Beans", 1, 5);
+
+    const rows = await errorMessage(updateGarden(ownerId, garden.id, { gridRows: 3 }));
+    const columns = await errorMessage(updateGarden(ownerId, garden.id, { gridColumns: 4 }));
+    const status = await errorStatus(updateGarden(ownerId, garden.id, { gridRows: 3 }));
+    const unchanged = await getGarden(ownerId, garden.id);
+
+    expect(rows).toBe("Move or delete Tomatoes first.");
+    expect(columns).toBe("Move or delete Beans first.");
+    expect(status).toBe(409);
+    expect(unchanged).toMatchObject({ gridRows: 5, gridColumns: 5 });
+  });
+
+  it("lets a garden shrink exactly to fit its beds, and no further", async () => {
+    const ownerId = await fixtures.user();
+    const garden = await createGarden(ownerId, { name: "Back yard", gridRows: 5, gridColumns: 5 });
+    fixtures.trackGarden(garden.id);
+    await bedAt(garden.id, ownerId, "Corner", 2, 3);
+
+    const fits = await updateGarden(ownerId, garden.id, { gridRows: 2, gridColumns: 3 });
+    const tooSmall = await errorStatus(updateGarden(ownerId, garden.id, { gridColumns: 2 }));
+
+    expect(fits).toMatchObject({ gridRows: 2, gridColumns: 3 });
+    expect(tooSmall).toBe(409);
+  });
+});
+
+describe("deleteGarden", () => {
+  it("deletes a personal garden and its beds", async () => {
+    const ownerId = await fixtures.user();
+    const garden = await personal(ownerId);
+    const bed = await bedAt(garden.id, ownerId, "Tomatoes", 1, 1);
+
+    await deleteGarden(ownerId, garden.id);
+
+    expect(await errorStatus(getGarden(ownerId, garden.id))).toBe(404);
+    expect(await db.select().from(gardenBed).where(eq(gardenBed.id, bed.id))).toEqual([]);
+  });
+
+  it("lets a Manager and an Educator delete an organization garden, and refuses a Member", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const educatorId = await fixtures.user("Priya", "Nair");
+    await fixtures.member(organization.id, educatorId, "Educator");
+    const memberId = await fixtures.user("Sam", "Chen");
+    await fixtures.member(organization.id, memberId, "Member");
+    const first = await fixtures.organizationGarden(organization.id, managerId);
+    const second = await fixtures.organizationGarden(organization.id, managerId);
+
+    const asMember = await errorStatus(deleteGarden(memberId, first.id));
+    await deleteGarden(managerId, first.id);
+    await deleteGarden(educatorId, second.id);
+
+    expect(asMember).toBe(403);
+    expect(await errorStatus(getGarden(managerId, first.id))).toBe(404);
+    expect(await errorStatus(getGarden(managerId, second.id))).toBe(404);
+  });
+
+  it("goes by the organization role, so a garden override doesn't change who may delete", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const secondManagerId = await fixtures.user("Priya", "Nair");
+    const secondManager = await fixtures.member(organization.id, secondManagerId, "Manager");
+    const memberId = await fixtures.user("Sam", "Chen");
+    const member = await fixtures.member(organization.id, memberId, "Member");
+    const garden = await fixtures.organizationGarden(organization.id, managerId);
+    await setGardenPermission(db, organization.id, {
+      organizationMembershipId: secondManager.id,
+      gardenId: garden.id,
+      resourceRoleId: await roleId("Viewer"),
+    });
+    await setGardenPermission(db, organization.id, {
+      organizationMembershipId: member.id,
+      gardenId: garden.id,
+      resourceRoleId: await roleId("Manager"),
+    });
+
+    const asMember = await errorStatus(deleteGarden(memberId, garden.id));
+    await deleteGarden(secondManagerId, garden.id);
+
+    expect(asMember).toBe(403);
+    expect(await errorStatus(getGarden(managerId, garden.id))).toBe(404);
+  });
+
+  it("tells anyone who can't see the garden that it doesn't exist, and leaves it alone", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const removedId = await fixtures.user("Rex", "Removed");
+    await fixtures.member(organization.id, removedId, "Manager", "removed");
+    const outsiderId = await fixtures.user("Sue", "Stranger");
+    const orgGarden = await fixtures.organizationGarden(organization.id, managerId);
+    const ownersGarden = await personal(managerId);
+
+    const statuses = await Promise.all([
+      errorStatus(deleteGarden(removedId, orgGarden.id)),
+      errorStatus(deleteGarden(outsiderId, orgGarden.id)),
+      errorStatus(deleteGarden(outsiderId, ownersGarden.id)),
+      errorStatus(deleteGarden(outsiderId, MISSING_ID)),
+    ]);
+
+    expect(statuses).toEqual([404, 404, 404, 404]);
+    expect((await getGarden(managerId, orgGarden.id)).id).toBe(orgGarden.id);
+    expect((await getGarden(managerId, ownersGarden.id)).id).toBe(ownersGarden.id);
+  });
+
+  it("says 404 when the garden is already gone", async () => {
+    const ownerId = await fixtures.user();
+    const garden = await personal(ownerId);
+    await deleteGarden(ownerId, garden.id);
+
+    expect(await errorStatus(deleteGarden(ownerId, garden.id))).toBe(404);
   });
 });

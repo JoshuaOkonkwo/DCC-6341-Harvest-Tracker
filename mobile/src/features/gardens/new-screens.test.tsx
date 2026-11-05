@@ -27,8 +27,39 @@ describe("NewGardenScreen", () => {
     await fireEvent.changeText(screen.getByLabelText("Description"), "By the shed");
     await fireEvent.press(screen.getByRole("button", { name: "Create garden" }));
 
-    expect(createGarden).toHaveBeenCalledWith({ name: "Back yard", description: "By the shed" });
+    expect(createGarden).toHaveBeenCalledWith({
+      name: "Back yard",
+      description: "By the shed",
+      gridRows: 5,
+      gridColumns: 5,
+    });
     expect(mockReplace).toHaveBeenCalledWith("/gardens/g-new");
+  });
+
+  it("creates the garden with the grid size the person chose", async () => {
+    createGarden.mockResolvedValue({ id: "g-new" } as never);
+    await render(<NewGardenScreen />);
+
+    expect(screen.getByLabelText("Rows").props.value).toBe("5");
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Back yard");
+    await fireEvent.changeText(screen.getByLabelText("Rows"), "4");
+    await fireEvent.changeText(screen.getByLabelText("Columns"), "13");
+    await fireEvent.press(screen.getByRole("button", { name: "Create garden" }));
+
+    expect(createGarden).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Back yard", gridRows: 4, gridColumns: 13 }),
+    );
+  });
+
+  it("explains a grid size that doesn't fit instead of calling the server", async () => {
+    await render(<NewGardenScreen />);
+
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Back yard");
+    await fireEvent.changeText(screen.getByLabelText("Columns"), "14");
+    await fireEvent.press(screen.getByRole("button", { name: "Create garden" }));
+
+    expect(screen.getByText("Enter a number of columns from 1 to 13.")).toBeTruthy();
+    expect(createGarden).not.toHaveBeenCalled();
   });
 
   it("creates an organization's garden when opened from the organization", async () => {
@@ -43,6 +74,8 @@ describe("NewGardenScreen", () => {
       name: "North plot",
       description: undefined,
       organizationId: "o-1",
+      gridRows: 5,
+      gridColumns: 5,
     });
     expect(mockReplace).toHaveBeenCalledWith("/gardens/g-org");
   });
@@ -81,19 +114,55 @@ describe("NewGardenScreen", () => {
 });
 
 describe("NewGardenBedScreen", () => {
-  it("adds a bed to the garden and opens it", async () => {
+  it("puts the bed in the cell it was opened for, and says so", async () => {
     createGardenBed.mockResolvedValue({ id: "b-new" } as never);
+    await render(<NewGardenBedScreen gardenId="g-1" row={2} column={3} />);
+
+    expect(screen.getByText("This bed will go in row 2, column 3.")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Bed A");
+    await fireEvent.press(screen.getByRole("button", { name: "Add bed" }));
+
+    expect(createGardenBed).toHaveBeenCalledWith("g-1", {
+      name: "Bed A",
+      description: undefined,
+      gridRow: 2,
+      gridColumn: 3,
+    });
+    expect(mockReplace).toHaveBeenCalledWith("/garden-beds/b-new");
+  });
+
+  it("asks for a cell instead of showing a form when it was opened without one", async () => {
     await render(<NewGardenBedScreen gardenId="g-1" />);
+
+    expect(
+      screen.getByText("Choose an empty square on the garden's grid to add a bed there."),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Name")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add bed" })).toBeNull();
+    expect(createGardenBed).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the garden's grid from there", async () => {
+    await render(<NewGardenBedScreen gardenId="g-1" />);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Go to the garden" }));
+
+    expect(mockReplace).toHaveBeenCalledWith("/gardens/g-1");
+  });
+
+  it("stays on the form, with the reason, when someone else took the cell", async () => {
+    createGardenBed.mockRejectedValue(new Error("That spot already has a bed."));
+    await render(<NewGardenBedScreen gardenId="g-1" row={1} column={1} />);
 
     await fireEvent.changeText(screen.getByLabelText("Name"), "Bed A");
     await fireEvent.press(screen.getByRole("button", { name: "Add bed" }));
 
-    expect(createGardenBed).toHaveBeenCalledWith("g-1", { name: "Bed A", description: undefined });
-    expect(mockReplace).toHaveBeenCalledWith("/garden-beds/b-new");
+    expect(await screen.findByText("That spot already has a bed.")).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it("explains a missing name, naming the bed", async () => {
-    await render(<NewGardenBedScreen gardenId="g-1" />);
+    await render(<NewGardenBedScreen gardenId="g-1" row={1} column={1} />);
 
     await fireEvent.press(screen.getByRole("button", { name: "Add bed" }));
 
@@ -102,7 +171,7 @@ describe("NewGardenBedScreen", () => {
   });
 
   it("goes back on Cancel", async () => {
-    await render(<NewGardenBedScreen gardenId="g-1" />);
+    await render(<NewGardenBedScreen gardenId="g-1" row={1} column={1} />);
 
     await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
 

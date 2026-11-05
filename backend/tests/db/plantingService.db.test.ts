@@ -6,7 +6,6 @@ import { PHOTO_BUCKET } from "../../src/lib/photoStorage.js";
 import { supabaseAdmin } from "../../src/lib/supabase.js";
 import { setGardenPermission } from "../../src/repositories/gardenPermissionRepository.js";
 import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.js";
-import { createGardenBed } from "../../src/services/gardenBedService.js";
 import { createGarden } from "../../src/services/gardenService.js";
 import { attachPhoto, startPhotoUpload } from "../../src/services/photoService.js";
 import {
@@ -17,6 +16,7 @@ import {
   listUnits,
   updatePlanting,
 } from "../../src/services/plantingService.js";
+import { addBed } from "./support/beds.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 
@@ -84,7 +84,7 @@ async function personalSetup() {
   const ownerId = await fixtures.user("Maya", "Lopez");
   const garden = await createGarden(ownerId, { name: "Back yard" });
   fixtures.trackGarden(garden.id);
-  const bed = await createGardenBed(ownerId, garden.id, { name: "Bed A" });
+  const bed = await addBed(ownerId, garden.id, { name: "Bed A" });
   return { ownerId, garden, bed };
 }
 
@@ -108,7 +108,7 @@ async function organizationSetup() {
     gardenId: garden.id,
     resourceRoleId: await roleId("Contributor"),
   });
-  const bed = await createGardenBed(managerId, garden.id, { name: "Bed A" });
+  const bed = await addBed(managerId, garden.id, { name: "Bed A" });
   return {
     organizationId: organization.id,
     managerId,
@@ -241,7 +241,7 @@ describe("listPlantings", () => {
 
   it("only lists the bed asked about", async () => {
     const { ownerId, garden, bed } = await personalSetup();
-    const other = await createGardenBed(ownerId, garden.id, { name: "Bed B" });
+    const other = await addBed(ownerId, garden.id, { name: "Bed B" });
     await plant(ownerId, other.id);
 
     expect((await listPlantings(ownerId, bed.id, PAGE)).items).toEqual([]);
@@ -449,7 +449,7 @@ describe("listUnits", () => {
     const { ownerId, bed } = await personalSetup();
     const otherGarden = await createGarden(ownerId, { name: "Allotment" });
     fixtures.trackGarden(otherGarden.id);
-    const otherBed = await createGardenBed(ownerId, otherGarden.id, { name: "Plot 1" });
+    const otherBed = await addBed(ownerId, otherGarden.id, { name: "Plot 1" });
     await plant(ownerId, bed.id, { initialQuantityUnit: "seeds" });
     await plant(ownerId, otherBed.id, { initialQuantityUnit: "Seeds" });
     await plant(ownerId, otherBed.id, { initialQuantityUnit: "slips" });
@@ -473,8 +473,8 @@ describe("listUnits", () => {
       gardenId: hidden.id,
       resourceRoleId: await roleId("Student"),
     });
-    const visibleBed = await createGardenBed(managerId, visible.id, { name: "V" });
-    const hiddenBed = await createGardenBed(managerId, hidden.id, { name: "H" });
+    const visibleBed = await addBed(managerId, visible.id, { name: "V" });
+    const hiddenBed = await addBed(managerId, hidden.id, { name: "H" });
     await plant(managerId, visibleBed.id, { initialQuantityUnit: "crowns" });
     await plant(managerId, hiddenBed.id, { initialQuantityUnit: "secret units" });
 

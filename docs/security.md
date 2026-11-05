@@ -26,6 +26,7 @@ Access to organization gardens is decided by roles and capabilities, defined in 
 - Per-garden, per-bed, and per-planting permission rows override a member's role for specific resources.
 - The full precedence is the [authorization rule](data-model.md#authorization-rule).
 - Only roles with `manage_members` can see and change memberships, roles, and invites, or edit organization settings such as the member limit. Only roles with `manage_permissions` can see and change which gardens a member can access. `manage_roles` is kept for custom roles, which don't exist yet.
+- Editing or deleting a garden itself is not a capability: it goes by role. Only the owner of a personal garden, or an active member whose built-in role is Manager or Educator, may do it, and garden overrides don't change that. Deleting a garden also deletes everything under it, including the stored photo files, so it asks for confirmation in the app.
 - Only `active` memberships grant access. Removing a member or changing their role takes effect on their next request. Their past records stay attributed to them but grant no further access.
 
 ### Classrooms

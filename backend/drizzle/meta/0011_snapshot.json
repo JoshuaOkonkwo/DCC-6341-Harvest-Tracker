@@ -1,5 +1,5 @@
 {
-  "id": "2fe6537b-478c-44fa-aa7f-258b25dee123",
+  "id": "f5d2f88e-6d9e-47f9-97cd-e08e98a23fbf",
   "prevId": "bdc50fee-8638-407c-8b72-672aa447e142",
   "version": "7",
   "dialect": "postgresql",
@@ -413,6 +413,20 @@
           "primaryKey": false,
           "notNull": false
         },
+        "grid_rows": {
+          "name": "grid_rows",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 5
+        },
+        "grid_columns": {
+          "name": "grid_columns",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 5
+        },
         "created_by_user_id": {
           "name": "created_by_user_id",
           "type": "uuid",
@@ -514,6 +528,10 @@
         "garden_exactly_one_owner_check": {
           "name": "garden_exactly_one_owner_check",
           "value": "num_nonnulls(\"garden\".\"owner_user_id\", \"garden\".\"organization_id\") = 1"
+        },
+        "garden_grid_size_check": {
+          "name": "garden_grid_size_check",
+          "value": "\"garden\".\"grid_rows\" between 1 and 13\n        and \"garden\".\"grid_columns\" between 1 and 13"
         }
       },
       "isRLSEnabled": true
@@ -1361,66 +1379,6 @@
           ]
         }
       },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.rate_limit_counter": {
-      "name": "rate_limit_counter",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "action": {
-          "name": "action",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "window_started_at": {
-          "name": "window_started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "rate_limit_counter_user_id_profile_id_fk": {
-          "name": "rate_limit_counter_user_id_profile_id_fk",
-          "tableFrom": "rate_limit_counter",
-          "tableTo": "profile",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "rate_limit_counter_user_id_action_pk": {
-          "name": "rate_limit_counter_user_id_action_pk",
-          "columns": [
-            "user_id",
-            "action"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": true

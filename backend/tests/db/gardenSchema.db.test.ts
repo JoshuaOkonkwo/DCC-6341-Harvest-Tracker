@@ -52,6 +52,11 @@ async function pgErrorCode(promise: Promise<unknown>) {
   return undefined;
 }
 
+// A bed's cell in its garden's grid.
+function cell(gridRow: number, gridColumn: number) {
+  return { gridRow, gridColumn };
+}
+
 afterEach(async () => {
   // Gardens first (this cascades to their beds), because a profile can't be deleted while a
   // garden still references it.
@@ -114,8 +119,8 @@ describe("garden beds", () => {
     const beds = await db
       .insert(gardenBed)
       .values([
-        { gardenId: personalGarden.id, name: "Bed A", createdByUserId: userId },
-        { gardenId: personalGarden.id, name: "Bed A", createdByUserId: userId },
+        { gardenId: personalGarden.id, name: "Bed A", ...cell(1, 1), createdByUserId: userId },
+        { gardenId: personalGarden.id, name: "Bed A", ...cell(1, 2), createdByUserId: userId },
       ])
       .returning();
 
@@ -130,7 +135,12 @@ describe("garden beds", () => {
     const personalGarden = await createPersonalGarden(userId);
     const [first] = await db
       .insert(gardenBed)
-      .values({ gardenId: personalGarden.id, name: "Bed A", createdByUserId: userId })
+      .values({
+        gardenId: personalGarden.id,
+        name: "Bed A",
+        ...cell(1, 1),
+        createdByUserId: userId,
+      })
       .returning();
     const uniqueViolation = "23505";
 
@@ -138,6 +148,7 @@ describe("garden beds", () => {
       db.insert(gardenBed).values({
         gardenId: personalGarden.id,
         name: "Bed B",
+        ...cell(1, 2),
         qrIdentifier: first?.qrIdentifier,
         createdByUserId: userId,
       }),
@@ -156,6 +167,7 @@ describe("garden beds", () => {
       db.insert(gardenBed).values({
         gardenId: personalGarden.id,
         name: "Bed A",
+        ...cell(1, 1),
         qrIdentifier: sql`null`,
         createdByUserId: userId,
       }),
@@ -169,7 +181,12 @@ describe("garden beds", () => {
     const personalGarden = await createPersonalGarden(userId);
     const [bed] = await db
       .insert(gardenBed)
-      .values({ gardenId: personalGarden.id, name: "Bed A", createdByUserId: userId })
+      .values({
+        gardenId: personalGarden.id,
+        name: "Bed A",
+        ...cell(1, 1),
+        createdByUserId: userId,
+      })
       .returning();
     if (!bed) throw new Error("Failed to create test bed");
 
@@ -182,34 +199,30 @@ describe("garden beds", () => {
 
 describe("garden bed grid positions", () => {
   const checkViolation = "23514";
+  const notNullViolation = "23502";
   const uniqueViolation = "23505";
 
-  it("are empty until a bed is placed", async () => {
+  it("belong to every bed, so a bed made without a row or a column is refused", async () => {
     const userId = await createUser();
     const personalGarden = await createPersonalGarden(userId);
+    const insertWithout = (position: Record<string, unknown>) =>
+      pgErrorCode(
+        db.insert(gardenBed).values({
+          gardenId: personalGarden.id,
+          name: "Bed A",
+          ...position,
+          createdByUserId: userId,
+        } as typeof gardenBed.$inferInsert),
+      );
 
-    const [bed] = await db
-      .insert(gardenBed)
-      .values({ gardenId: personalGarden.id, name: "Bed A", createdByUserId: userId })
-      .returning();
+    const codes = await Promise.all([
+      insertWithout({}),
+      insertWithout({ gridRow: 1 }),
+      insertWithout({ gridColumn: 1 }),
+      insertWithout({ gridRow: null, gridColumn: null }),
+    ]);
 
-    expect(bed?.gridRow).toBeNull();
-    expect(bed?.gridColumn).toBeNull();
-  });
-
-  it("let any number of unplaced beds share a garden", async () => {
-    const userId = await createUser();
-    const personalGarden = await createPersonalGarden(userId);
-
-    const beds = await db
-      .insert(gardenBed)
-      .values([
-        { gardenId: personalGarden.id, name: "Bed A", createdByUserId: userId },
-        { gardenId: personalGarden.id, name: "Bed B", createdByUserId: userId },
-      ])
-      .returning();
-
-    expect(beds).toHaveLength(2);
+    expect(codes).toEqual([notNullViolation, notNullViolation, notNullViolation, notNullViolation]);
   });
 
   it("can't put two beds in the same cell of one garden", async () => {
@@ -218,8 +231,7 @@ describe("garden bed grid positions", () => {
     await db.insert(gardenBed).values({
       gardenId: personalGarden.id,
       name: "Bed A",
-      gridRow: 2,
-      gridColumn: 3,
+      ...cell(2, 3),
       createdByUserId: userId,
     });
 
@@ -227,8 +239,7 @@ describe("garden bed grid positions", () => {
       db.insert(gardenBed).values({
         gardenId: personalGarden.id,
         name: "Bed B",
-        gridRow: 2,
-        gridColumn: 3,
+        ...cell(2, 3),
         createdByUserId: userId,
       }),
     );
@@ -244,8 +255,8 @@ describe("garden bed grid positions", () => {
     const beds = await db
       .insert(gardenBed)
       .values([
-        { gardenId: first.id, name: "Bed A", gridRow: 1, gridColumn: 1, createdByUserId: userId },
-        { gardenId: second.id, name: "Bed A", gridRow: 1, gridColumn: 1, createdByUserId: userId },
+        { gardenId: first.id, name: "Bed A", ...cell(1, 1), createdByUserId: userId },
+        { gardenId: second.id, name: "Bed A", ...cell(1, 1), createdByUserId: userId },
       ])
       .returning();
 
@@ -253,9 +264,10 @@ describe("garden bed grid positions", () => {
   });
 
   it.each([
-    ["a row without a column", { gridRow: 1 }],
-    ["a column without a row", { gridColumn: 1 }],
-  ])("must set row and column together, so %s is refused", async (_label, position) => {
+    ["row 0", cell(0, 1)],
+    ["column 0", cell(1, 0)],
+    ["a negative row", cell(-1, 1)],
+  ])("start at 1, so %s is refused", async (_label, position) => {
     const userId = await createUser();
     const personalGarden = await createPersonalGarden(userId);
 
@@ -270,23 +282,50 @@ describe("garden bed grid positions", () => {
 
     expect(code).toBe(checkViolation);
   });
+});
+
+describe("garden grid size", () => {
+  const checkViolation = "23514";
+
+  async function insertGarden(userId: string, size: { gridRows?: number; gridColumns?: number }) {
+    const [created] = await db
+      .insert(garden)
+      .values({ ownerUserId: userId, name: "Back yard", createdByUserId: userId, ...size })
+      .returning();
+    if (created) createdGardenIds.push(created.id);
+    return created;
+  }
+
+  it("is 5 by 5 unless the garden says otherwise", async () => {
+    const userId = await createUser();
+
+    const created = await insertGarden(userId, {});
+
+    expect(created).toMatchObject({ gridRows: 5, gridColumns: 5 });
+  });
 
   it.each([
-    ["row 0", { gridRow: 0, gridColumn: 1 }],
-    ["column 0", { gridRow: 1, gridColumn: 0 }],
-    ["a negative row", { gridRow: -1, gridColumn: 1 }],
-  ])("start at 1, so %s is refused", async (_label, position) => {
+    ["the smallest grid", { gridRows: 1, gridColumns: 1 }],
+    ["the largest grid", { gridRows: 13, gridColumns: 13 }],
+    ["a grid that isn't square", { gridRows: 4, gridColumns: 6 }],
+  ])("allows %s", async (_label, size) => {
     const userId = await createUser();
-    const personalGarden = await createPersonalGarden(userId);
 
-    const code = await pgErrorCode(
-      db.insert(gardenBed).values({
-        gardenId: personalGarden.id,
-        name: "Bed A",
-        ...position,
-        createdByUserId: userId,
-      }),
-    );
+    const created = await insertGarden(userId, size);
+
+    expect(created).toMatchObject(size);
+  });
+
+  it.each([
+    ["no rows", { gridRows: 0 }],
+    ["more rows than the largest grid", { gridRows: 14 }],
+    ["no columns", { gridColumns: 0 }],
+    ["more columns than the largest grid", { gridColumns: 14 }],
+    ["a negative size", { gridRows: -1 }],
+  ])("refuses %s", async (_label, size) => {
+    const userId = await createUser();
+
+    const code = await pgErrorCode(insertGarden(userId, size));
 
     expect(code).toBe(checkViolation);
   });

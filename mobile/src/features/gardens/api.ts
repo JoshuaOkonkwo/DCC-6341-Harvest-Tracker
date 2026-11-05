@@ -31,22 +31,45 @@ export function getGarden(gardenId: string) {
 }
 
 // A personal garden, or an organization's when organizationId is given. Creating one for an
-// organization takes manage_members there.
+// organization takes manage_members there. gridRows and gridColumns are the size of its grid.
 export function createGarden(input: {
   name: string;
   description?: string;
   organizationId?: string;
+  gridRows: number;
+  gridColumns: number;
 }) {
   return apiRequest<Garden>("/gardens", { method: "POST", body: input });
 }
 
-export function listGardenBeds(gardenId: string, options: { cursor?: string } = {}) {
+// A field left out stays as it is. A null description clears it. A garden can't shrink past a bed
+// that has been placed on it: the API says which bed to move or delete first.
+export function updateGarden(
+  gardenId: string,
+  changes: { name?: string; description?: string | null; gridRows?: number; gridColumns?: number },
+) {
+  return apiRequest<Garden>(`/gardens/${gardenId}`, { method: "PATCH", body: changes });
+}
+
+// Deletes the garden, its beds, and everything recorded in them.
+export function deleteGarden(gardenId: string) {
+  return apiRequest<void>(`/gardens/${gardenId}`, { method: "DELETE" });
+}
+
+export function listGardenBeds(
+  gardenId: string,
+  options: { cursor?: string; limit?: number } = {},
+) {
   return apiRequest<Page<GardenBed>>(`/gardens/${gardenId}/garden-beds`, {
-    query: { cursor: options.cursor },
+    query: { cursor: options.cursor, limit: options.limit },
   });
 }
 
-export function createGardenBed(gardenId: string, input: { name: string; description?: string }) {
+// gridRow and gridColumn are the cell of the garden's grid the bed goes in.
+export function createGardenBed(
+  gardenId: string,
+  input: { name: string; description?: string; gridRow: number; gridColumn: number },
+) {
   return apiRequest<GardenBedDetail>(`/gardens/${gardenId}/garden-beds`, {
     method: "POST",
     body: input,
@@ -63,10 +86,16 @@ export function getGardenBedByQrIdentifier(qrIdentifier: string) {
   return apiRequest<GardenBedDetail>(`/garden-beds/qr/${encodeURIComponent(qrIdentifier)}`);
 }
 
-// A field left out stays as it is. A null description clears it.
+// A field left out stays as it is. A null description clears it. gridRow and gridColumn are given
+// together, to move the bed to another cell.
 export function updateGardenBed(
   gardenBedId: string,
-  changes: { name?: string; description?: string | null },
+  changes: {
+    name?: string;
+    description?: string | null;
+    gridRow?: number;
+    gridColumn?: number;
+  },
 ) {
   return apiRequest<GardenBedDetail>(`/garden-beds/${gardenBedId}`, {
     method: "PATCH",

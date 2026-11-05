@@ -9,6 +9,8 @@ describe("garden endpoints require authentication", () => {
     ["post", "/api/v1/gardens"],
     ["get", "/api/v1/gardens"],
     ["get", `/api/v1/gardens/${ID}`],
+    ["patch", `/api/v1/gardens/${ID}`],
+    ["delete", `/api/v1/gardens/${ID}`],
     ["post", `/api/v1/gardens/${ID}/garden-beds`],
     ["get", `/api/v1/gardens/${ID}/garden-beds`],
     ["get", `/api/v1/garden-beds/${ID}`],
