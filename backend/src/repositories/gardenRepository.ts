@@ -26,8 +26,6 @@ export type NewGarden = {
   ownerUserId?: string;
   organizationId?: string;
   isPublic?: boolean;
-  gridRows?: number;
-  gridColumns?: number;
   createdByUserId: string;
 };
 
@@ -37,12 +35,8 @@ export async function insertGarden(executor: Executor, input: NewGarden) {
   return created;
 }
 
-// lock holds the garden row until the transaction ends. A change to the garden's size takes "update"
-// and a bed that is being placed takes "share", so a bed can't land in a cell a resize just removed.
-// Call it inside a transaction.
-export async function findGarden(executor: Executor, gardenId: string, lock?: "update" | "share") {
-  const query = executor.select().from(garden).where(eq(garden.id, gardenId));
-  const [found] = lock ? await query.for(lock) : await query;
+export async function findGarden(executor: Executor, gardenId: string) {
+  const [found] = await executor.select().from(garden).where(eq(garden.id, gardenId));
   return found;
 }
 
@@ -60,8 +54,6 @@ export type GardenChanges = {
   name?: string;
   description?: string | null;
   isPublic?: boolean;
-  gridRows?: number;
-  gridColumns?: number;
 };
 
 export async function patchGarden(executor: Executor, gardenId: string, changes: GardenChanges) {
@@ -189,8 +181,6 @@ export async function listGardensVisibleTo(
       ownerUserId: garden.ownerUserId,
       organizationId: garden.organizationId,
       isPublic: garden.isPublic,
-      gridRows: garden.gridRows,
-      gridColumns: garden.gridColumns,
       createdByUserId: garden.createdByUserId,
       createdAt: garden.createdAt,
       updatedAt: garden.updatedAt,

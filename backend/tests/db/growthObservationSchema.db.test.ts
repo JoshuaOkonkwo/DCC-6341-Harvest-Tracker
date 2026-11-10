@@ -10,6 +10,7 @@ import {
   observationMeasurement,
   planting,
 } from "../../src/db/schema/index.js";
+import { nextCell } from "./support/beds.js";
 import { createFixtures } from "./support/fixtures.js";
 
 const fixtures = createFixtures();
@@ -32,8 +33,6 @@ async function plantingSetup() {
     .values({
       gardenId: personalGarden.id,
       name: "Bed A",
-      gridRow: 1,
-      gridColumn: 1,
       createdByUserId: userId,
     })
     .returning();
@@ -42,6 +41,7 @@ async function plantingSetup() {
     .insert(planting)
     .values({
       gardenBedId: bed.id,
+      ...nextCell(bed.id),
       cropName: "Tomato",
       plantedAt: new Date("2026-03-15T12:00:00Z"),
       initialQuantity: "6",

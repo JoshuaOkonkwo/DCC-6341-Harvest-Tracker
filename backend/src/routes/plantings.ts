@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
-import { nameField } from "../lib/fieldRules.js";
+import { gridPositionField, nameField } from "../lib/fieldRules.js";
 import { pageOf, parseBody, parseId, parsePage } from "../lib/requestInput.js";
 import { requireSomeField } from "../lib/validation.js";
 import {
@@ -10,6 +10,8 @@ import {
   getPlanting,
   listPlantings,
   listUnits,
+  MAX_MOVES,
+  movePlantings,
   updatePlanting,
 } from "../services/plantingService.js";
 
@@ -38,19 +40,47 @@ const createPlantingBody = z.strictObject({
   initialQuantity,
   initialQuantityUnit,
   notes: notes.optional(),
+  gridRow: gridPositionField,
+  gridColumn: gridPositionField,
 });
 
-// Every field is optional, but at least one must be sent. null clears variety and notes.
+// Every field is optional, but at least one must be sent. null clears variety and notes. The row and
+// column move the planting to another cell, so they are given together. status "completed"
+// finishes it, which frees its cell; "active" reopens it.
 const updatePlantingBody = requireSomeField(
-  z.strictObject({
-    cropName: nameField.optional(),
-    variety: variety.nullable().optional(),
-    plantedAt: plantedAt.optional(),
-    initialQuantity: initialQuantity.optional(),
-    initialQuantityUnit: initialQuantityUnit.optional(),
-    notes: notes.nullable().optional(),
-  }),
+  z
+    .strictObject({
+      cropName: nameField.optional(),
+      variety: variety.nullable().optional(),
+      plantedAt: plantedAt.optional(),
+      initialQuantity: initialQuantity.optional(),
+      initialQuantityUnit: initialQuantityUnit.optional(),
+      notes: notes.nullable().optional(),
+      gridRow: gridPositionField.optional(),
+      gridColumn: gridPositionField.optional(),
+      status: z.enum(["active", "completed"]).optional(),
+    })
+    .refine((body) => (body.gridRow === undefined) === (body.gridColumn === undefined), {
+      message: "Give both gridRow and gridColumn, or neither",
+    }),
 );
+
+// Moves several plantings at once. Each planting appears once.
+const moveBody = z.strictObject({
+  moves: z
+    .array(
+      z.strictObject({
+        plantingId: z.uuid(),
+        gridRow: gridPositionField,
+        gridColumn: gridPositionField,
+      }),
+    )
+    .min(1)
+    .max(MAX_MOVES)
+    .refine((moves) => new Set(moves.map((m) => m.plantingId)).size === moves.length, {
+      message: "Give each planting once",
+    }),
+});
 
 const router = Router();
 
@@ -66,6 +96,13 @@ router.post("/garden-beds/:gardenBedId/plantings", async (req, res) => {
   const gardenBedId = parseId(req.params.gardenBedId, "garden bed id");
   const body = parseBody(createPlantingBody, req.body, "Invalid planting details");
   res.status(201).json(await createPlanting(userId, gardenBedId, body));
+});
+
+router.patch("/garden-beds/:gardenBedId/planting-positions", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const gardenBedId = parseId(req.params.gardenBedId, "garden bed id");
+  const { moves } = parseBody(moveBody, req.body, "Invalid planting moves");
+  res.json(pageOf(await movePlantings(userId, gardenBedId, moves), null));
 });
 
 // Units already used for planting quantities, to suggest when adding a planting to this bed.

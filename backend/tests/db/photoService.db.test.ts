@@ -14,7 +14,7 @@ import {
   listPhotos,
   startPhotoUpload,
 } from "../../src/services/photoService.js";
-import { addBed } from "./support/beds.js";
+import { addBed, nextCell } from "./support/beds.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 
@@ -63,6 +63,7 @@ async function addPlanting(bedId: string, userId: string) {
     .insert(planting)
     .values({
       gardenBedId: bedId,
+      ...nextCell(bedId),
       cropName: "Tomato",
       plantedAt: new Date("2026-03-15T12:00:00Z"),
       initialQuantity: "6",

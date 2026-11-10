@@ -18,6 +18,7 @@ import {
   updateGarden,
 } from "../../src/services/gardenService.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
+import { addBed } from "./support/beds.js";
 import { createFixtures } from "./support/fixtures.js";
 
 const fixtures = createFixtures();
@@ -126,23 +127,6 @@ describe("createGarden", () => {
     );
 
     expect([asMember, asOutsider, unknown]).toEqual([403, 404, 404]);
-  });
-
-  it("keeps the grid size it is given", async () => {
-    const userId = await fixtures.user();
-
-    const created = await createGarden(userId, { name: "Herbs", gridRows: 4, gridColumns: 6 });
-    fixtures.trackGarden(created.id);
-
-    expect(created).toMatchObject({ gridRows: 4, gridColumns: 6 });
-  });
-
-  it("makes a garden 5 by 5 when no size is given", async () => {
-    const userId = await fixtures.user();
-
-    const created = await personal(userId);
-
-    expect(created).toMatchObject({ gridRows: 5, gridColumns: 5 });
   });
 });
 
@@ -318,18 +302,6 @@ describe("getGarden", () => {
   });
 });
 
-describe("listGardens: grid size", () => {
-  it("includes each garden's grid size, like a single garden does", async () => {
-    const ownerId = await fixtures.user();
-    const created = await createGarden(ownerId, { name: "Herbs", gridRows: 4, gridColumns: 7 });
-    fixtures.trackGarden(created.id);
-
-    const listed = await listGardens(ownerId, { limit: 10 });
-
-    expect(listed.items[0]).toMatchObject({ id: created.id, gridRows: 4, gridColumns: 7 });
-  });
-});
-
 describe("listGardens", () => {
   it("lists the caller's personal gardens and the organization gardens they can view, and nothing else", async () => {
     const { organization, managerId } = await organizationSetup();
@@ -497,25 +469,10 @@ describe("listGardens: one organization", () => {
   });
 });
 
-async function bedAt(
-  gardenId: string,
-  createdByUserId: string,
-  name: string,
-  row: number,
-  col: number,
-) {
-  const [bed] = await db
-    .insert(gardenBed)
-    .values({ gardenId, name, gridRow: row, gridColumn: col, createdByUserId })
-    .returning();
-  if (!bed) throw new Error("Failed to create test bed");
-  return bed;
-}
-
 describe("updateGarden", () => {
   it("renames a garden and changes its description, leaving everything else alone", async () => {
     const ownerId = await fixtures.user();
-    const garden = await createGarden(ownerId, { name: "Back yard", gridRows: 4, gridColumns: 6 });
+    const garden = await createGarden(ownerId, { name: "Back yard" });
     fixtures.trackGarden(garden.id);
 
     const updated = await updateGarden(ownerId, garden.id, {
@@ -527,8 +484,6 @@ describe("updateGarden", () => {
       id: garden.id,
       name: "Front yard",
       description: "By the road",
-      gridRows: 4,
-      gridColumns: 6,
     });
     expect(updated.capabilities).toContain("edit_garden");
   });
@@ -635,57 +590,13 @@ describe("updateGarden", () => {
 
     expect(statuses).toEqual([404, 404, 404, 404, 404]);
   });
-
-  it("resizes a garden, shrinking it as far as its beds allow", async () => {
-    const ownerId = await fixtures.user();
-    const garden = await createGarden(ownerId, { name: "Back yard", gridRows: 5, gridColumns: 5 });
-    fixtures.trackGarden(garden.id);
-    await bedAt(garden.id, ownerId, "Tomatoes", 3, 2);
-
-    const grown = await updateGarden(ownerId, garden.id, { gridRows: 8, gridColumns: 9 });
-    const exact = await updateGarden(ownerId, garden.id, { gridRows: 3, gridColumns: 2 });
-
-    expect(grown).toMatchObject({ gridRows: 8, gridColumns: 9 });
-    expect(exact).toMatchObject({ gridRows: 3, gridColumns: 2 });
-  });
-
-  it("refuses to shrink below a placed bed, naming the bed", async () => {
-    const ownerId = await fixtures.user();
-    const garden = await createGarden(ownerId, { name: "Back yard", gridRows: 5, gridColumns: 5 });
-    fixtures.trackGarden(garden.id);
-    await bedAt(garden.id, ownerId, "Tomatoes", 4, 1);
-    await bedAt(garden.id, ownerId, "Beans", 1, 5);
-
-    const rows = await errorMessage(updateGarden(ownerId, garden.id, { gridRows: 3 }));
-    const columns = await errorMessage(updateGarden(ownerId, garden.id, { gridColumns: 4 }));
-    const status = await errorStatus(updateGarden(ownerId, garden.id, { gridRows: 3 }));
-    const unchanged = await getGarden(ownerId, garden.id);
-
-    expect(rows).toBe("Move or delete Tomatoes first.");
-    expect(columns).toBe("Move or delete Beans first.");
-    expect(status).toBe(409);
-    expect(unchanged).toMatchObject({ gridRows: 5, gridColumns: 5 });
-  });
-
-  it("lets a garden shrink exactly to fit its beds, and no further", async () => {
-    const ownerId = await fixtures.user();
-    const garden = await createGarden(ownerId, { name: "Back yard", gridRows: 5, gridColumns: 5 });
-    fixtures.trackGarden(garden.id);
-    await bedAt(garden.id, ownerId, "Corner", 2, 3);
-
-    const fits = await updateGarden(ownerId, garden.id, { gridRows: 2, gridColumns: 3 });
-    const tooSmall = await errorStatus(updateGarden(ownerId, garden.id, { gridColumns: 2 }));
-
-    expect(fits).toMatchObject({ gridRows: 2, gridColumns: 3 });
-    expect(tooSmall).toBe(409);
-  });
 });
 
 describe("deleteGarden", () => {
   it("deletes a personal garden and its beds", async () => {
     const ownerId = await fixtures.user();
     const garden = await personal(ownerId);
-    const bed = await bedAt(garden.id, ownerId, "Tomatoes", 1, 1);
+    const bed = await addBed(ownerId, garden.id, { name: "Tomatoes" });
 
     await deleteGarden(ownerId, garden.id);
 

@@ -1,9 +1,7 @@
 import { httpError } from "../lib/httpError.js";
 import { PHOTO_BUCKET, removePhotoFiles } from "../lib/photoStorage.js";
 import { inTransaction } from "../repositories/executor.js";
-import { findBedOutsideGrid } from "../repositories/gardenBedRepository.js";
 import {
-  findGarden,
   insertGarden,
   listGardensVisibleTo,
   patchGarden,
@@ -33,8 +31,6 @@ export async function createGarden(
     description?: string;
     organizationId?: string;
     isPublic?: boolean;
-    gridRows?: number;
-    gridColumns?: number;
   },
 ) {
   return inTransaction(async (tx) => {
@@ -50,8 +46,6 @@ export async function createGarden(
       name: input.name,
       description: input.description,
       isPublic: input.isPublic,
-      gridRows: input.gridRows,
-      gridColumns: input.gridColumns,
       ownerUserId: input.organizationId ? undefined : userId,
       organizationId: input.organizationId,
       createdByUserId: userId,
@@ -72,9 +66,7 @@ export async function getGarden(userId: string, gardenId: string) {
   });
 }
 
-// Renames a garden, changes its description or whether it's public, or resizes its grid. Takes
-// edit_garden. A garden can't shrink past a bed that sits in a cell it would lose: the person is
-// told which bed to move or delete first.
+// Renames a garden, or changes its description or whether it's public. Takes edit_garden.
 export async function updateGarden(userId: string, gardenId: string, changes: GardenChanges) {
   return inTransaction(async (tx) => {
     const { capabilities } = await requireGardenCapability(tx, {
@@ -83,18 +75,7 @@ export async function updateGarden(userId: string, gardenId: string, changes: Ga
       capability: "edit_garden",
       denied: "You do not have permission to change this garden.",
     });
-    // Only now, once the caller is known to be allowed, is the garden row held, so someone who may
-    // not touch it can't make everyone else wait. A bed being placed takes the same row, so it
-    // can't land in a cell this resize is taking away. The size is read again under the lock.
-    const garden = await findGarden(tx, gardenId, "update");
-    if (!garden) throw httpError(404, "Garden not found.");
-    const rows = changes.gridRows ?? garden.gridRows;
-    const columns = changes.gridColumns ?? garden.gridColumns;
-    if (rows < garden.gridRows || columns < garden.gridColumns) {
-      const outside = await findBedOutsideGrid(tx, garden.id, { rows, columns });
-      if (outside) throw httpError(409, `Move or delete ${outside.name} first.`);
-    }
-    const updated = await patchGarden(tx, garden.id, changes);
+    const updated = await patchGarden(tx, gardenId, changes);
     if (!updated) throw httpError(404, "Garden not found.");
     return { ...updated, capabilities };
   });

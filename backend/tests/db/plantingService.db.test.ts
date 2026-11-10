@@ -9,14 +9,13 @@ import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.j
 import { createGarden } from "../../src/services/gardenService.js";
 import { attachPhoto, startPhotoUpload } from "../../src/services/photoService.js";
 import {
-  createPlanting,
   deletePlanting,
   getPlanting,
   listPlantings,
   listUnits,
   updatePlanting,
 } from "../../src/services/plantingService.js";
-import { addBed } from "./support/beds.js";
+import { addBed, createPlanting } from "./support/beds.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 
