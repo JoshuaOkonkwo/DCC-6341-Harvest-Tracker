@@ -33,7 +33,7 @@ Errors use standard HTTP status codes and a single body shape:
 | `401` | Missing, invalid, or expired access token |
 | `403` | The caller can see the resource but isn't allowed to perform this action |
 | `404` | The resource doesn't exist, **or** the caller isn't allowed to see it |
-| `409` | The request conflicts with current state (duplicate membership, member limit reached, removing the last manager) |
+| `409` | The request conflicts with current state (duplicate membership, member limit reached, the owner leaving) |
 | `429` | Too many failed tries at something open to guessing, such as an invite code. Safe to retry after waiting |
 | `500` | Unexpected server error — the message is always the generic `"Internal server error"` and details are only logged |
 | `503` | A service the API depends on (e.g. Supabase Auth while checking a token) couldn't be reached. Safe to retry; the message is the same generic one as `500` |
@@ -133,7 +133,7 @@ Responses:
 
 `POST /api/v1/organizations`
 
-Creates an organization. The caller becomes an `active` member with the built-in `Manager` role, in the same database transaction, so an organization is never left without a manager. Requires authentication.
+Creates an organization. In the same database transaction, the caller becomes its **owner** and an `active` member with the top role: Manager, or Educator in an educational organization. Requires authentication.
 
 Request body (unknown fields are rejected):
 
@@ -165,7 +165,7 @@ Responses:
 
 `PATCH /api/v1/organizations/:organizationId`
 
-Changes an organization's settings. Only an `active` member whose role has the `manage_members` capability can do this (Manager and Educator today). Requires authentication. Send only the fields to change, and at least one (unknown fields are rejected).
+Changes an organization's settings. Only an `active` member whose role has the `manage_organization` capability can do this (Manager and Educator, and the owner). Requires authentication. Send only the fields to change, and at least one (unknown fields are rejected).
 
 ```json
 {
@@ -190,7 +190,7 @@ Responses:
 - `200`: the updated organization
 - `400`: invalid id or body, unknown fields, or an empty body. The message names each invalid field
 - `401`: missing or invalid access token
-- `403`: the caller is an active member whose role doesn't have `manage_members`
+- `403`: the caller is an active member whose role doesn't have `manage_organization`
 - `404`: the organization doesn't exist, or the caller isn't a member
 - `409`: the member limit is lower than the current number of invited and active members, or an educational organization was changed back to standard
 
@@ -230,7 +230,9 @@ Returns one organization the caller is an `active` member of. Requires authentic
 ```
 
 - `memberCount` is the number of `invited` and `active` members, which is what `memberLimit` counts.
-- `role` is the caller's own membership role, and `capabilities` lists every capability it has (garden, organization, and classroom), sorted. A client can use them to hide actions the caller can't take, such as editing settings without `manage_members`. The API still enforces them.
+- `role` is the caller's own membership role, and `capabilities` lists every capability the caller has (garden, organization, and classroom), sorted. The owner has every capability. A client can use them to hide actions the caller can't take, such as editing settings without `manage_organization`. The API still enforces them.
+- `ownerUserId` is the owner, and `isOwner` says whether that's the caller.
+- Becoming educational moves everyone to that kind of organization's roles: Manager to Educator and Contributor to Student, in memberships, invites, and garden role overrides. Viewer stays.
 - `isPublic` is stored and returned, but nothing uses it yet: public organizations aren't designed.
 
 Responses:
@@ -244,14 +246,18 @@ Responses:
 
 A garden is personal (owned by one person) or belongs to an organization. A bed lives in one garden, in a cell of the garden's grid. These endpoints require authentication. What a caller may do in a garden (see and add beds, and so on) comes from the [authorization rule](data-model.md#authorization-rule): the owner of a personal garden has full control and nobody else has any access, and on an organization garden it is the capabilities of the member's role, or of their [garden override](#members-invites-and-garden-access). Only the garden capabilities are involved here, never organization ones like `manage_members`.
 
-Changing or deleting the garden itself is different: it goes by the caller's role in the organization, not by capabilities or overrides. Only the owner of a personal garden, or an `active` member of the garden's organization whose role is the built-in Manager or Educator, may do it. A role an organization made for itself doesn't count, even one named Manager.
+Changing or deleting the garden itself takes `edit_garden`, the same way as every other garden capability, so a garden override can give it or take it away. The organization's owner always has it.
+
+> **Overruled (2026-11-10):** this used to go by role name (Manager or Educator) and ignore overrides, through a `canManage` field. That field is gone; use `capabilities`.
+
+A garden can be made **public** with `isPublic`. Anyone signed in can then view it, its beds, plantings, and photos, by its link or a bed's QR code. It is never listed for them, and editing still needs the usual capabilities. Gardens start private.
 
 | Endpoint | What it does | Needs |
 | --- | --- | --- |
-| `POST /api/v1/gardens` | Creates a garden (`201`) with a grid of the given size. Personal unless `organizationId` is given | Anyone for a personal garden. `manage_members` in the organization for an organization garden |
+| `POST /api/v1/gardens` | Creates a garden (`201`) with a grid of the given size. Personal unless `organizationId` is given | Anyone for a personal garden. `create_garden` in the organization for an organization garden |
 | `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first. `?organizationId=` narrows it to that organization's gardens, under the same rule | Signed in. With `organizationId`, an `active` member of that organization |
 | `GET /api/v1/gardens/:gardenId` | One garden | `view` |
-| `PATCH /api/v1/gardens/:gardenId` | Changes a garden: its name, description, or grid size | The owner of a personal garden, or a Manager or Educator of the organization |
+| `PATCH /api/v1/gardens/:gardenId` | Changes a garden: its name, description, whether it's public, or grid size | `edit_garden` |
 | `DELETE /api/v1/gardens/:gardenId` | Deletes a garden and everything under it (`204`) | The same |
 | `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) in a cell of the garden's grid | `create_bed` |
 | `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first | `view` |
@@ -393,23 +399,35 @@ Rules these endpoints enforce:
 
 These endpoints let the people who run an organization decide who belongs to it and which gardens they can reach. Each requires authentication and uses a capability, not a role name: `manage_members` for members and invites, `manage_permissions` for garden access. Every response to a caller who isn't an `active` member says `404`, as if the organization didn't exist. An `active` member without the capability gets `403`.
 
+**Roles are fixed.** Standard organizations use Manager, Contributor, and Viewer; educational ones use Educator, Student, and Viewer. Each role has a rank (Manager and Educator 3, Contributor and Student 2, Viewer 1), and the **owner** is above every rank:
+
+- You can only change, remove, reinstate, or set garden access for people whose role is **below** yours. People of the same rank can't touch each other, so a Manager can't change another Manager. Nobody can change their own membership.
+- You can only give a role, in a role change, an invite, or garden access, **up to your own** rank. So a Manager can promote someone to Manager.
+- The owner can't be changed or removed, and can't leave until they transfer ownership.
+
+> **Overruled (2026-11-10):** the rule that an organization always keeps one member with `manage_members` is gone; the owner replaces it. The Member role is gone too: its members became Contributors (standard) or Viewers (educational).
+
 Collections return `{ "items": [...], "nextCursor": "..." | null }` and take `?limit=` (1 to 100, default 20) and `?cursor=`. The exception is a garden's overrides, which are returned in one page (`nextCursor` is always `null`) because there are never more than the organization has members.
 
 | Endpoint | What it does | Capability |
 | --- | --- | --- |
-| `GET /api/v1/organizations/:organizationId/members` | Lists members that aren't removed, oldest first. `?status=removed` lists removed members instead, so one can be reinstated | `manage_members` |
+| `GET /api/v1/organizations/:organizationId/members` | Lists members that aren't removed, oldest first, each with `isOwner` and `canChange` (whether the caller may change them). `?status=removed` lists removed members instead, so one can be reinstated | `manage_members` |
 | `PATCH /api/v1/organization-members/:membershipId` | Body `{ "roleId" }` changes the role, or `{ "status": "active" }` reinstates a removed member. Exactly one of the two | `manage_members` |
 | `DELETE /api/v1/organization-members/:membershipId` | Removes the member (`204`) and deletes their garden overrides | `manage_members` |
 | `POST /api/v1/organizations/:organizationId/invites` | Creates an invite (`201`) | `manage_members` |
 | `GET /api/v1/organizations/:organizationId/invites` | Lists invites, newest first, including revoked and expired ones | `manage_members` |
-| `GET /api/v1/organizations/:organizationId/roles` | Lists the roles a manager can choose from: `{ id, name, description, kind }`, where `kind` is `membership` (roles for a member or invite, filtered to the organization type) or `access` (Viewer and Contributor, for garden overrides). Not paged | `manage_members` or `manage_permissions` |
+| `GET /api/v1/organizations/:organizationId/roles` | Lists the fixed roles, highest rank first: `{ id, name, description, membership, accessLevel, assignable }`. `membership`: a member of this kind of organization can hold it. `accessLevel`: it can be given on one garden (Viewer and Contributor). `assignable`: the caller may give it. Not paged | `manage_members` or `manage_permissions` |
 | `DELETE /api/v1/organization-invites/:inviteId` | Revokes the invite (`204`) | `manage_members` |
 | `POST /api/v1/organization-invites/lookup` | Body `{ "token" }` shows what an invite is for, without joining | Signed in, with a working code |
 | `POST /api/v1/organization-invites/redeem` | Body `{ "token" }` joins the organization (`201`), or returns the membership of someone already in it (`200`) | Signed in, with a working code |
-| `DELETE /api/v1/organizations/:organizationId/membership` | The caller leaves the organization (`204`) and their garden overrides are deleted | An `active` member |
+| `DELETE /api/v1/organizations/:organizationId/membership` | The caller leaves the organization (`204`) and their garden overrides are deleted | An `active` member who isn't the owner |
+| `POST /api/v1/organizations/:organizationId/transfer-ownership` | Body `{ "membershipId" }` makes that active member the owner, and gives them the top role. The old owner keeps their role | The owner |
 | `GET /api/v1/gardens/:gardenId/permissions` | Lists the overrides on an organization garden | `manage_permissions` |
 | `PUT /api/v1/gardens/:gardenId/permissions/:membershipId` | Body `{ "roleId" }` gives the member that role on this garden, replacing any earlier override | `manage_permissions` |
 | `DELETE /api/v1/gardens/:gardenId/permissions/:membershipId` | Removes the override (`204`) | `manage_permissions` |
+| `GET /api/v1/gardens/:gardenId/role-access` | What each role gets on this garden: `{ roleId, roleName, override, canChange }`, where `override` is null for the role's usual access, or `{ accessRoleId, accessRoleName }` with null ids for no access. One page | `manage_permissions` |
+| `PUT /api/v1/gardens/:gardenId/role-access/:roleId` | Body `{ "accessRoleId" }` makes everyone holding the role act as Viewer or Contributor on this garden, or `null` for no access | `manage_permissions` |
+| `DELETE /api/v1/gardens/:gardenId/role-access/:roleId` | The role goes back to its usual access (`204`) | `manage_permissions` |
 
 Create an invite with a body like this (unknown fields are rejected):
 
@@ -419,7 +437,7 @@ Create an invite with a body like this (unknown fields are rejected):
 
 | Field | Required | Notes |
 | --- | --- | --- |
-| `roleId` | yes | A built-in membership role. Educator and Student are only available in educational organizations |
+| `roleId` | yes | A role this kind of organization uses, at or below the caller's rank |
 | `expiresIn` | no | `1d`, `7d`, `30d`, or `never`. Defaults to `7d` |
 | `maxUses` | no | Whole number, at least 1. Omit for unlimited |
 
@@ -427,10 +445,11 @@ The response includes a 10-character `token` that can be shared as a link or typ
 
 Rules these endpoints enforce:
 
-- An organization always keeps at least one active member whose role has `manage_members`. Removing that member, or giving them a role without the capability, is a `409`. That includes a manager removing themselves.
-- Roles for a membership or invite must be built-in membership roles that suit the organization type, otherwise `400`. Viewer and Contributor are access levels for garden overrides, not membership roles.
+- Changing the owner, or yourself, is a `403`, and so is changing someone at or above your rank or giving a role above it.
+- Roles for a membership or invite must be ones the organization type uses, otherwise `400`. A garden override for a person, or for a role, can only be Viewer or Contributor.
 - Reinstating a removed member is a `409` if the member limit is reached (invited and active members both count), or if the member isn't removed.
-- A garden override only applies to an organization garden, an active member of that organization, and a built-in role. Personal gardens, and gardens that don't exist, are `404`.
+- A garden override only applies to an organization garden and an active member of that organization. Personal gardens, and gardens that don't exist, are `404`.
+- On one garden, a person's own override comes first, then their role's, then their role. The owner always has everything.
 - Membership changes and garden overrides lock the organization for the duration of the request, so two changes can't race each other.
 
 Role changes, removals, reinstatements, and joining all return the membership as `{ id, organizationId, userId, status, roleId, roleName }`.
@@ -446,7 +465,8 @@ Looking up an invite answers like this:
   "organizationId": "…",
   "organizationName": "Garden Club",
   "organizationType": "standard",
-  "roleName": "Member",
+  "roleName": "Contributor",
+  "roleCanViewGardens": true,
   "alreadyMember": false
 }
 ```
@@ -459,7 +479,8 @@ Rules these endpoints enforce:
 - There is one membership per person, so someone who left or was removed gets their old one back, with the invite's role and without their old garden overrides. A ban doesn't exist yet: a removed member can rejoin with any working invite. A manager can also reinstate someone who left on their own, because the two aren't told apart.
 - Joins lock the organization, so two people can't take the last seat or an invite's last use.
 - **Rate limit:** an account gets 10 wrong codes a minute, shared between both endpoints, and then `429` until the minute is over. Only a `404` uses up a try, so someone joining normally isn't limited. A try counts from when a request starts until it's answered, so more than 10 requests sent at the same moment can get `429` even with a good code. That's far beyond a double tap, and it's what stops guesses sent all at once from getting past the limit. The count is kept in the database, so it holds however many copies of the API are running.
-- The last active member with `manage_members` can't leave: `409`. That includes a manager who is the only member, because organizations can't be deleted yet.
+- The owner can't leave: `409`. They have to transfer ownership first. An owner who is the only member can't leave at all, because organizations can't be deleted yet.
+- `roleCanViewGardens` is false for a Student, who reaches gardens through classrooms.
 
 #### Invite links
 

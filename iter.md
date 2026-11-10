@@ -91,7 +91,9 @@ Acceptance Criteria
 • An authorized manager can view the organization’s members
 • An authorized manager can change an organization member’s resource access permissions.
 • An authorized manager can assign each member a role: manager or member, and in educational organizations these are respectively named educator and student.
+  Note (2026-11-10): the roles are now Manager, Contributor, and Viewer, or Educator, Student, and Viewer in educational organizations.
 • An organization can have multiple managers, but the last manager cannot be removed or given a different role.
+  Note (2026-11-10): overruled. Each organization has an owner, who can't be removed and must transfer ownership before leaving.
 • An authorized manager can alter the membership status of other users in the organization.
 • An authorized manager can set organization invitations to expire.
 • Unauthorized users cannot manage an organization or access organization management interfaces.
@@ -106,7 +108,7 @@ Frontend / UI Create an organization join flow that allows accepting an invite l
 Backend / Business Logic Implement validation of a user’s authorization to join (based on invite expiry, revocation, and member limits) and creation of membership in the schema while preventing duplicate membership; implement leaving an organization. This story’s schema, database setup and authentication
 Database / Data Add membership constraints to the database. Organization management
 Security / Privacy Reject invalid or unauthorized join attempts and prevent users from taking actions outside the permissions the organizational manager gives them. Authentication
-Testing / Verification Test organization joining, only joining when authorized, and preventing duplicate membership. Test that the last manager cannot leave an organization All tasks in this story
+Testing / Verification Test organization joining, only joining when authorized, and preventing duplicate membership. Test that the last manager cannot leave an organization (now: the owner can't leave without transferring ownership) All tasks in this story
 
 Acceptance Criteria
 • An authenticated user can join an organization when authorized to do so.

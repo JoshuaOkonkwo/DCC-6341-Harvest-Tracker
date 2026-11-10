@@ -155,7 +155,7 @@ Confirm the result, explain what it means, and offer one way forward — no comp
 - **Content:** 24 px bold title, 16 px semibold outcome line, supporting context below.
 - **Action:** one 56 px primary button.
 
-Example: **Organization created** — "You are the manager of this organization." — **Continue**
+Example: **Organization created** — "You're the owner of this organization." — **Continue**
 
 ## 7. Imagery and icons
 

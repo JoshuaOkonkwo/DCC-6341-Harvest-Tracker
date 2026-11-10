@@ -105,17 +105,22 @@ description                  optional
 is_public
 member_limit                 optional, null = no limit
 
+owner_user_id                -> PROFILE
 created_by_user_id           -> PROFILE
 created_at
 updated_at
 ```
 
-`created_by_user_id` only records who created the organization; members are stored in `ORGANIZATION_MEMBERSHIP`. On creation, the creator gets an `active` membership with the built-in `Manager` role.
+`created_by_user_id` only records who created the organization; members are stored in `ORGANIZATION_MEMBERSHIP`. On creation, the creator becomes the owner (`owner_user_id`) and gets an `active` membership with the top role: Manager, or Educator in an educational organization.
+
+The **owner** holds every capability, can't be removed or have their role changed, and can't leave until they transfer ownership to another active member, who then gets the top role.
 
 #### Constraints
 
 - `member_limit`, when set, is at least 1. `invited` and `active` memberships together may not exceed it. This counts rows in another table, so it needs a trigger or app-side check.
-- At least one `active` membership must have a role with `manage_members`. The last manager cannot leave, be removed, or be given a role without it. An organization can have any number of managers.
+- An organization can have any number of managers. The owner is the one person who can always manage it.
+
+> **Overruled (2026-11-10):** the rule that at least one `active` membership keeps a role with `manage_members` is replaced by the owner.
 
 ---
 
@@ -256,6 +261,7 @@ organization_id              optional -> ORGANIZATION (null = built-in)
 name
 description                  optional
 is_membership_role           true = can be a membership's role
+rank                         higher ranks manage lower ones
 
 created_by_user_id           optional -> PROFILE (null = built-in)
 created_at
@@ -267,22 +273,24 @@ Roles are **built-in** (seeded by the app, `organization_id` null) or **custom**
 #### Built-in Roles
 
 ```text
-Membership roles (is_membership_role = true)
-Manager       all garden capabilities, manage_members, manage_roles, manage_permissions
-Member        view
-Educator      Manager capabilities + manage_classrooms, create_activity,
-              manage_classroom_files, review_submissions            (educational only)
-Student       submit_activity                                        (educational only)
-
-Access presets (is_membership_role = false), for permission rows and classroom access
-Viewer        view
-Contributor   view, add_observation, add_milestone, add_harvest, upload_photo
+Rank  Role          Capabilities                                              Used in
+3     Manager       all garden capabilities, create_garden, manage_members,   standard
+                    manage_organization, manage_roles, manage_permissions
+3     Educator      Manager capabilities + manage_classrooms, create_activity, educational
+                    manage_classroom_files, review_submissions
+2     Contributor   view, create_bed, edit_bed, create_planting,              standard
+                    edit_planting, add_observation, add_milestone,
+                    add_harvest, upload_photo
+2     Student       submit_activity                                            educational
+1     Viewer        view                                                       both
 ```
 
-These are seed data, not schema, so they can change without a migration.
+These are seed data, not schema, so they can change without a migration. Roles are fixed: organizations don't edit them. Viewer and Contributor are also the levels that can be given on a single garden.
 
 - A Student's own role grants no garden access. Students reach gardens only through their classrooms.
-- Member and Viewer currently grant the same capabilities. Member is what a person *is* in the organization; Viewer is a level a manager *assigns* on a specific resource.
+- You can only change, remove, or set garden access for people and roles below your rank, and only give roles up to it. The owner is above every rank.
+
+> **Overruled (2026-11-10):** the Member role is gone (its members became Contributors in standard organizations and Viewers in educational ones), and Viewer and Contributor became roles a member can hold. Custom roles, which an organization would define itself, are no longer planned. The `organization_id` column stays in case that changes.
 
 #### Relationships
 
@@ -314,8 +322,8 @@ view                    manage_members          create_activity
 edit_garden             manage_roles            manage_classroom_files
 create_bed              manage_permissions      review_submissions
 edit_bed                manage_classrooms       submit_activity
-create_planting
-edit_planting
+create_planting         create_garden
+edit_planting           manage_organization
 add_observation
 add_milestone
 add_harvest
@@ -404,15 +412,35 @@ Garden A                    Contributor
     └── Carrots             Viewer (inherited)
 ```
 
+#### Garden Role Override
+
+Gives everyone holding a role different access on one garden.
+
+```text
+GARDEN_ROLE_OVERRIDE
+------------------------------
+garden_id          -> GARDEN
+resource_role_id   -> RESOURCE_ROLE (the role it applies to)
+access_role_id     optional -> RESOURCE_ROLE (Viewer or Contributor; null = no access)
+created_at
+
+PK (garden_id, resource_role_id)
+```
+
+Only `GARDEN_PERMISSION` and `GARDEN_ROLE_OVERRIDE` are built. `BED_PERMISSION` and `PLANTING_PERMISSION` stay in this document in case they're wanted later.
+
 #### Authorization Rule
 
 To decide which role a user has on a planting, bed, or garden:
 
 ```text
-0. Personal garden owned by the user      -> full control.
-1. PLANTING_PERMISSION for the planting.
-2. BED_PERMISSION for the bed.
+0. Personal garden owned by the user, or a garden of an
+   organization the user owns             -> full control.
+1. PLANTING_PERMISSION for the planting.  (not built)
+2. BED_PERMISSION for the bed.            (not built)
 3. GARDEN_PERMISSION for the garden.
+3a. GARDEN_ROLE_OVERRIDE for the garden and the user's role
+                                          -> that access role, or no access.
 4. The planting, or its bed, is a CLASSROOM_RESOURCE of an active classroom
    where the user is an active student    -> the resource's role if set,
                                              otherwise the classroom's student_role.
@@ -420,6 +448,8 @@ To decide which role a user has on a planting, bed, or garden:
    the user actively belongs to           -> that membership's role.
 6. Otherwise deny.
 ```
+
+In every case, a garden marked `is_public` can also be viewed (only `view`) by anyone signed in. Public gardens are never listed for people without other access.
 
 The first step that matches wins, and the user then has that role's capabilities.
 
@@ -443,6 +473,7 @@ organization_id              optional -> ORGANIZATION
 
 name
 description                  optional
+is_public                    false by default
 
 grid_rows                    1 to 13, default 5
 grid_columns                 1 to 13, default 5
@@ -456,9 +487,13 @@ updated_at
 
 A garden's beds sit on a grid of `grid_rows` by `grid_columns`. The grid can grow at any time, but it can't shrink past a bed that has been placed on it (see [Garden Bed](#10-garden-bed)).
 
-Creating an organization garden takes the `manage_members` capability, because there is no garden yet to hold a garden capability. The owner of a personal garden has every garden capability on it.
+Creating an organization garden takes the `create_garden` capability, because there is no garden yet to hold a garden capability. The owner of a personal garden has every garden capability on it.
 
-Changing or deleting the garden itself doesn't use capabilities. Only the owner of a personal garden, or an `active` member of the garden's organization whose role is the built-in Manager or Educator, may do it. A garden override doesn't give it or take it away, and a role an organization made for itself doesn't count, even one named Manager. Using what is inside a garden (viewing, adding and editing beds) follows the [authorization rule](#authorization-rule) as before.
+Changing or deleting the garden itself takes `edit_garden`, following the [authorization rule](#authorization-rule) like everything else, so a garden override can give it or take it away.
+
+> **Overruled (2026-11-10):** editing and deleting a garden used to go by role name (Manager or Educator) and ignore overrides; creating one used to take `manage_members`.
+
+A public garden (`is_public`) can be viewed by anyone signed in who has its link or a bed's QR code. It is never listed for them. Gardens start private.
 
 Deleting a user or an organization that still owns gardens is blocked (`ON DELETE NO ACTION`). Its gardens must be deleted or transferred first, which an account or organization deletion flow will need to handle.
 

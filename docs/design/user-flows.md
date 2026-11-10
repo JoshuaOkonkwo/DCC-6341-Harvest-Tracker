@@ -45,7 +45,7 @@ Gardens
 ├── Create garden → name, description, grid size → garden detail
 ├── Scan a bed's QR code → camera → bed detail
 └── Garden → garden detail (beds on the garden's grid)
-    ├── Edit garden → name, description, grid size (the garden's owner, or a Manager or Educator)
+    ├── Edit garden → name, description, public, grid size (anyone whose role on it has edit_garden)
     ├── Delete garden → confirm (the same people)
     ├── Empty cell (+) → name, description → bed detail, in that cell (the only way to add a bed)
     └── Bed → bed detail (plantings)
@@ -90,12 +90,12 @@ Organizations
 ├── Join with code or link → confirm → organization detail
 └── Create organization
     ├── Incomplete form → inline errors
-    └── Created → "You are the manager of this organization." → Continue → organization detail
+    └── Created → "You're the owner of this organization." → Continue → organization detail
 ```
 
 - Organization statistics cover only the selected organization.
 - The creation form sets the name, description, whether it's educational, and an optional member limit.
-- Managers can view members, change roles and permissions, create and revoke invites, and remove members. The last manager can't leave or be demoted.
+- Managers can view members, change roles and garden access, create and revoke invites, and remove members, but only for people below them. The owner can do all of this to anyone, and can make another member the owner. The owner can't leave until they do. (Overruled 2026-11-10: this was "the last manager can't leave or be demoted".)
 - Invalid or expired invites, and full organizations, show a clear error.
 - Opening an invite never joins by itself: the person sees the organization and their role, then chooses Join or Not now.
 - Someone already in the organization goes straight to it.

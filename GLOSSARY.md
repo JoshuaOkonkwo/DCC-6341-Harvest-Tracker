@@ -15,11 +15,11 @@ A person's standing in one organization: invited, active, or removed. Only activ
 _Avoid_: Enrollment, seat
 
 **Member**:
-A person with a membership in an organization. Also the name of a built-in role, so say "member" for the person and "the Member role" for the role.
+A person with a membership in an organization, whatever their role. (There used to be a Member role; it was replaced by Contributor and Viewer.)
 _Avoid_: User (when you mean someone in an organization)
 
 **Role**:
-A named set of capabilities that a membership holds, such as Manager, Member, Educator, or Student.
+A fixed, named set of capabilities that a membership holds: Manager, Contributor, or Viewer, or in an educational organization Educator, Student, or Viewer. Roles have ranks, and people can only manage those below them.
 _Avoid_: Permission level, access level
 
 **Capability**:
@@ -28,7 +28,11 @@ _Avoid_: Permission (when you mean what a role grants)
 
 **Manager**:
 The built-in role that can manage an organization's members and permissions. "A manager" is whoever holds it, and an organization always has at least one.
-_Avoid_: Owner, admin
+_Avoid_: admin
+
+**Owner**:
+The one person who holds every capability in an organization, at first its creator. They can't be removed, and must transfer ownership before leaving. Not a role.
+_Avoid_: admin, creator (the creator may have handed ownership on)
 
 **Invite**:
 A link or typed code, with an expiry, that lets a person join an organization with a chosen role. It is not addressed to a specific person.
