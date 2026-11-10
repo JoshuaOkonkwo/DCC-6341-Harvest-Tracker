@@ -2,6 +2,7 @@ export * from "./profile.js";
 export * from "./organization.js";
 export * from "./garden.js";
 export * from "./planting.js";
+export * from "./growthObservation.js";
 export * from "./storedFile.js";
 export * from "./photo.js";
 export * from "./capability.js";
