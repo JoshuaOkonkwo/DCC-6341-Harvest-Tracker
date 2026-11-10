@@ -46,14 +46,14 @@ export function changesFrom(
   return changes;
 }
 
-// The largest grid a garden can have, in rows and in columns (see docs/api.md).
+// The largest grid a bed can have, in rows and in columns (see docs/api.md).
 export const MAX_GRID_SIZE = 13;
 
 export type GridSize = { gridRows: number; gridColumns: number };
 
 type GridSizeErrors = { rows?: string; columns?: string };
 
-// Reads what was typed for the size of a garden's grid. Only plain digits count, so "2.5", "1e1"
+// Reads what was typed for the size of a bed's grid. Only plain digits count, so "2.5", "1e1"
 // and "+3" are asked for again rather than guessed at.
 export function validateGridSize(input: {
   rows: string;
@@ -80,15 +80,26 @@ function readSize(typed: string) {
 // What to send to change a garden into what the form now holds: only the fields that differ, as
 // with changesFrom. Empty means nothing changed.
 export function gardenChangesFrom(
-  current: { name: string; description: string | null; isPublic: boolean } & GridSize,
-  next: NameAndDescription & GridSize & { isPublic: boolean },
+  current: { name: string; description: string | null; isPublic: boolean },
+  next: NameAndDescription & { isPublic: boolean },
 ) {
-  const changes: {
-    name?: string;
-    description?: string | null;
-    isPublic?: boolean;
-  } & Partial<GridSize> = changesFrom(current, next);
+  const changes: { name?: string; description?: string | null; isPublic?: boolean } = changesFrom(
+    current,
+    next,
+  );
   if (next.isPublic !== current.isPublic) changes.isPublic = next.isPublic;
+  return changes;
+}
+
+// What to send to change a bed into what the form now holds, including the size of its grid.
+export function bedChangesFrom(
+  current: { name: string; description: string | null } & GridSize,
+  next: NameAndDescription & GridSize,
+) {
+  const changes: { name?: string; description?: string | null } & Partial<GridSize> = changesFrom(
+    current,
+    next,
+  );
   if (next.gridRows !== current.gridRows) changes.gridRows = next.gridRows;
   if (next.gridColumns !== current.gridColumns) changes.gridColumns = next.gridColumns;
   return changes;

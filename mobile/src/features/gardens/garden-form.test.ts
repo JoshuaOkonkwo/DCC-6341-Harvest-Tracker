@@ -1,5 +1,6 @@
 import {
   changesFrom,
+  bedChangesFrom,
   gardenChangesFrom,
   ownerLabel,
   validateGridSize,
@@ -138,51 +139,37 @@ describe("validateGridSize", () => {
   });
 });
 
-describe("gardenChangesFrom", () => {
+describe("bedChangesFrom", () => {
   const current = {
-    name: "Back yard",
-    description: "By the shed" as string | null,
-    gridRows: 4,
-    gridColumns: 6,
-    isPublic: false,
-  };
-  const same = {
     name: "Back yard",
     description: "By the shed",
     gridRows: 4,
     gridColumns: 6,
-    isPublic: false,
   };
+  const same = { name: "Back yard", description: "By the shed", gridRows: 4, gridColumns: 6 };
 
   it("is empty when nothing differs", () => {
-    expect(gardenChangesFrom(current, same)).toEqual({});
+    expect(bedChangesFrom(current, same)).toEqual({});
   });
 
   it("holds only the fields that differ", () => {
-    expect(gardenChangesFrom(current, { ...same, name: "Front yard", gridRows: 8 })).toEqual({
+    expect(bedChangesFrom(current, { ...same, name: "Front yard", gridRows: 8 })).toEqual({
       name: "Front yard",
       gridRows: 8,
     });
-    expect(gardenChangesFrom(current, { ...same, gridColumns: 2 })).toEqual({ gridColumns: 2 });
+    expect(bedChangesFrom(current, { ...same, gridColumns: 2 })).toEqual({ gridColumns: 2 });
   });
 
   it("clears a description that was emptied", () => {
-    expect(gardenChangesFrom(current, { ...same, description: undefined })).toEqual({
+    expect(bedChangesFrom(current, { ...same, description: undefined })).toEqual({
       description: null,
     });
   });
 });
 
-describe("ownerLabel", () => {
-  it("says a garden with an organization is an organization garden, and any other is personal", () => {
-    expect(ownerLabel({ organizationId: "org-1" })).toBe("Organization");
-    expect(ownerLabel({ organizationId: null })).toBe("Personal");
-  });
-});
-
 describe("gardenChangesFrom and public", () => {
   it("includes isPublic only when it changes", () => {
-    const current = { name: "A", description: null, gridRows: 2, gridColumns: 2, isPublic: false };
+    const current = { name: "A", description: null, isPublic: false };
 
     expect(gardenChangesFrom(current, { ...current, description: undefined })).toEqual({});
     expect(

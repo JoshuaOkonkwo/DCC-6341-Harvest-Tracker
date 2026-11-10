@@ -8,8 +8,8 @@ import { GardenBedScreen } from "./garden-bed-screen";
 import type { GardenBedDetail } from "./types";
 
 jest.mock("./api");
-// The list has its own tests.
-jest.mock("@/features/plantings/planting-list", () => ({ PlantingList: () => null }));
+// The plantings have their own tests.
+jest.mock("@/features/plantings/bed-plantings", () => ({ BedPlantings: () => null }));
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
 const mockPush = jest.fn();
@@ -38,8 +38,8 @@ function bed(overrides: Partial<GardenBedDetail> = {}): GardenBedDetail {
     name: "Bed A",
     description: "Sunny",
     qrIdentifier: "qr-1",
-    gridRow: 2,
-    gridColumn: 3,
+    gridRows: 3,
+    gridColumns: 4,
     createdByUserId: "u-1",
     createdAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-10-01T00:00:00.000Z",
@@ -72,11 +72,23 @@ describe("GardenBedScreen: messages from the planting screens", () => {
   });
 });
 
-describe("GardenBedScreen: where the bed sits", () => {
-  it("says which cell of the garden's grid the bed is in", async () => {
+describe("GardenBedScreen: its grid", () => {
+  it("says the size of the bed's grid", async () => {
     await showScreen();
 
-    expect(screen.getByText("Row 2, column 3")).toBeTruthy();
+    expect(screen.getByText("3 × 4 grid")).toBeTruthy();
+  });
+
+  it("can resize the grid from the edit form, and says which planting is in the way", async () => {
+    updateGardenBed.mockRejectedValue(new ApiError(409, "Move or delete Tomato first."));
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await fireEvent.changeText(screen.getByLabelText("Rows"), "1");
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(updateGardenBed).toHaveBeenCalledWith("b-1", { gridRows: 1 });
+    expect(await screen.findByText("Move or delete Tomato first.")).toBeTruthy();
   });
 });
 

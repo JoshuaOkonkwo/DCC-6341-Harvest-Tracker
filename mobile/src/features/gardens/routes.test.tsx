@@ -69,7 +69,21 @@ describe("planting routes", () => {
 
     await render(<NewPlantingRoute />);
 
-    expect(lastProps(NewPlantingScreen)).toEqual({ gardenBedId: "b-1" });
+    expect(lastProps(NewPlantingScreen)).toEqual({
+      gardenBedId: "b-1",
+      row: undefined,
+      column: undefined,
+    });
+  });
+
+  it("passes the row and column of the cell the planting goes in", async () => {
+    mockParams.gardenBedId = "b-1";
+    mockParams.row = "2";
+    mockParams.column = "10";
+
+    await render(<NewPlantingRoute />);
+
+    expect(lastProps(NewPlantingScreen)).toEqual({ gardenBedId: "b-1", row: 2, column: 10 });
   });
 
   it("shows the planting in the address", async () => {
@@ -141,21 +155,7 @@ describe("garden routes", () => {
 
     await render(<NewGardenBedRoute />);
 
-    expect(lastProps(NewGardenBedScreen)).toEqual({
-      gardenId: "g-4",
-      row: undefined,
-      column: undefined,
-    });
-  });
-
-  it("passes the row and column of the cell the bed is being added to", async () => {
-    mockParams.gardenId = "g-4";
-    mockParams.row = "2";
-    mockParams.column = "10";
-
-    await render(<NewGardenBedRoute />);
-
-    expect(lastProps(NewGardenBedScreen)).toEqual({ gardenId: "g-4", row: 2, column: 10 });
+    expect(lastProps(NewGardenBedScreen)).toEqual({ gardenId: "g-4" });
   });
 
   it.each([

@@ -26,8 +26,6 @@ function garden(overrides: Partial<Garden> = {}): Garden {
     ownerUserId: "u-1",
     organizationId: null,
     isPublic: false,
-    gridRows: 5,
-    gridColumns: 5,
     createdByUserId: "u-1",
     createdAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-10-01T00:00:00.000Z",

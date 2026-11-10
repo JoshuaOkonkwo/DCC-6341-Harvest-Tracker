@@ -27,7 +27,7 @@ type NameDescriptionFormProps = {
   noun: Noun;
   initialName?: string;
   initialDescription?: string;
-  // Gives the form rows and columns fields, starting from this size. Only a garden has a grid.
+  // Gives the form rows and columns fields, starting from this size. Only a bed has a grid.
   gridSize?: { rows: number; columns: number };
   // Gives the form a Public switch, starting from this. Only a garden can be public.
   initialPublic?: boolean;

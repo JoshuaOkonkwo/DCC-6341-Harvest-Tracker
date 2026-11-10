@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { ConfirmPanel } from "@/components/ui/confirm-panel";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { LinkCard } from "@/components/ui/link-card";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Pill } from "@/components/ui/pill";
 import { Screen } from "@/components/ui/screen";
@@ -18,17 +19,13 @@ import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
 
 import { deleteGarden, getGarden, listGardenBeds, updateGarden } from "./api";
-import { GardenGrid } from "./garden-grid";
 import { gardenChangesFrom, ownerLabel } from "./garden-form";
 import { NameDescriptionForm, type FormValues } from "./name-description-form";
 import type { Garden } from "./types";
 
-// The most beds the API sends in one page. The grid needs every bed, so the rest follow on their own.
-const BEDS_PER_PAGE = 100;
-
 type Mode = "viewing" | "editing" | "confirming-delete";
 
-// One garden: its beds laid out on its grid, where an empty cell adds a bed. Whoever holds
+// One garden: its beds, each of which opens to its own grid of plantings. Whoever holds
 // edit_garden can also edit or delete it, and whoever holds manage_permissions can change who can
 // access it. Actions the person's capabilities don't include are left out. The API refuses them
 // anyway.
@@ -36,7 +33,7 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
   const router = useRouter();
   const loadGarden = useCallback(() => getGarden(gardenId), [gardenId]);
   const loadBeds = useCallback(
-    (cursor?: string) => listGardenBeds(gardenId, { cursor, limit: BEDS_PER_PAGE }),
+    (cursor?: string) => listGardenBeds(gardenId, { cursor }),
     [gardenId],
   );
   const garden = useResource(loadGarden);
@@ -55,12 +52,6 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
     reloadBeds();
   }, [reloadGarden, reloadBeds]);
   useRefreshOnFocus(refresh);
-
-  // The grid needs every bed, so the pages after the first are loaded without being asked for. If
-  // one fails the loading stops, and the person can try that page again.
-  useEffect(() => {
-    if (hasMore && !loadingMore && !moreError) void showMore();
-  }, [hasMore, loadingMore, moreError, showMore]);
 
   const current = saved ?? garden.data;
 
@@ -83,15 +74,13 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
   const canAddBeds = current.capabilities.includes("create_bed");
   const canManage = current.capabilities.includes("edit_garden");
   const canManageAccess = current.capabilities.includes("manage_permissions");
-  const { organizationId, gridRows, gridColumns } = current;
+  const { organizationId } = current;
 
   // Only what changed is sent. If nothing did, the form just closes: there is nothing to save.
   async function save(values: FormValues) {
     const changes = gardenChangesFrom(current!, {
       name: values.name,
       description: values.description,
-      gridRows: values.gridRows ?? current!.gridRows,
-      gridColumns: values.gridColumns ?? current!.gridColumns,
       isPublic: values.isPublic ?? current!.isPublic,
     });
     if (Object.keys(changes).length === 0) {
@@ -122,7 +111,6 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
             noun="garden"
             initialName={current.name}
             initialDescription={current.description ?? ""}
-            gridSize={{ rows: gridRows, columns: gridColumns }}
             initialPublic={current.isPublic}
             submitLabel="Save changes"
             onSubmit={save}
@@ -137,7 +125,6 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
           ) : null}
           <View style={styles.pills}>
             <Pill label={ownerLabel(current)} />
-            <Pill label={`${gridRows} × ${gridColumns} grid`} />
             {current.isPublic ? <Pill label="Public" tone="quiet" /> : null}
           </View>
           {organizationId && canManageAccess ? (
@@ -187,7 +174,16 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
         </Card>
       ) : null}
 
-      <Text style={styles.heading}>Beds</Text>
+      <View style={styles.bedsHeading}>
+        <Text style={styles.heading}>Beds</Text>
+        {canAddBeds && beds.items && beds.items.length > 0 ? (
+          <Button
+            label="Add bed"
+            variant="secondary"
+            onPress={() => router.push(`/gardens/${gardenId}/garden-beds/new`)}
+          />
+        ) : null}
+      </View>
 
       {beds.error && !beds.items ? (
         <LoadFailed message={beds.error.message} onRetry={beds.reload} />
@@ -197,27 +193,43 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
         <>
           {/* A refresh that failed. The beds below are from before it. */}
           {beds.error ? <LoadFailed message={beds.error.message} onRetry={beds.reload} /> : null}
-          <GardenGrid
-            rows={gridRows}
-            columns={gridColumns}
-            beds={beds.items}
-            // While some beds haven't arrived (still loading, or a page failed), a cell that looks
-            // empty might not be, so none offers to add a bed.
-            canAdd={canAddBeds && !hasMore}
-            onOpenBed={(bed) => router.push(`/garden-beds/${bed.id}`)}
-            onAddAt={(row, column) =>
-              router.push(`/gardens/${gardenId}/garden-beds/new?row=${row}&column=${column}`)
-            }
-          />
           {beds.items.length === 0 ? (
-            <Text style={styles.empty}>
-              {canAddBeds ? "No beds yet. Tap a + to add one." : "No beds yet."}
-            </Text>
+            <View style={styles.emptyBox}>
+              <Text style={styles.empty}>
+                {canAddBeds
+                  ? "No beds yet. Add one, then plan its plantings on its grid."
+                  : "No beds yet."}
+              </Text>
+              {canAddBeds ? (
+                <Button
+                  label="Add bed"
+                  onPress={() => router.push(`/gardens/${gardenId}/garden-beds/new`)}
+                />
+              ) : null}
+            </View>
           ) : null}
-          {loadingMore ? <LoadingNote label="Loading more beds…" /> : null}
-          {moreError ? <ErrorNote message={moreError} /> : null}
-          {hasMore && moreError ? (
-            <Button label="Show more beds" variant="secondary" onPress={showMore} />
+          {beds.items.map((bed) => (
+            <LinkCard
+              key={bed.id}
+              label={`Open ${bed.name}`}
+              onPress={() => router.push(`/garden-beds/${bed.id}`)}
+            >
+              <Text style={styles.bedName}>{bed.name}</Text>
+              {bed.description ? (
+                <Text style={styles.description} numberOfLines={2}>
+                  {bed.description}
+                </Text>
+              ) : null}
+            </LinkCard>
+          ))}
+          {beds.moreError ? <ErrorNote message={beds.moreError} /> : null}
+          {beds.hasMore ? (
+            <Button
+              label="Show more beds"
+              variant="secondary"
+              loading={beds.loadingMore}
+              onPress={beds.showMore}
+            />
           ) : null}
         </>
       ) : null}
@@ -231,5 +243,8 @@ const styles = StyleSheet.create({
   description: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   pills: { flexDirection: "row", gap: 6 },
   actions: { gap: 8 },
-  empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
+  empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center" },
+  emptyBox: { gap: 12, padding: 16 },
+  bedsHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  bedName: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
 });

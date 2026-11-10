@@ -6,13 +6,20 @@ import type { PlantingChanges, PlantingValues } from "./planting-form";
 import type { PickedPhoto } from "./photo-picker";
 import type { Planting, PlantingDetail, PlantingPhoto } from "./types";
 
-export function listPlantings(gardenBedId: string, options: { cursor?: string } = {}) {
+export function listPlantings(
+  gardenBedId: string,
+  options: { cursor?: string; limit?: number } = {},
+) {
   return apiRequest<Page<Planting>>(`/garden-beds/${gardenBedId}/plantings`, {
-    query: { cursor: options.cursor },
+    query: { cursor: options.cursor, limit: options.limit },
   });
 }
 
-export function createPlanting(gardenBedId: string, input: PlantingValues) {
+// gridRow and gridColumn are the empty cell of the bed's grid the planting goes in.
+export function createPlanting(
+  gardenBedId: string,
+  input: PlantingValues & { gridRow: number; gridColumn: number },
+) {
   return apiRequest<PlantingDetail>(`/garden-beds/${gardenBedId}/plantings`, {
     method: "POST",
     body: input,
@@ -23,10 +30,27 @@ export function getPlanting(plantingId: string) {
   return apiRequest<PlantingDetail>(`/plantings/${plantingId}`);
 }
 
-export function updatePlanting(plantingId: string, changes: PlantingChanges) {
+// status "completed" finishes the planting and frees its cell; "active" reopens it, which needs its
+// cell free.
+export function updatePlanting(
+  plantingId: string,
+  changes: PlantingChanges & { status?: "active" | "completed" },
+) {
   return apiRequest<PlantingDetail>(`/plantings/${plantingId}`, {
     method: "PATCH",
     body: changes,
+  });
+}
+
+// Moves several of a bed's unfinished plantings at once, so they can swap or go round. Nothing
+// changes unless every move fits. Returns the bed's unfinished plantings.
+export function movePlantings(
+  gardenBedId: string,
+  moves: { plantingId: string; gridRow: number; gridColumn: number }[],
+) {
+  return apiRequest<Page<Planting>>(`/garden-beds/${gardenBedId}/planting-positions`, {
+    method: "PATCH",
+    body: { moves },
   });
 }
 

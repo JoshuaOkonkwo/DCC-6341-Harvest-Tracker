@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import { bedFlashKey, takeFlash } from "@/hooks/use-flash";
@@ -6,10 +7,13 @@ import * as api from "./api";
 import { EditPlantingScreen } from "./edit-planting-screen";
 import { NewPlantingScreen } from "./new-planting-screen";
 import { choosePhoto, takePhoto, type PickedPhoto } from "./photo-picker";
-import { PlantingList } from "./planting-list";
+import { BedPlantings } from "./bed-plantings";
 import type { PlantingDetail, PlantingPhoto } from "./types";
 
 jest.mock("./api");
+jest.mock("@react-native-async-storage/async-storage", () =>
+  jest.requireActual("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
 jest.mock("./photo-picker");
 jest.mock("expo-image", () => {
   const { View } = jest.requireActual("react-native");
@@ -56,6 +60,10 @@ function planting(overrides: Partial<PlantingDetail> = {}): PlantingDetail {
     initialQuantity: "6",
     initialQuantityUnit: "plants",
     notes: null,
+    gridRow: 1,
+    gridColumn: 1,
+    status: "active",
+    endedAt: null,
     createdByUserId: "u-1",
     createdAt: "2026-03-15T12:00:00.000Z",
     updatedAt: "2026-03-15T12:00:00.000Z",
@@ -98,7 +106,7 @@ beforeEach(() => {
 
 describe("NewPlantingScreen", () => {
   it("leaves a message for the bed saying the planting was added", async () => {
-    await render(<NewPlantingScreen gardenBedId="b-1" />);
+    await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
     await fillRequired();
 
     await fireEvent.press(button("Add planting"));
@@ -107,7 +115,7 @@ describe("NewPlantingScreen", () => {
   });
 
   it("adds a planting and goes back to the bed", async () => {
-    await render(<NewPlantingScreen gardenBedId="b-1" />);
+    await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
 
     await fillRequired();
     await fireEvent.changeText(screen.getByLabelText("Variety"), "Roma");
@@ -121,6 +129,8 @@ describe("NewPlantingScreen", () => {
       initialQuantity: "6",
       initialQuantityUnit: "plants",
       notes: "South end",
+      gridRow: 2,
+      gridColumn: 3,
     });
     expect(uploadPlantingPhoto).not.toHaveBeenCalled();
     expect(mockBack).toHaveBeenCalledTimes(1);
@@ -128,7 +138,7 @@ describe("NewPlantingScreen", () => {
 
   it("opens the bed when there is nothing to go back to", async () => {
     mockCanGoBack = false;
-    await render(<NewPlantingScreen gardenBedId="b-1" />);
+    await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
 
     await fillRequired();
     await fireEvent.press(button("Add planting"));
@@ -137,7 +147,7 @@ describe("NewPlantingScreen", () => {
   });
 
   it("explains missing fields instead of calling the server", async () => {
-    await render(<NewPlantingScreen gardenBedId="b-1" />);
+    await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
 
     await fireEvent.press(button("Add planting"));
 
@@ -150,7 +160,7 @@ describe("NewPlantingScreen", () => {
 
   it("stays on the form, with the reason and what was typed, when the server refuses", async () => {
     createPlanting.mockRejectedValue(new Error("You do not have permission."));
-    await render(<NewPlantingScreen gardenBedId="b-1" />);
+    await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
 
     await fillRequired();
     await fireEvent.press(button("Add planting"));
@@ -162,7 +172,7 @@ describe("NewPlantingScreen", () => {
 
   it("uploads a chosen photo after saving the planting", async () => {
     choose.mockResolvedValue(PHOTO);
-    await render(<NewPlantingScreen gardenBedId="b-1" />);
+    await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
 
     await fillRequired();
     await fireEvent.press(button("Choose photo"));
@@ -176,7 +186,7 @@ describe("NewPlantingScreen", () => {
   it("keeps the planting and opens it when only the photo fails", async () => {
     choose.mockResolvedValue(PHOTO);
     uploadPlantingPhoto.mockRejectedValue(new Error("offline"));
-    await render(<NewPlantingScreen gardenBedId="b-1" />);
+    await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
 
     await fillRequired();
     await fireEvent.press(button("Choose photo"));
@@ -189,7 +199,7 @@ describe("NewPlantingScreen", () => {
 
   it("doesn't upload a photo that was removed", async () => {
     take.mockResolvedValue(PHOTO);
-    await render(<NewPlantingScreen gardenBedId="b-1" />);
+    await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
 
     await fillRequired();
     await fireEvent.press(button("Take photo"));
@@ -202,7 +212,7 @@ describe("NewPlantingScreen", () => {
 
   it("explains a photo that can't be used, and stays usable", async () => {
     choose.mockRejectedValue(new Error("Choose a JPEG or PNG photo."));
-    await render(<NewPlantingScreen gardenBedId="b-1" />);
+    await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
 
     await fireEvent.press(button("Choose photo"));
 
@@ -212,7 +222,7 @@ describe("NewPlantingScreen", () => {
 
   it("stays put when the person changes their mind about a photo", async () => {
     choose.mockResolvedValue(undefined);
-    await render(<NewPlantingScreen gardenBedId="b-1" />);
+    await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
 
     await fireEvent.press(button("Choose photo"));
 
@@ -350,60 +360,94 @@ describe("EditPlantingScreen", () => {
   });
 });
 
-describe("PlantingList", () => {
-  async function showList(capabilities: string[]) {
-    await render(<PlantingList gardenBedId="b-1" capabilities={capabilities} />);
+describe("NewPlantingScreen without a cell", () => {
+  it("asks for a cell instead of showing a form, and leads to the bed", async () => {
+    await render(<NewPlantingScreen gardenBedId="b-1" />);
+
+    expect(screen.getByText(/Choose an empty square on the bed/)).toBeTruthy();
+    await fireEvent.press(button("Go to the bed"));
+
+    expect(mockReplace).toHaveBeenCalledWith("/garden-beds/b-1");
+  });
+
+  it("says which cell the planting will go in", async () => {
+    await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
+
+    expect(screen.getByText("This planting will go in row 2, column 3.")).toBeTruthy();
+  });
+});
+
+describe("BedPlantings", () => {
+  async function showPlantings(capabilities: string[], rows = 2, columns = 3) {
+    await render(
+      <BedPlantings gardenBedId="b-1" rows={rows} columns={columns} capabilities={capabilities} />,
+    );
     await act(async () => {});
   }
 
-  it("shows each planting's crop, variety, quantity and date", async () => {
-    listPlantings.mockResolvedValue({ items: [planting()], nextCursor: null });
-
-    await showList(["view"]);
-
-    expect(screen.getByText("Tomato (Roma)")).toBeTruthy();
-    expect(screen.getByText("6 plants · planted Mar 15, 2026")).toBeTruthy();
+  beforeEach(async () => {
+    await AsyncStorage.clear();
   });
 
-  it("lets anyone who can see the bed open a planting, including people who can only view", async () => {
-    listPlantings.mockResolvedValue({ items: [planting()], nextCursor: null });
-    await showList(["view"]);
+  it("shows the unfinished plantings in their cells, and opens one", async () => {
+    listPlantings.mockResolvedValue({
+      items: [planting({ gridRow: 2, gridColumn: 3 })],
+      nextCursor: null,
+    });
+    await showPlantings(["view"]);
 
-    await fireEvent.press(button("Open Tomato (Roma)"));
+    await fireEvent.press(button("Open Tomato (Roma), row 2, column 3"));
 
     expect(mockPush).toHaveBeenLastCalledWith("/plantings/p-1");
   });
 
-  it("offers adding to someone who can", async () => {
+  it("adds a planting at an empty cell for someone who can, asking for every planting at once", async () => {
     listPlantings.mockResolvedValue({ items: [planting()], nextCursor: null });
-    await showList(["view", "create_planting"]);
+    await showPlantings(["view", "create_planting"]);
 
-    await fireEvent.press(button("Add planting"));
+    expect(screen.getAllByRole("button", { name: /^Add planting at row/ })).toHaveLength(5);
+    await fireEvent.press(button("Add planting at row 2, column 1"));
 
-    expect(mockPush).toHaveBeenLastCalledWith("/garden-beds/b-1/plantings/new");
+    expect(mockPush).toHaveBeenLastCalledWith("/garden-beds/b-1/plantings/new?row=2&column=1");
+    expect(listPlantings).toHaveBeenCalledWith("b-1", { cursor: undefined, limit: 100 });
   });
 
-  it("leaves adding out for someone who can only view", async () => {
-    listPlantings.mockResolvedValue({ items: [planting()], nextCursor: null });
+  it("offers no way to add for someone who can only view", async () => {
+    listPlantings.mockResolvedValue({ items: [], nextCursor: null });
+    await showPlantings(["view"]);
 
-    await showList(["view"]);
-
-    expect(screen.queryByRole("button", { name: "Add planting" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add planting/ })).toBeNull();
+    expect(screen.getByText("No plantings yet.")).toBeTruthy();
   });
 
-  it("says when there are none yet, with adding as the one thing to do", async () => {
-    await showList(["view", "create_planting"]);
+  it("leaves a finished planting's cell free on the grid, but lists it", async () => {
+    listPlantings.mockResolvedValue({
+      items: [planting({ status: "completed", endedAt: "2026-06-01T00:00:00.000Z" })],
+      nextCursor: null,
+    });
+    await showPlantings(["view", "create_planting"]);
 
-    expect(
-      screen.getByText("No plantings yet. Add one to start recording what grows here."),
-    ).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Add planting" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Add planting at row/ })).toHaveLength(6);
+    await fireEvent.press(screen.getByRole("radio", { name: "List" }));
+
+    expect(screen.getByText("Finished")).toBeTruthy();
+    expect(screen.getByText("Row 1, column 1")).toBeTruthy();
+  });
+
+  it("remembers the list view on this device", async () => {
+    listPlantings.mockResolvedValue({ items: [planting()], nextCursor: null });
+    await showPlantings(["view"]);
+
+    await fireEvent.press(screen.getByRole("radio", { name: "List" }));
+
+    expect(await AsyncStorage.getItem("bed.plantingsView")).toBe("list");
   });
 
   it("gives the reason when they can't be loaded, and lets the person try again", async () => {
     listPlantings.mockRejectedValueOnce(new Error("Can't reach the server."));
+    listPlantings.mockResolvedValueOnce({ items: [], nextCursor: null });
 
-    await showList(["view"]);
+    await showPlantings(["view"]);
     expect(screen.getByText("Can't reach the server.")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: /try again/i }));

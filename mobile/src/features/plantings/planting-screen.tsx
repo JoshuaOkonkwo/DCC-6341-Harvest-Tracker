@@ -19,7 +19,7 @@ import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
 
 import { AddPhoto } from "./add-photo";
-import { deletePlanting, getPlanting } from "./api";
+import { deletePlanting, getPlanting, updatePlanting } from "./api";
 import { formatPlantedOn, plantingTitle, quantityLabel } from "./format";
 import { PlantingPhotos } from "./planting-photos";
 
@@ -32,6 +32,7 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const load = useCallback(() => getPlanting(plantingId), [plantingId]);
   const planting = useResource(load);
   const deleting = useAction();
+  const finishing = useAction();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // Bumped after a photo is added, so the list shows it.
   const [photosVersion, setPhotosVersion] = useState(0);
@@ -82,12 +83,40 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
         <FactList>
           <Fact label="Planted" value={formatPlantedOn(shown.plantedAt)} />
           <Fact label="Quantity" value={quantityLabel(shown)} />
+          <Fact label="Spot" value={`Row ${shown.gridRow}, column ${shown.gridColumn}`} />
+          <Fact label="Status" value={shown.status === "completed" ? "Finished" : "Growing"} />
         </FactList>
         {shown.notes ? <Text style={styles.notes}>{shown.notes}</Text> : null}
       </Card>
 
       {canEdit && !confirmingDelete ? (
         <View style={styles.actions}>
+          {shown.status === "completed" ? (
+            <Button
+              label="Reopen planting"
+              variant="secondary"
+              loading={finishing.busy}
+              onPress={() =>
+                finishing.run(async () => {
+                  await updatePlanting(plantingId, { status: "active" });
+                  planting.reload();
+                })
+              }
+            />
+          ) : (
+            <Button
+              label="Mark as finished"
+              variant="secondary"
+              loading={finishing.busy}
+              onPress={() =>
+                finishing.run(async () => {
+                  await updatePlanting(plantingId, { status: "completed" });
+                  planting.reload();
+                })
+              }
+            />
+          )}
+          {finishing.error ? <ErrorNote message={finishing.error} /> : null}
           <Button
             label="Edit planting"
             variant="secondary"

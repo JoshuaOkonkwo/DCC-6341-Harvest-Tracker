@@ -54,8 +54,6 @@ export function createGarden(input: {
   description?: string;
   organizationId?: string;
   isPublic?: boolean;
-  gridRows: number;
-  gridColumns: number;
 }) {
   return apiRequest<Garden>("/gardens", { method: "POST", body: input });
 }
@@ -68,8 +66,6 @@ export function updateGarden(
     name?: string;
     description?: string | null;
     isPublic?: boolean;
-    gridRows?: number;
-    gridColumns?: number;
   },
 ) {
   return apiRequest<Garden>(`/gardens/${gardenId}`, { method: "PATCH", body: changes });
@@ -89,10 +85,10 @@ export function listGardenBeds(
   });
 }
 
-// gridRow and gridColumn are the cell of the garden's grid the bed goes in.
+// gridRows and gridColumns are the size of the bed's grid, which its plantings sit on.
 export function createGardenBed(
   gardenId: string,
-  input: { name: string; description?: string; gridRow: number; gridColumn: number },
+  input: { name: string; description?: string; gridRows: number; gridColumns: number },
 ) {
   return apiRequest<GardenBedDetail>(`/gardens/${gardenId}/garden-beds`, {
     method: "POST",
@@ -110,16 +106,11 @@ export function getGardenBedByQrIdentifier(qrIdentifier: string) {
   return apiRequest<GardenBedDetail>(`/garden-beds/qr/${encodeURIComponent(qrIdentifier)}`);
 }
 
-// A field left out stays as it is. A null description clears it. gridRow and gridColumn are given
-// together, to move the bed to another cell.
+// A field left out stays as it is. A null description clears it. A bed's grid can't shrink past an
+// unfinished planting: the API says which one to move or delete first.
 export function updateGardenBed(
   gardenBedId: string,
-  changes: {
-    name?: string;
-    description?: string | null;
-    gridRow?: number;
-    gridColumn?: number;
-  },
+  changes: { name?: string; description?: string | null; gridRows?: number; gridColumns?: number },
 ) {
   return apiRequest<GardenBedDetail>(`/garden-beds/${gardenBedId}`, {
     method: "PATCH",

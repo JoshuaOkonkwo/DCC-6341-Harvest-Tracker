@@ -11,14 +11,15 @@ import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
 import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
-import { PlantingList } from "@/features/plantings/planting-list";
+import { Pill } from "@/components/ui/pill";
+import { BedPlantings } from "@/features/plantings/bed-plantings";
 import { useAction } from "@/hooks/use-action";
 import { bedFlashKey, useFlash } from "@/hooks/use-flash";
 import { useResource } from "@/hooks/use-resource";
 
 import { deleteGardenBed, getGardenBed, updateGardenBed } from "./api";
-import { changesFrom, type NameAndDescription } from "./garden-form";
-import { NameDescriptionForm } from "./name-description-form";
+import { bedChangesFrom } from "./garden-form";
+import { NameDescriptionForm, type FormValues } from "./name-description-form";
 import type { GardenBedDetail } from "./types";
 
 type Mode = "viewing" | "editing" | "confirming-delete";
@@ -58,8 +59,13 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
   const canEdit = bed.capabilities.includes("edit_bed");
 
   // Only what changed is sent. If nothing did, the form just closes: there is nothing to save.
-  async function save(values: NameAndDescription) {
-    const changes = changesFrom(bed!, values);
+  async function save(values: FormValues) {
+    const changes = bedChangesFrom(bed!, {
+      name: values.name,
+      description: values.description,
+      gridRows: values.gridRows ?? bed!.gridRows,
+      gridColumns: values.gridColumns ?? bed!.gridColumns,
+    });
     if (Object.keys(changes).length === 0) {
       setMode("viewing");
       return;
@@ -89,6 +95,7 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
             noun="bed"
             initialName={bed.name}
             initialDescription={bed.description ?? ""}
+            gridSize={{ rows: bed.gridRows, columns: bed.gridColumns }}
             submitLabel="Save changes"
             onSubmit={save}
             onCancel={() => setMode("viewing")}
@@ -98,7 +105,9 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
         <Card>
           <Text style={styles.title}>{bed.name}</Text>
           {bed.description ? <Text style={styles.description}>{bed.description}</Text> : null}
-          <Text style={styles.description}>{`Row ${bed.gridRow}, column ${bed.gridColumn}`}</Text>
+          <View style={styles.pills}>
+            <Pill label={`${bed.gridRows} × ${bed.gridColumns} grid`} />
+          </View>
         </Card>
       )}
 
@@ -149,7 +158,12 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
       ) : null}
 
       {mode === "viewing" ? (
-        <PlantingList gardenBedId={id} capabilities={bed.capabilities} />
+        <BedPlantings
+          gardenBedId={id}
+          rows={bed.gridRows}
+          columns={bed.gridColumns}
+          capabilities={bed.capabilities}
+        />
       ) : null}
     </Screen>
   );
@@ -159,4 +173,5 @@ const styles = StyleSheet.create({
   title: { color: Palette.forest, fontSize: 22, fontWeight: "500" },
   description: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   actions: { gap: 8 },
+  pills: { flexDirection: "row", gap: 6 },
 });
