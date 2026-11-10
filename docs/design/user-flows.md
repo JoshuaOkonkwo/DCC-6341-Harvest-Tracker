@@ -42,15 +42,16 @@ Home | Gardens | Statistics | Organizations | Profile
 
 ```text
 Gardens
-├── Create garden → name, description, grid size → garden detail
+├── Create garden → name, description, public → garden detail
 ├── Scan a bed's QR code → camera → bed detail
-└── Garden → garden detail (beds on the garden's grid)
-    ├── Edit garden → name, description, public, grid size (anyone whose role on it has edit_garden)
+└── Garden → garden detail (list of beds)
+    ├── Edit garden → name, description, public (anyone whose role on it has edit_garden)
     ├── Delete garden → confirm (the same people)
-    ├── Empty cell (+) → name, description → bed detail, in that cell (the only way to add a bed)
-    └── Bed → bed detail (plantings)
-        ├── Add planting → planting detail
-        └── Planting → planting detail
+    ├── Add bed → name, description, grid size → bed detail
+    └── Bed → bed detail (plantings on the bed's grid, or as a list)
+        ├── Edit bed → name, description, grid size
+        ├── Empty cell (+) → add planting in that cell (the only way to add a planting)
+        └── Planting → planting detail → mark as finished (frees its cell) or reopen
 ```
 
 **Add planting** form:
@@ -186,7 +187,7 @@ Link opens, signed out
 
 ## Open questions
 
-1. **Garden layout.** A garden is shown as a grid of spaces, up to 13 by 13, with a size set when the garden is created. Still open: a "garden full" state, and moving a bed to another cell from the grid (today a bed's cell is set when it is added, and the API can move it).
+1. **Bed layout.** A bed is shown as a grid of spaces, up to 13 by 13, and each unfinished planting takes one. (Overruled 2026-11-10: this was a garden's grid of beds.) Still open: a "bed full" state.
 2. **Classroom discussions.** Discussion screens for classrooms have been sketched, but nothing in the data model supports them. In scope or not?
 3. **Joining public organizations.** Does Join add the user immediately, or send a request for a manager to approve? Today the data model only supports joining by invite.
 4. **Student side of Classroom Mode.** Viewing assignments and submitting work still need flows.

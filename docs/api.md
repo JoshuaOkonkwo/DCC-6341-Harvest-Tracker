@@ -244,7 +244,7 @@ Responses:
 
 ### Gardens and garden beds
 
-A garden is personal (owned by one person) or belongs to an organization. A bed lives in one garden, in a cell of the garden's grid. These endpoints require authentication. What a caller may do in a garden (see and add beds, and so on) comes from the [authorization rule](data-model.md#authorization-rule): the owner of a personal garden has full control and nobody else has any access, and on an organization garden it is the capabilities of the member's role, or of their [garden override](#members-invites-and-garden-access). Only the garden capabilities are involved here, never organization ones like `manage_members`.
+A garden is personal (owned by one person) or belongs to an organization. A bed lives in one garden, and has a grid that its plantings sit on. These endpoints require authentication. What a caller may do in a garden (see and add beds, and so on) comes from the [authorization rule](data-model.md#authorization-rule): the owner of a personal garden has full control and nobody else has any access, and on an organization garden it is the capabilities of the member's role, or of their [garden override](#members-invites-and-garden-access). Only the garden capabilities are involved here, never organization ones like `manage_members`.
 
 Changing or deleting the garden itself takes `edit_garden`, the same way as every other garden capability, so a garden override can give it or take it away. The organization's owner always has it.
 
@@ -254,22 +254,22 @@ A garden can be made **public** with `isPublic`. Anyone signed in can then view 
 
 | Endpoint | What it does | Needs |
 | --- | --- | --- |
-| `POST /api/v1/gardens` | Creates a garden (`201`) with a grid of the given size. Personal unless `organizationId` is given | Anyone for a personal garden. `create_garden` in the organization for an organization garden |
+| `POST /api/v1/gardens` | Creates a garden (`201`). Personal unless `organizationId` is given | Anyone for a personal garden. `create_garden` in the organization for an organization garden |
 | `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first. `?organizationId=` narrows it to that organization's gardens, under the same rule | Signed in. With `organizationId`, an `active` member of that organization |
 | `GET /api/v1/gardens/:gardenId` | One garden | `view` |
-| `PATCH /api/v1/gardens/:gardenId` | Changes a garden: its name, description, whether it's public, or grid size | `edit_garden` |
+| `PATCH /api/v1/gardens/:gardenId` | Changes a garden: its name, description, or whether it's public | `edit_garden` |
 | `DELETE /api/v1/gardens/:gardenId` | Deletes a garden and everything under it (`204`) | The same |
-| `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) in a cell of the garden's grid | `create_bed` |
+| `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) with a grid of the given size | `create_bed` |
 | `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first | `view` |
 | `GET /api/v1/garden-beds/qr/:qrIdentifier` | The bed a QR code names, the same response as by id | `view` |
 | `GET /api/v1/garden-beds/:gardenBedId` | One bed | `view` |
-| `PATCH /api/v1/garden-beds/:gardenBedId` | Changes a bed, including its cell | `edit_bed` |
+| `PATCH /api/v1/garden-beds/:gardenBedId` | Changes a bed, including the size of its grid | `edit_bed` |
 | `DELETE /api/v1/garden-beds/:gardenBedId` | Deletes a bed and everything under it (`204`) | `edit_bed` |
 
-Create a garden with a body like this (unknown fields are rejected). A bed takes `name`, `description`, and the `gridRow` and `gridColumn` of the cell it goes in:
+Create a garden with a body like this (unknown fields are rejected). A bed takes `name`, `description`, `gridRows`, and `gridColumns`:
 
 ```json
-{ "name": "Back yard", "description": "Optional", "organizationId": "…", "gridRows": 4, "gridColumns": 6 }
+{ "name": "Back yard", "description": "Optional", "organizationId": "…", "isPublic": false }
 ```
 
 | Field | Required | Notes |
@@ -277,10 +277,12 @@ Create a garden with a body like this (unknown fields are rejected). A bed takes
 | `name` | yes | 1 to 100 characters, whitespace trimmed. Names aren't unique |
 | `description` | no | Up to 500 characters |
 | `organizationId` | no | Gardens only. Makes it an organization garden |
-| `gridRows`, `gridColumns` | yes, for a garden | Whole numbers from 1 to 13: the size of the garden's grid. Gardens only |
-| `gridRow`, `gridColumn` | yes, for a bed | Beds only. The bed's cell in the garden's grid, counted from 1. Every bed has one, so a bed can't be made without them |
+| `isPublic` | no | Gardens only. Defaults to `false` |
+| `gridRows`, `gridColumns` | yes, for a bed | Beds only. Whole numbers from 1 to 13: the size of the bed's grid |
 
-`PATCH` sends only the fields to change and at least one. `description: null` clears it. A garden's `PATCH` takes `name`, `description`, `gridRows` and `gridColumns` (it can't change owner). A bed's takes `name`, `description`, and `gridRow` with `gridColumn` (given together) to move the bed to another cell. A bed can't be taken off the grid, so `null` is refused for them. A bed's `qrIdentifier` never changes when the bed is renamed or moved.
+> **Overruled (2026-11-10):** the grid used to be beds placed in cells of the garden's grid. It moved to plantings in cells of each bed's grid, because a bed is the space people plan crops in.
+
+`PATCH` sends only the fields to change and at least one. `description: null` clears it. A garden's `PATCH` takes `name`, `description`, and `isPublic` (it can't change owner). A bed's takes `name`, `description`, `gridRows`, and `gridColumns`. A bed's `qrIdentifier` never changes when the bed is renamed.
 
 Gardens and single beds include `capabilities`, the garden capabilities the caller holds on that garden (for example `["view", "create_bed", "edit_bed"]`), so a client can hide actions the caller can't use. The API still enforces them. A list of beds doesn't repeat them: use the garden's. One garden (`GET`, `POST`, `PATCH`) also includes `canManage`, whether the caller may change or delete the garden itself; the list of gardens doesn't.
 
@@ -290,13 +292,12 @@ Rules these endpoints enforce:
 - A caller who can see it but lacks the capability gets `403`.
 - `GET /api/v1/gardens?organizationId=` never includes personal gardens. A caller who isn't an `active` member of the organization, or asks about one that doesn't exist, gets `404` "Organization not found." either way. A member whose role can't view gardens (a Student) gets an empty page. A value that isn't a uuid gets `400`.
 - Deleting a bed removes everything under it, including the Storage files of its plantings' photos. If Storage fails, the bed is kept and the delete can be retried. The rest are removed by their own tables as those arrive.
-- A bed's cell must be inside the garden's grid (`400` "That spot is outside the garden's 3 by 4 grid.") and not hold another bed (`409` "That spot already has a bed."). If two callers ask for the same empty cell at once, one succeeds and the other gets `409`.
-- A garden can grow, but it can't shrink past a bed that sits in a cell it would lose: `PATCH` answers `409` "Move or delete Tomatoes first.", naming one such bed, and changes nothing.
+- A bed's grid can grow, but it can't shrink past an unfinished planting in a cell it would lose: `PATCH` answers `409` "Move or delete Tomato first.", naming one such planting, and changes nothing.
 - A caller who can see a garden but may not change or delete it gets `403`. One who can't see it gets `404`, as above. Managing the garden goes by the role in the organization, so a garden override doesn't give it and doesn't take it away.
 - Deleting a garden removes its beds and everything under them, including the Storage files of every planting's photos, like deleting each bed. If Storage fails, the garden is kept and the delete can be retried.
 - Access for students through a classroom, and overrides on a single bed or planting, aren't applied yet. Only the owner, the member's role, and the garden override count.
 
-Other responses: `400` for an invalid body, query, cursor, or id (including a size outside 1 to 13 and a row without a column), `401` for a missing or invalid access token, `404` for an organization the caller isn't an active member of when creating an organization garden, and `409` for a taken cell or a garden that can't shrink.
+Other responses: `400` for an invalid body, query, cursor, or id (including a size outside 1 to 13 and a row without a column), `401` for a missing or invalid access token, `404` for an organization the caller isn't an active member of when creating an organization garden, and `409` for a bed that can't shrink.
 
 #### Bed QR codes
 
@@ -322,7 +323,8 @@ A planting is one crop or batch in one bed. Access comes from the bed's garden, 
 | `GET /api/v1/garden-beds/:gardenBedId/plantings` | Lists the bed's plantings, newest first | `view` |
 | `POST /api/v1/garden-beds/:gardenBedId/plantings` | Adds a planting (`201`), recording the caller as who added it | `create_planting` |
 | `GET /api/v1/plantings/:plantingId` | One planting | `view` |
-| `PATCH /api/v1/plantings/:plantingId` | Changes a planting | `edit_planting` |
+| `PATCH /api/v1/plantings/:plantingId` | Changes a planting, moves it, or finishes or reopens it | `edit_planting` |
+| `PATCH /api/v1/garden-beds/:gardenBedId/planting-positions` | Body `{ "moves": [{ "plantingId", "gridRow", "gridColumn" }] }` moves several plantings at once, up to 169. Returns the bed's unfinished plantings | `edit_planting` |
 | `DELETE /api/v1/plantings/:plantingId` | Deletes a planting, its photos, and their files (`204`) | `edit_planting` |
 | `GET /api/v1/garden-beds/:gardenBedId/units` | Units already used for planting quantities, to suggest | `view` |
 
@@ -347,8 +349,15 @@ Add a planting with a body like this (unknown fields are rejected):
 | `initialQuantity` | yes | A string holding a number greater than 0, such as `"6"` or `"2.5"`, up to 20 characters. It's a string so the amount is stored exactly |
 | `initialQuantityUnit` | yes | 1 to 50 characters, whitespace trimmed. Any unit is allowed; see [Units](data-model.md#units) |
 | `notes` | no | Up to 2000 characters. Empty is stored as none |
+| `gridRow`, `gridColumn` | yes | The planting's cell in the bed's grid, counted from 1 |
 
-`PATCH` takes the same fields, sends only the ones to change and at least one. `variety: null` and `notes: null` clear them.
+`PATCH` takes the same fields, sends only the ones to change and at least one. `variety: null` and `notes: null` clear them. `gridRow` and `gridColumn` are given together, to move the planting. `status: "completed"` finishes it and `status: "active"` reopens it.
+
+Cells:
+
+- Only unfinished plantings hold a cell. Finishing a planting frees its cell for the next crop; the finished planting keeps its cell as history. Reopening one needs its cell (or the one sent with it) to be free, and a finished planting can't be moved (`409` "Reopen the planting before moving it.").
+- A cell must be inside the bed's grid (`400` "That spot is outside the bed's 3 by 4 grid.") and not hold another unfinished planting (`409` "That spot already has a planting."). If two callers ask for the same empty cell at once, one succeeds and the other gets `409`.
+- Moving several at once checks only the result: every cell inside the grid, and no two unfinished plantings sharing one. So plantings can swap or go round in a circle. If anything doesn't fit, nothing changes: `400` for a cell outside the grid, and `409` for a shared cell, or a planting that has finished or isn't in this bed (the screen is out of date).
 
 A planting comes back as all its fields, including `status`, `endedAt`, and the expected harvest and yield, which no endpoint sets yet. `initialQuantity` is a string. A single planting, and the answer to adding or changing one, also includes `capabilities`, the caller's capabilities on its garden, as beds do. A list doesn't repeat them.
 

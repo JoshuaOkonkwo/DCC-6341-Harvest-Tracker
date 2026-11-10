@@ -475,17 +475,12 @@ name
 description                  optional
 is_public                    false by default
 
-grid_rows                    1 to 13, default 5
-grid_columns                 1 to 13, default 5
-
 created_by_user_id           -> PROFILE
 created_at
 updated_at
 ```
 
-**Constraints:** exactly one of `owner_user_id` and `organization_id` is set, and `grid_rows` and `grid_columns` are each between 1 and 13. The default of 5 only gives gardens made before the grid a size; the API requires a size when a garden is created.
-
-A garden's beds sit on a grid of `grid_rows` by `grid_columns`. The grid can grow at any time, but it can't shrink past a bed that has been placed on it (see [Garden Bed](#10-garden-bed)).
+**Constraint:** exactly one of `owner_user_id` and `organization_id` is set.
 
 Creating an organization garden takes the `create_garden` capability, because there is no garden yet to hold a garden capability. The owner of a personal garden has every garden capability on it.
 
@@ -524,17 +519,17 @@ description                  optional
 
 qr_identifier                unique
 
-grid_row                     from 1
-grid_column                  from 1
+grid_rows                    1 to 13, default 5
+grid_columns                 1 to 13, default 5
 
 created_by_user_id           -> PROFILE
 created_at
 updated_at
 ```
 
-`grid_row` and `grid_column` are the cell the bed sits in on its garden's grid. Every bed has one, so both are required, and they start at 1. Two beds in one garden can't share a cell, but beds in different gardens can. A cell must also fall inside the garden's `grid_rows` by `grid_columns`. The database can't compare columns across two tables, so the API checks that when a bed is added or moved, and when the garden is resized.
+A bed's plantings sit on a grid of `grid_rows` by `grid_columns`, each between 1 and 13. The grid can grow at any time, but it can't shrink past an unfinished planting (see [Planting](#11-planting)). The API requires a size when a bed is made.
 
-Beds made before the cell was required were given the next free cell of their garden by migration `0012` (oldest first, left to right, then top to bottom), and their garden got more rows if it ran out of cells.
+> **Overruled (2026-11-10):** the grid used to be beds placed in cells of the garden's grid. It moved to plantings in cells of each bed's grid, because a bed is the space people plan crops in.
 
 Editing and deleting a bed both take `edit_bed`, because there is no separate delete capability. Deleting a bed removes everything under it.
 
@@ -573,6 +568,9 @@ planted_at
 initial_quantity
 initial_quantity_unit
 
+grid_row                     from 1
+grid_column                  from 1
+
 expected_harvest_at          optional
 expected_yield_quantity      optional
 expected_yield_unit          optional
@@ -586,6 +584,8 @@ created_by_user_id           -> PROFILE
 created_at
 updated_at
 ```
+
+`grid_row` and `grid_column` are the planting's cell in its bed's grid, counted from 1. Only unfinished plantings hold a cell: two that aren't `completed` can't share one in a bed (a partial unique index), while a completed planting keeps its cell as history and frees it for the next crop. A cell must also fall inside the bed's grid; the database can't compare across tables, so the API checks it when a planting is added, moved, or reopened, and when the bed is resized. Plantings made before the cell existed were placed by migration `0020`, in the order they were made.
 
 `status` tracks the lifecycle independently of harvests. It starts as `active` unless another status is given. A planting stays `active` through any number of harvests; the user sets it to `completed`, with `ended_at`, when it is finished.
 
