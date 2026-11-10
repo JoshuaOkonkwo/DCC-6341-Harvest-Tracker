@@ -588,6 +588,8 @@ created_at
 updated_at
 ```
 
+`observed_at` is when the planting was looked at, which may be earlier than `created_at`. `recorded_by_user_id` is who recorded it. Deleting the planting deletes its observations.
+
 ```text
 PLANTING --- has === GROWTH_OBSERVATION
            1     N
@@ -625,6 +627,12 @@ GROWTH_OBSERVATION --- has === OBSERVATION_MEASUREMENT
 ```
 
 An observation may be note-only or photo-only, so it is partial.
+
+The database enforces these rules:
+
+- `value` is 0 or more. A count or size can be 0 but not negative.
+- `metric_name` and `unit` are not empty or only whitespace.
+- Deleting the observation deletes its measurements.
 
 #### Units
 
