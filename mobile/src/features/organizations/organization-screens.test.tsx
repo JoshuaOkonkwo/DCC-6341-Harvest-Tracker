@@ -82,7 +82,7 @@ describe("NewOrganizationScreen", () => {
       isPublic: true,
     });
     expect(await screen.findByText("Organization created")).toBeTruthy();
-    expect(screen.getByText("You are the manager of this organization.")).toBeTruthy();
+    expect(screen.getByText("You're the owner of this organization.")).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
 
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));

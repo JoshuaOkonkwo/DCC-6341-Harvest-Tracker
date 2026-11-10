@@ -292,7 +292,7 @@ describe("SuccessDialog", () => {
       <SuccessDialog
         visible
         title="Organization created"
-        outcome="You are the manager of this organization."
+        outcome="You're the owner of this organization."
         detail="Invite people whenever you're ready."
         actionLabel="Continue"
         onAction={onAction}
@@ -300,7 +300,7 @@ describe("SuccessDialog", () => {
     );
 
     expect(screen.getByRole("header", { name: "Organization created" })).toBeTruthy();
-    expect(screen.getByText("You are the manager of this organization.")).toBeTruthy();
+    expect(screen.getByText("You're the owner of this organization.")).toBeTruthy();
     expect(screen.getByText("Invite people whenever you're ready.")).toBeTruthy();
     expect(screen.getAllByRole("button")).toHaveLength(1);
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
@@ -312,7 +312,7 @@ describe("SuccessDialog", () => {
       <SuccessDialog
         visible={false}
         title="Organization created"
-        outcome="You are the manager of this organization."
+        outcome="You're the owner of this organization."
         actionLabel="Continue"
         onAction={jest.fn()}
       />,

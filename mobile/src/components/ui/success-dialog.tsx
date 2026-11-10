@@ -9,7 +9,7 @@ import { Sheet } from "./sheet";
 type SuccessDialogProps = {
   visible: boolean;
   title: string;
-  // What the result means, e.g. "You are the manager of this organization."
+  // What the result means, e.g. "You're the owner of this organization."
   outcome: string;
   // Optional supporting context under the outcome.
   detail?: string;
