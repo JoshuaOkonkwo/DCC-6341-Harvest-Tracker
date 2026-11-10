@@ -36,13 +36,13 @@ function garden(overrides: Partial<Garden> = {}): Garden {
     description: "By the shed",
     ownerUserId: "u-1",
     organizationId: null,
+    isPublic: false,
     gridRows: 3,
     gridColumns: 4,
     createdByUserId: "u-1",
     createdAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-10-01T00:00:00.000Z",
-    capabilities: ["view", "create_bed", "edit_bed"],
-    canManage: true,
+    capabilities: ["view", "create_bed", "edit_bed", "edit_garden"],
     ...overrides,
   };
 }
@@ -115,7 +115,7 @@ describe("GardenScreen", () => {
   });
 
   it("shows empty cells but offers no way to add a bed to someone who can only view", async () => {
-    getGarden.mockResolvedValue(garden({ capabilities: ["view"], canManage: false }));
+    getGarden.mockResolvedValue(garden({ capabilities: ["view"] }));
 
     await showScreen();
 
@@ -141,7 +141,7 @@ describe("GardenScreen", () => {
   });
 
   it("says only that there are no beds to someone who can't add them", async () => {
-    getGarden.mockResolvedValue(garden({ capabilities: ["view"], canManage: false }));
+    getGarden.mockResolvedValue(garden({ capabilities: ["view"] }));
     listGardenBeds.mockResolvedValue(page([]));
 
     await showScreen();
@@ -151,7 +151,12 @@ describe("GardenScreen", () => {
 
   it("links an organization garden to who can access it, passing the organization along", async () => {
     getGarden.mockResolvedValue(
-      garden({ ownerUserId: null, organizationId: "org-1", name: "School garden" }),
+      garden({
+        ownerUserId: null,
+        organizationId: "org-1",
+        name: "School garden",
+        capabilities: ["view", "manage_permissions"],
+      }),
     );
     await render(<GardenScreen gardenId="g-1" />);
     await screen.findByText("School garden");
@@ -257,7 +262,7 @@ describe("editing a garden", () => {
   });
 
   it("leaves Edit and Delete out for someone who can't, even if they can edit its beds", async () => {
-    getGarden.mockResolvedValue(garden({ canManage: false }));
+    getGarden.mockResolvedValue(garden({ capabilities: ["view", "create_bed", "edit_bed"] }));
 
     await showScreen();
 
@@ -398,5 +403,35 @@ describe("deleting a garden", () => {
     ).toBeTruthy();
     expect(mockBack).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
+  });
+});
+
+describe("GardenScreen access and public", () => {
+  it("leaves out who can access the garden for someone who can't manage it", async () => {
+    getGarden.mockResolvedValue(garden({ ownerUserId: null, organizationId: "org-1" }));
+
+    await showScreen();
+
+    expect(screen.queryByRole("button", { name: "Who can access this garden" })).toBeNull();
+  });
+
+  it("marks a public garden", async () => {
+    getGarden.mockResolvedValue(garden({ isPublic: true }));
+
+    await showScreen();
+
+    expect(screen.getByText("Public")).toBeTruthy();
+  });
+
+  it("can make a garden public from the edit form", async () => {
+    getGarden.mockResolvedValue(garden());
+    updateGarden.mockResolvedValue(garden({ isPublic: true }));
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit garden" }));
+    await fireEvent.press(screen.getByRole("switch", { name: "Public" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(updateGarden).toHaveBeenCalledWith("g-1", { isPublic: true });
   });
 });

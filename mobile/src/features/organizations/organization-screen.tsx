@@ -115,6 +115,7 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
 
   const org = organization.data;
   const canManage = org.capabilities.includes("manage_members");
+  const canCreateGardens = org.capabilities.includes("create_garden");
   const showDetails = () => router.push(`/organizations/${organizationId}/details`);
   const createGarden = () => router.push(`/gardens/new?organizationId=${organizationId}`);
 
@@ -170,14 +171,14 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
           <SectionHeader
             title="Gardens"
             action={
-              canManage && gardens.items && gardens.items.length > 0
+              canCreateGardens && gardens.items && gardens.items.length > 0
                 ? { label: "New", accessibilityLabel: "Create garden", onPress: createGarden }
                 : undefined
             }
           />
           <Gardens
             gardens={gardens}
-            canCreate={canManage}
+            canCreate={canCreateGardens}
             viaClassrooms={!org.capabilities.includes("view")}
             onCreate={createGarden}
             onOpen={(gardenId) => router.push(`/gardens/${gardenId}`)}

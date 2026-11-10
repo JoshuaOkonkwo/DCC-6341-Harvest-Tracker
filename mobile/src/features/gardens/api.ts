@@ -1,6 +1,6 @@
 import { apiRequest, type Page } from "@/lib/api";
 
-import type { Garden, GardenBed, GardenBedDetail, GardenOverride } from "./types";
+import type { Garden, GardenBed, GardenBedDetail, GardenOverride, GardenRoleAccess } from "./types";
 
 export function listGardenOverrides(gardenId: string) {
   return apiRequest<Page<GardenOverride>>(`/gardens/${gardenId}/permissions`);
@@ -20,6 +20,23 @@ export function removeGardenOverride(gardenId: string, membershipId: string) {
 }
 
 // Every garden the person can see, or only one organization's when organizationId is given.
+export function listGardenRoleAccess(gardenId: string) {
+  return apiRequest<Page<GardenRoleAccess>>(`/gardens/${gardenId}/role-access`);
+}
+
+// accessRoleId null takes away the role's access to this garden.
+export function setGardenRoleAccess(gardenId: string, roleId: string, accessRoleId: string | null) {
+  return apiRequest<GardenRoleAccess>(`/gardens/${gardenId}/role-access/${roleId}`, {
+    method: "PUT",
+    body: { accessRoleId },
+  });
+}
+
+// The role goes back to its access across the organization.
+export function removeGardenRoleAccess(gardenId: string, roleId: string) {
+  return apiRequest<void>(`/gardens/${gardenId}/role-access/${roleId}`, { method: "DELETE" });
+}
+
 export function listGardens(options: { cursor?: string; organizationId?: string } = {}) {
   return apiRequest<Page<Garden>>("/gardens", {
     query: { cursor: options.cursor, organizationId: options.organizationId },
@@ -31,11 +48,12 @@ export function getGarden(gardenId: string) {
 }
 
 // A personal garden, or an organization's when organizationId is given. Creating one for an
-// organization takes manage_members there. gridRows and gridColumns are the size of its grid.
+// organization takes create_garden there. gridRows and gridColumns are the size of its grid.
 export function createGarden(input: {
   name: string;
   description?: string;
   organizationId?: string;
+  isPublic?: boolean;
   gridRows: number;
   gridColumns: number;
 }) {
@@ -46,7 +64,13 @@ export function createGarden(input: {
 // that has been placed on it: the API says which bed to move or delete first.
 export function updateGarden(
   gardenId: string,
-  changes: { name?: string; description?: string | null; gridRows?: number; gridColumns?: number },
+  changes: {
+    name?: string;
+    description?: string | null;
+    isPublic?: boolean;
+    gridRows?: number;
+    gridColumns?: number;
+  },
 ) {
   return apiRequest<Garden>(`/gardens/${gardenId}`, { method: "PATCH", body: changes });
 }

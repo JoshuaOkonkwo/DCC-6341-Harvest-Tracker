@@ -144,8 +144,15 @@ describe("gardenChangesFrom", () => {
     description: "By the shed" as string | null,
     gridRows: 4,
     gridColumns: 6,
+    isPublic: false,
   };
-  const same = { name: "Back yard", description: "By the shed", gridRows: 4, gridColumns: 6 };
+  const same = {
+    name: "Back yard",
+    description: "By the shed",
+    gridRows: 4,
+    gridColumns: 6,
+    isPublic: false,
+  };
 
   it("is empty when nothing differs", () => {
     expect(gardenChangesFrom(current, same)).toEqual({});
@@ -170,5 +177,16 @@ describe("ownerLabel", () => {
   it("says a garden with an organization is an organization garden, and any other is personal", () => {
     expect(ownerLabel({ organizationId: "org-1" })).toBe("Organization");
     expect(ownerLabel({ organizationId: null })).toBe("Personal");
+  });
+});
+
+describe("gardenChangesFrom and public", () => {
+  it("includes isPublic only when it changes", () => {
+    const current = { name: "A", description: null, gridRows: 2, gridColumns: 2, isPublic: false };
+
+    expect(gardenChangesFrom(current, { ...current, description: undefined })).toEqual({});
+    expect(
+      gardenChangesFrom(current, { ...current, description: undefined, isPublic: true }),
+    ).toEqual({ isPublic: true });
   });
 });

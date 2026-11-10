@@ -28,9 +28,10 @@ const BEDS_PER_PAGE = 100;
 
 type Mode = "viewing" | "editing" | "confirming-delete";
 
-// One garden: its beds laid out on its grid, where an empty cell adds a bed. Whoever may manage the
-// garden itself (see Garden.canManage) can also edit or delete it. Actions the person's
-// capabilities don't include are left out. The API refuses them anyway.
+// One garden: its beds laid out on its grid, where an empty cell adds a bed. Whoever holds
+// edit_garden can also edit or delete it, and whoever holds manage_permissions can change who can
+// access it. Actions the person's capabilities don't include are left out. The API refuses them
+// anyway.
 export function GardenScreen({ gardenId }: { gardenId: string }) {
   const router = useRouter();
   const loadGarden = useCallback(() => getGarden(gardenId), [gardenId]);
@@ -80,7 +81,8 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
   }
 
   const canAddBeds = current.capabilities.includes("create_bed");
-  const canManage = current.canManage === true;
+  const canManage = current.capabilities.includes("edit_garden");
+  const canManageAccess = current.capabilities.includes("manage_permissions");
   const { organizationId, gridRows, gridColumns } = current;
 
   // Only what changed is sent. If nothing did, the form just closes: there is nothing to save.
@@ -90,6 +92,7 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
       description: values.description,
       gridRows: values.gridRows ?? current!.gridRows,
       gridColumns: values.gridColumns ?? current!.gridColumns,
+      isPublic: values.isPublic ?? current!.isPublic,
     });
     if (Object.keys(changes).length === 0) {
       setMode("viewing");
@@ -120,6 +123,7 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
             initialName={current.name}
             initialDescription={current.description ?? ""}
             gridSize={{ rows: gridRows, columns: gridColumns }}
+            initialPublic={current.isPublic}
             submitLabel="Save changes"
             onSubmit={save}
             onCancel={() => setMode("viewing")}
@@ -134,8 +138,9 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
           <View style={styles.pills}>
             <Pill label={ownerLabel(current)} />
             <Pill label={`${gridRows} × ${gridColumns} grid`} />
+            {current.isPublic ? <Pill label="Public" tone="quiet" /> : null}
           </View>
-          {organizationId ? (
+          {organizationId && canManageAccess ? (
             <Button
               label="Who can access this garden"
               variant="secondary"

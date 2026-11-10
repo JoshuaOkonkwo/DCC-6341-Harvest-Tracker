@@ -15,9 +15,30 @@ const createInvite = jest.mocked(api.createInvite);
 const revokeInvite = jest.mocked(api.revokeInvite);
 
 const roles: Role[] = [
-  { id: "role-manager", name: "Manager", description: "Full control", kind: "membership" },
-  { id: "role-member", name: "Member", description: "Can view", kind: "membership" },
-  { id: "role-viewer", name: "Viewer", description: "Only view", kind: "access" },
+  {
+    id: "role-manager",
+    name: "Manager",
+    description: "Full control",
+    membership: true,
+    accessLevel: false,
+    assignable: true,
+  },
+  {
+    id: "role-member",
+    name: "Member",
+    description: "Can view",
+    membership: true,
+    accessLevel: false,
+    assignable: true,
+  },
+  {
+    id: "role-viewer",
+    name: "Viewer",
+    description: "Only view",
+    membership: false,
+    accessLevel: true,
+    assignable: true,
+  },
 ];
 
 function invite(overrides: Partial<Invite> = {}): Invite {

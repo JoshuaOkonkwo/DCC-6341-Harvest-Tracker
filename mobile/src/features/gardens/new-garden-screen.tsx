@@ -39,6 +39,7 @@ export function NewGardenScreen({ organizationId }: { organizationId?: string })
         <NameDescriptionForm
           noun="garden"
           gridSize={DEFAULT_GRID}
+          initialPublic={false}
           submitLabel="Create garden"
           onSubmit={create}
           onCancel={() => router.back()}

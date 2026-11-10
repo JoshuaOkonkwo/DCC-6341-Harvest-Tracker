@@ -121,6 +121,14 @@ export function leaveOrganization(organizationId: string) {
   return apiRequest<void>(`/organizations/${organizationId}/membership`, { method: "DELETE" });
 }
 
+// Only the owner can. The new owner is given the top role.
+export function transferOwnership(organizationId: string, membershipId: string) {
+  return apiRequest<Membership>(`/organizations/${organizationId}/transfer-ownership`, {
+    method: "POST",
+    body: { membershipId },
+  });
+}
+
 export function listRoles(organizationId: string) {
   return apiRequest<Page<Role>>(`/organizations/${organizationId}/roles`);
 }

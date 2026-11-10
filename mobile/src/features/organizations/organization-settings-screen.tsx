@@ -39,10 +39,10 @@ export function OrganizationSettingsScreen({ organizationId }: { organizationId:
     );
   }
 
-  if (!organization.capabilities.includes("manage_members")) {
+  if (!organization.capabilities.includes("manage_organization")) {
     return (
       <Screen>
-        <ErrorNote message="Only managers can change this organization's settings." />
+        <ErrorNote message="Your role can't change this organization's settings." />
       </Screen>
     );
   }

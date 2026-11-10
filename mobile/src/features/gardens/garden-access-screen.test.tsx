@@ -14,6 +14,9 @@ jest.mock("@/features/organizations/api");
 const listGardenOverrides = jest.mocked(gardenApi.listGardenOverrides);
 const setGardenOverride = jest.mocked(gardenApi.setGardenOverride);
 const removeGardenOverride = jest.mocked(gardenApi.removeGardenOverride);
+const listGardenRoleAccess = jest.mocked(gardenApi.listGardenRoleAccess);
+const setGardenRoleAccess = jest.mocked(gardenApi.setGardenRoleAccess);
+const removeGardenRoleAccess = jest.mocked(gardenApi.removeGardenRoleAccess);
 const listMembers = jest.mocked(organizationApi.listMembers);
 const listRoles = jest.mocked(organizationApi.listRoles);
 
@@ -27,6 +30,8 @@ function member(overrides: Partial<Member> = {}): Member {
     roleName: "Member",
     status: "active",
     joinedAt: "2026-10-01T00:00:00.000Z",
+    isOwner: false,
+    canChange: true,
     ...overrides,
   };
 }
@@ -39,10 +44,38 @@ const priya = member({
 });
 
 const roles: Role[] = [
-  { id: "role-manager", name: "Manager", description: "Full control", kind: "membership" },
-  { id: "role-member", name: "Member", description: "Can view", kind: "membership" },
-  { id: "role-viewer", name: "Viewer", description: "Can only view", kind: "access" },
-  { id: "role-contributor", name: "Contributor", description: "Can record", kind: "access" },
+  {
+    id: "role-manager",
+    name: "Manager",
+    description: "Full control",
+    membership: true,
+    accessLevel: false,
+    assignable: true,
+  },
+  {
+    id: "role-member",
+    name: "Member",
+    description: "Can view",
+    membership: true,
+    accessLevel: false,
+    assignable: true,
+  },
+  {
+    id: "role-viewer",
+    name: "Viewer",
+    description: "Can only view",
+    membership: false,
+    accessLevel: true,
+    assignable: true,
+  },
+  {
+    id: "role-contributor",
+    name: "Contributor",
+    description: "Can record",
+    membership: false,
+    accessLevel: true,
+    assignable: true,
+  },
 ];
 
 function override(overrides: Partial<GardenOverride> = {}): GardenOverride {
@@ -68,6 +101,7 @@ beforeEach(() => {
   listGardenOverrides.mockResolvedValue({ items: [override()], nextCursor: null });
   listMembers.mockResolvedValue({ items: [member(), priya], nextCursor: null });
   listRoles.mockResolvedValue({ items: roles, nextCursor: null });
+  listGardenRoleAccess.mockResolvedValue({ items: [], nextCursor: null });
   setGardenOverride.mockResolvedValue(override());
   removeGardenOverride.mockResolvedValue(undefined);
 });
@@ -237,5 +271,72 @@ describe("GardenAccessScreen", () => {
       await screen.findByText("Can't reach the server. Check your connection and try again."),
     ).toBeTruthy();
     expect(screen.getByTestId("override-m-priya")).toBeTruthy();
+  });
+});
+
+describe("GardenAccessScreen by role", () => {
+  const roleAccess = [
+    { roleId: "role-manager", roleName: "Manager", override: null, canChange: false },
+    {
+      roleId: "role-member",
+      roleName: "Member",
+      override: { accessRoleId: null, accessRoleName: null },
+      canChange: true,
+    },
+  ];
+
+  beforeEach(() => {
+    listGardenRoleAccess.mockResolvedValue({ items: roleAccess, nextCursor: null });
+    setGardenRoleAccess.mockResolvedValue(roleAccess[1]!);
+    removeGardenRoleAccess.mockResolvedValue(undefined);
+  });
+
+  it("shows what each role gets here, and only lets roles below be changed", async () => {
+    await render(<GardenAccessScreen gardenId="g-1" organizationId="org-1" />);
+
+    const managers = await screen.findByTestId("role-access-role-manager");
+    expect(within(managers).getByText("Usual access")).toBeTruthy();
+    expect(within(managers).getByText("Only someone above this role can change it.")).toBeTruthy();
+    const members = screen.getByTestId("role-access-role-member");
+    expect(within(members).getAllByText("No access").length).toBeGreaterThan(0);
+  });
+
+  it("gives a role an access level, takes access away, or puts it back", async () => {
+    await render(<GardenAccessScreen gardenId="g-1" organizationId="org-1" />);
+    const members = await screen.findByTestId("role-access-role-member");
+
+    await fireEvent.press(within(members).getByRole("radio", { name: "Viewer" }));
+    expect(setGardenRoleAccess).toHaveBeenCalledWith("g-1", "role-member", "role-viewer");
+
+    await fireEvent.press(within(members).getByRole("radio", { name: "Usual access" }));
+    expect(removeGardenRoleAccess).toHaveBeenCalledWith("g-1", "role-member");
+  });
+
+  it("shows the server's reason on the role when a change is refused", async () => {
+    setGardenRoleAccess.mockRejectedValue(
+      new ApiError(403, "You can only change access for people and roles below yours."),
+    );
+    await render(<GardenAccessScreen gardenId="g-1" organizationId="org-1" />);
+    const members = await screen.findByTestId("role-access-role-member");
+
+    await fireEvent.press(within(members).getByRole("radio", { name: "Contributor" }));
+
+    expect(
+      await within(members).findByText(
+        "You can only change access for people and roles below yours.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("only offers people below the signed-in person for their own access", async () => {
+    listMembers.mockResolvedValue({
+      items: [member(), { ...priya, canChange: false }],
+      nextCursor: null,
+    });
+    await render(<GardenAccessScreen gardenId="g-1" organizationId="org-1" />);
+    await screen.findByText("For one person");
+
+    expect(screen.queryByRole("radio", { name: "Sam Chen" })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: "Priya Nair" })).toBeNull();
   });
 });

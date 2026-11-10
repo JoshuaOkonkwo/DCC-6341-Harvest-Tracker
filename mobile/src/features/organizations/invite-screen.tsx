@@ -94,7 +94,7 @@ export function InviteScreen({ token }: { token: string }) {
           </FactList>
         </View>
         <Text style={styles.text}>{"Your personal gardens stay private and won't change."}</Text>
-        {invite.roleName === "Student" ? (
+        {!invite.roleCanViewGardens ? (
           <Text style={styles.text}>
             {"Students reach gardens through their classrooms, so you won't see any here yet."}
           </Text>

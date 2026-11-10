@@ -32,6 +32,7 @@ describe("NewGardenScreen", () => {
       description: "By the shed",
       gridRows: 5,
       gridColumns: 5,
+      isPublic: false,
     });
     expect(mockReplace).toHaveBeenCalledWith("/gardens/g-new");
   });
@@ -76,6 +77,7 @@ describe("NewGardenScreen", () => {
       organizationId: "o-1",
       gridRows: 5,
       gridColumns: 5,
+      isPublic: false,
     });
     expect(mockReplace).toHaveBeenCalledWith("/gardens/g-org");
   });

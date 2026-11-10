@@ -11,22 +11,31 @@ export type GardenOverride = {
 
 // A garden belongs to one person (ownerUserId) or to one organization (organizationId). Its beds sit
 // on a grid of gridRows by gridColumns. capabilities is what the signed-in person may do in it, so
-// a screen can leave out actions they can't use. canManage is whether they may edit or delete the
-// garden itself (its owner, or a Manager or Educator of its organization); it is only sent when one
-// garden is asked for, not in a list. The API enforces both either way.
+// a screen can leave out actions they can't use: edit_garden to edit or delete the garden itself,
+// and manage_permissions to change who can access it. The API enforces them either way. A public
+// garden can be viewed by anyone signed in who has its link.
 export type Garden = {
   id: string;
   name: string;
   description: string | null;
   ownerUserId: string | null;
   organizationId: string | null;
+  isPublic: boolean;
   gridRows: number;
   gridColumns: number;
   createdByUserId: string;
   createdAt: string;
   updatedAt: string;
   capabilities: string[];
-  canManage?: boolean;
+};
+
+// What everyone holding a role gets on one garden. override is null when the role uses its access
+// across the organization; an override whose accessRoleId is null means no access.
+export type GardenRoleAccess = {
+  roleId: string;
+  roleName: string;
+  override: { accessRoleId: string | null; accessRoleName: string | null } | null;
+  canChange: boolean;
 };
 
 export type GardenBed = {

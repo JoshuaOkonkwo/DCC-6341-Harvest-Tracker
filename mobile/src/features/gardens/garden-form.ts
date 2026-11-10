@@ -80,13 +80,15 @@ function readSize(typed: string) {
 // What to send to change a garden into what the form now holds: only the fields that differ, as
 // with changesFrom. Empty means nothing changed.
 export function gardenChangesFrom(
-  current: { name: string; description: string | null } & GridSize,
-  next: NameAndDescription & GridSize,
+  current: { name: string; description: string | null; isPublic: boolean } & GridSize,
+  next: NameAndDescription & GridSize & { isPublic: boolean },
 ) {
-  const changes: { name?: string; description?: string | null } & Partial<GridSize> = changesFrom(
-    current,
-    next,
-  );
+  const changes: {
+    name?: string;
+    description?: string | null;
+    isPublic?: boolean;
+  } & Partial<GridSize> = changesFrom(current, next);
+  if (next.isPublic !== current.isPublic) changes.isPublic = next.isPublic;
   if (next.gridRows !== current.gridRows) changes.gridRows = next.gridRows;
   if (next.gridColumns !== current.gridColumns) changes.gridColumns = next.gridColumns;
   return changes;

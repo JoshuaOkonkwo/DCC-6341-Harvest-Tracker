@@ -51,6 +51,7 @@ function garden(): Garden {
     description: null,
     ownerUserId: "u-1",
     organizationId: null,
+    isPublic: false,
     gridRows: 5,
     gridColumns: 5,
     createdByUserId: "u-1",
