@@ -17,6 +17,8 @@ import growthObservationsRouter from "../../src/routes/growthObservations.js";
 const PLANTING = "55555555-5555-4555-8555-555555555555";
 const OBSERVATION = "88888888-8888-4888-8888-888888888888";
 const OBSERVED_AT = "2026-04-14T09:30:00.000Z";
+const FILE = "99999999-9999-4999-8999-999999999999";
+const OTHER_FILE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const HEIGHT = { metricName: "height", value: "18", unit: "cm" };
 const VALID = { observedAt: OBSERVED_AT, measurements: [HEIGHT] };
 
@@ -147,6 +149,7 @@ describe("POST /plantings/:plantingId/observations", () => {
       observedAt: OBSERVED_AT,
       notes: "Healthy growth",
       measurements: [HEIGHT],
+      photos: [],
     });
   });
 
@@ -160,7 +163,60 @@ describe("POST /plantings/:plantingId/observations", () => {
       observedAt: OBSERVED_AT,
       notes: "First true leaves",
       measurements: [],
+      photos: [],
     });
+  });
+
+  it("accepts a photo-only observation, with a trimmed caption", async () => {
+    services.createObservation.mockResolvedValue({});
+
+    const res = await post({
+      observedAt: OBSERVED_AT,
+      photos: [{ storedFileId: FILE, caption: " First flower " }, { storedFileId: OTHER_FILE }],
+    });
+
+    expect(res.status).toBe(201);
+    expect(services.createObservation).toHaveBeenCalledWith("u1", PLANTING, {
+      observedAt: OBSERVED_AT,
+      measurements: [],
+      photos: [{ storedFileId: FILE, caption: "First flower" }, { storedFileId: OTHER_FILE }],
+    });
+  });
+
+  it("accepts up to 10 photos", async () => {
+    services.createObservation.mockResolvedValue({});
+    const photos = Array.from({ length: 10 }, (_, index) => ({
+      storedFileId: `99999999-9999-4999-8999-${String(index).padStart(12, "0")}`,
+    }));
+
+    const res = await post({ observedAt: OBSERVED_AT, photos });
+
+    expect(res.status).toBe(201);
+  });
+
+  it.each([
+    ["more than 10 photos", Array(11).fill({ storedFileId: FILE }), "photos"],
+    ["a photo that isn't a list", { storedFileId: FILE }, "photos"],
+    ["a missing file id", [{ caption: "x" }], "photos.0.storedFileId"],
+    ["a file id that isn't one", [{ storedFileId: "nope" }], "photos.0.storedFileId"],
+    ["a blank caption", [{ storedFileId: FILE, caption: "  " }], "photos.0.caption"],
+    [
+      "a caption over 500 characters",
+      [{ storedFileId: FILE, caption: "a".repeat(501) }],
+      "photos.0.caption",
+    ],
+    ["an unknown field", [{ storedFileId: FILE, url: "x" }], '"url"'],
+    [
+      "the same file twice",
+      [{ storedFileId: FILE }, { storedFileId: FILE }],
+      "photos.1.storedFileId: Each photo can be added once",
+    ],
+  ])("rejects %s", async (_label, photos, expected) => {
+    const res = await post({ ...VALID, photos });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain(expected);
+    expect(services.createObservation).not.toHaveBeenCalled();
   });
 
   it("accepts measurements with no notes, and stores empty notes as nothing", async () => {
@@ -172,6 +228,7 @@ describe("POST /plantings/:plantingId/observations", () => {
     expect(services.createObservation).toHaveBeenCalledWith("u1", PLANTING, {
       ...VALID,
       notes: null,
+      photos: [],
     });
   });
 
@@ -191,6 +248,7 @@ describe("POST /plantings/:plantingId/observations", () => {
     expect(services.createObservation).toHaveBeenCalledWith("u1", PLANTING, {
       observedAt: OBSERVED_AT,
       measurements,
+      photos: [],
     });
   });
 
@@ -263,11 +321,11 @@ describe("POST /plantings/:plantingId/observations", () => {
     expect(services.createObservation).not.toHaveBeenCalled();
   });
 
-  it("rejects an observation with neither notes nor measurements", async () => {
-    const res = await post({ observedAt: OBSERVED_AT, notes: "", measurements: [] });
+  it("rejects an observation with no notes, measurements, or photos", async () => {
+    const res = await post({ observedAt: OBSERVED_AT, notes: "", measurements: [], photos: [] });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toContain("Add notes or at least one measurement");
+    expect(res.body.error).toContain("Add notes, a measurement, or a photo");
     expect(services.createObservation).not.toHaveBeenCalled();
   });
 

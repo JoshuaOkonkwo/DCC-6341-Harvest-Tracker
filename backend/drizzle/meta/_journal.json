@@ -113,6 +113,13 @@
       "when": 1794274720513,
       "tag": "0015_create-growth-observation-tables",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1794347501064,
+      "tag": "0016_add-observation-photos",
+      "breakpoints": true
     }
   ]
 }

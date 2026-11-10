@@ -1,15 +1,26 @@
 import { createClient } from "@supabase/supabase-js";
-import { eq } from "drizzle-orm";
+import { eq, inArray, like, or } from "drizzle-orm";
 import request from "supertest";
 import { afterEach, describe, expect, it } from "vitest";
 import app from "../../src/app.js";
 import { db } from "../../src/db/index.js";
-import { growthObservation, observationMeasurement, planting } from "../../src/db/schema/index.js";
+import {
+  capability,
+  growthObservation,
+  observationMeasurement,
+  photo,
+  planting,
+  resourceRole,
+  roleCapability,
+  storedFile,
+} from "../../src/db/schema/index.js";
+import { PHOTO_BUCKET } from "../../src/lib/photoStorage.js";
 import { supabaseAdmin } from "../../src/lib/supabase.js";
 import { setGardenPermission } from "../../src/repositories/gardenPermissionRepository.js";
 import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.js";
 import { createGarden } from "../../src/services/gardenService.js";
 import { createObservation } from "../../src/services/growthObservationService.js";
+import { attachPhoto, listPhotos, startPhotoUpload } from "../../src/services/photoService.js";
 import { addBed } from "./support/beds.js";
 import { errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
@@ -19,7 +30,29 @@ import { createFixtures } from "./support/fixtures.js";
 // through the real app with real sign-ins.
 
 const fixtures = createFixtures();
-afterEach(() => fixtures.cleanup());
+const plantingIds: string[] = [];
+
+// Stored files outlive the gardens fixtures removes, and would stop their users being deleted, so
+// they and their Storage files go first.
+afterEach(async () => {
+  const ids = plantingIds.splice(0);
+  if (ids.length > 0) {
+    const folders = ids.map((id) => like(storedFile.storageObjectKey, `plantings/${id}/%`));
+    const files = await db
+      .select()
+      .from(storedFile)
+      .where(or(...folders));
+    if (files.length > 0) {
+      const fileIds = files.map((file) => file.id);
+      await db.delete(photo).where(inArray(photo.storedFileId, fileIds));
+      await db.delete(storedFile).where(inArray(storedFile.id, fileIds));
+      await supabaseAdmin.storage
+        .from(PHOTO_BUCKET)
+        .remove(files.map((file) => file.storageObjectKey));
+    }
+  }
+  await fixtures.cleanup();
+});
 
 const MISSING_ID = "00000000-0000-4000-8000-000000000000";
 // Planting dates are calendar days stored at noon UTC, as the app sends them.
@@ -83,7 +116,40 @@ async function addPlanting(bedId: string, userId: string) {
     })
     .returning();
   if (!created) throw new Error("Failed to create test planting");
+  plantingIds.push(created.id);
   return created;
+}
+
+const IMAGE = Buffer.from("not really an image, but Storage only checks the declared type");
+const PNG_DETAILS = {
+  filename: "leaf.png",
+  mediaType: "image/png" as const,
+  byteSize: IMAGE.length,
+};
+
+// Starts an upload on the planting and, unless told not to, sends the file the way the app does.
+async function uploadPhoto(userId: string, plantingId: string, { send = true } = {}) {
+  const { storedFileId, uploadUrl } = await startPhotoUpload(userId, plantingId, PNG_DETAILS);
+  if (send) {
+    const res = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": "image/png" },
+      body: new Uint8Array(IMAGE),
+    });
+    if (!res.ok) throw new Error(`Upload failed: ${res.status} ${await res.text()}`);
+  }
+  return storedFileId;
+}
+
+async function photosOf(observationId: string) {
+  return db.select().from(photo).where(eq(photo.growthObservationId, observationId));
+}
+
+async function fileExists(storedFileId: string) {
+  const [file] = await db.select().from(storedFile).where(eq(storedFile.id, storedFileId));
+  if (!file) return false;
+  const { data } = await supabaseAdmin.storage.from(PHOTO_BUCKET).exists(file.storageObjectKey);
+  return data;
 }
 
 async function observationsOf(plantingId: string) {
@@ -129,9 +195,29 @@ async function organizationSetup() {
     gardenId: garden.id,
     resourceRoleId: contributorRole.id,
   });
+  // No built-in role records observations without adding photos, so this one is made for the test.
+  const observer = await fixtures.user("Obi", "Server");
+  const observerMembership = await fixtures.member(organization.id, observer, "Member");
+  const [observerRole] = await db
+    .insert(resourceRole)
+    .values({ organizationId: organization.id, name: "Observer" })
+    .returning();
+  if (!observerRole) throw new Error("Failed to create test role");
+  const keys = await db
+    .select({ id: capability.id })
+    .from(capability)
+    .where(inArray(capability.key, ["view", "add_observation"]));
+  await db
+    .insert(roleCapability)
+    .values(keys.map(({ id }) => ({ resourceRoleId: observerRole.id, capabilityId: id })));
+  await setGardenPermission(db, organization.id, {
+    organizationMembershipId: observerMembership.id,
+    gardenId: garden.id,
+    resourceRoleId: observerRole.id,
+  });
   const bed = await addBed(manager, garden.id, { name: "Bed A" });
   const tomato = await addPlanting(bed.id, manager);
-  return { manager, member, contributor, student, removed, outsider, planting: tomato };
+  return { manager, member, contributor, student, removed, outsider, observer, planting: tomato };
 }
 
 describe("recording an observation", () => {
@@ -265,6 +351,7 @@ describe("recording an observation", () => {
           { metricName: "height", value: "18", unit: "cm" },
           { metricName: "width", value: "-1", unit: "cm" },
         ],
+        photos: [],
       }),
     );
 
@@ -428,5 +515,218 @@ describe("seeing one observation", () => {
     const { ownerId } = await personalSetup();
 
     expect((await viewAs(ownerId, "nope")).status).toBe(400);
+  });
+});
+
+describe("photos on an observation", () => {
+  it("attaches uploaded photos, with links that open them", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const first = await uploadPhoto(ownerId, tomato.id);
+    const second = await uploadPhoto(ownerId, tomato.id);
+
+    const res = await recordAs(ownerId, tomato.id, {
+      ...VALID,
+      photos: [{ storedFileId: first, caption: "Top view" }, { storedFileId: second }],
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.photos).toHaveLength(2);
+    expect(res.body.photos[0]).toMatchObject({
+      caption: "Top view",
+      mediaType: "image/png",
+      uploadedByUserId: ownerId,
+    });
+    expect(res.body.photos[0]).not.toHaveProperty("storageObjectKey");
+    const opened = await fetch(res.body.photos[0].url);
+    expect(opened.ok).toBe(true);
+    const rows = await photosOf(res.body.id);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.plantingId).toBeNull();
+  });
+
+  it("keeps photos added together in the order they were sent", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const captions = ["First", "Second", "Third", "Fourth"];
+    const files = [];
+    for (const _caption of captions) files.push(await uploadPhoto(ownerId, tomato.id));
+
+    const res = await recordAs(ownerId, tomato.id, {
+      ...VALID,
+      photos: files.map((storedFileId, index) => ({ storedFileId, caption: captions[index] })),
+    });
+    const read = await viewAs(ownerId, res.body.id);
+
+    expect(res.body.photos.map((p: { caption: string }) => p.caption)).toEqual(captions);
+    expect(read.body.photos.map((p: { caption: string }) => p.caption)).toEqual(captions);
+  });
+
+  it("saves a photo-only observation", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const file = await uploadPhoto(ownerId, tomato.id);
+
+    const res = await recordAs(ownerId, tomato.id, {
+      observedAt: OBSERVED_AT,
+      photos: [{ storedFileId: file }],
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ notes: null, measurements: [] });
+    expect(res.body.photos).toHaveLength(1);
+  });
+
+  it("includes the photos when the observation is listed or read", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const file = await uploadPhoto(ownerId, tomato.id);
+    const created = await recordAs(ownerId, tomato.id, {
+      ...VALID,
+      photos: [{ storedFileId: file }],
+    });
+
+    const listed = await listAs(ownerId, tomato.id);
+    const read = await viewAs(ownerId, created.body.id);
+
+    expect(listed.body.items[0].photos).toHaveLength(1);
+    expect(listed.body.items[0].photos[0].id).toBe(created.body.photos[0].id);
+    expect(read.body.photos[0].id).toBe(created.body.photos[0].id);
+    expect(read.body.photos[0].url).toEqual(expect.any(String));
+  });
+
+  it("keeps an observation's photos out of the planting's own photos", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const file = await uploadPhoto(ownerId, tomato.id);
+    await recordAs(ownerId, tomato.id, { ...VALID, photos: [{ storedFileId: file }] });
+
+    expect((await listPhotos(ownerId, tomato.id, { limit: 20 })).items).toEqual([]);
+  });
+
+  it("refuses a photo that hasn't finished uploading, and saves nothing", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const file = await uploadPhoto(ownerId, tomato.id, { send: false });
+
+    const res = await recordAs(ownerId, tomato.id, { ...VALID, photos: [{ storedFileId: file }] });
+
+    expect(res.status).toBe(409);
+    expect(await observationsOf(tomato.id)).toEqual([]);
+  });
+
+  it("refuses a photo already attached elsewhere, and saves nothing", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const file = await uploadPhoto(ownerId, tomato.id);
+    await attachPhoto(ownerId, tomato.id, { storedFileId: file });
+
+    const res = await recordAs(ownerId, tomato.id, { ...VALID, photos: [{ storedFileId: file }] });
+
+    expect(res.status).toBe(409);
+    expect(await observationsOf(tomato.id)).toEqual([]);
+  });
+
+  it("refuses someone else's upload, and saves nothing", async () => {
+    const people = await organizationSetup();
+    const managersUpload = await uploadPhoto(people.manager, people.planting.id);
+    const contributorsOwn = await uploadPhoto(people.contributor, people.planting.id);
+
+    const res = await recordAs(people.contributor, people.planting.id, {
+      ...VALID,
+      photos: [{ storedFileId: contributorsOwn }, { storedFileId: managersUpload }],
+    });
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Photo upload not found." });
+    expect(await observationsOf(people.planting.id)).toEqual([]);
+    expect(await fileExists(contributorsOwn)).toBe(true);
+  });
+
+  it("refuses an upload started for another planting, and saves nothing", async () => {
+    const { ownerId, bed, planting: tomato } = await personalSetup();
+    const basil = await addPlanting(bed.id, ownerId);
+    const basilsUpload = await uploadPhoto(ownerId, basil.id);
+
+    const res = await recordAs(ownerId, tomato.id, {
+      ...VALID,
+      photos: [{ storedFileId: basilsUpload }],
+    });
+
+    expect(res.status).toBe(404);
+    expect(await observationsOf(tomato.id)).toEqual([]);
+  });
+
+  it("needs upload_photo as well as add_observation to include photos", async () => {
+    const people = await organizationSetup();
+    const file = await uploadPhoto(people.manager, people.planting.id);
+
+    const withPhoto = await recordAs(people.observer, people.planting.id, {
+      ...VALID,
+      photos: [{ storedFileId: file }],
+    });
+    const withoutPhoto = await recordAs(people.observer, people.planting.id);
+
+    expect(withPhoto.status).toBe(403);
+    expect(withPhoto.body).toEqual({
+      error: "You do not have permission to add photos to this planting.",
+    });
+    expect(withoutPhoto.status).toBe(201);
+  });
+
+  it("lets a contributor attach their own uploads", async () => {
+    const people = await organizationSetup();
+    const file = await uploadPhoto(people.contributor, people.planting.id);
+
+    const res = await recordAs(people.contributor, people.planting.id, {
+      ...VALID,
+      photos: [{ storedFileId: file }],
+    });
+
+    expect(res.status).toBe(201);
+  });
+
+  it("can be deleted by the person who added it", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const file = await uploadPhoto(ownerId, tomato.id);
+    const created = await recordAs(ownerId, tomato.id, {
+      ...VALID,
+      photos: [{ storedFileId: file }],
+    });
+
+    const res = await request(app)
+      .delete(`/api/v1/photos/${created.body.photos[0].id}`)
+      .set("Authorization", `Bearer ${await tokenFor(ownerId)}`);
+
+    expect(res.status).toBe(204);
+    expect(await photosOf(created.body.id)).toEqual([]);
+    expect(await fileExists(file)).toBe(false);
+  });
+
+  it("hides an observation's photo from someone who can't see the garden", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const stranger = await fixtures.user("Sue", "Stranger");
+    const file = await uploadPhoto(ownerId, tomato.id);
+    const created = await recordAs(ownerId, tomato.id, {
+      ...VALID,
+      photos: [{ storedFileId: file }],
+    });
+
+    const res = await request(app)
+      .delete(`/api/v1/photos/${created.body.photos[0].id}`)
+      .set("Authorization", `Bearer ${await tokenFor(stranger)}`);
+
+    expect(res.status).toBe(404);
+    expect(await photosOf(created.body.id)).toHaveLength(1);
+  });
+
+  it("removes the photos' files when the planting is deleted", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const file = await uploadPhoto(ownerId, tomato.id);
+    const created = await recordAs(ownerId, tomato.id, {
+      ...VALID,
+      photos: [{ storedFileId: file }],
+    });
+
+    const res = await request(app)
+      .delete(`/api/v1/plantings/${tomato.id}`)
+      .set("Authorization", `Bearer ${await tokenFor(ownerId)}`);
+
+    expect(res.status).toBe(204);
+    expect(await photosOf(created.body.id)).toEqual([]);
+    expect(await fileExists(file)).toBe(false);
   });
 });

@@ -11,8 +11,9 @@ import {
 // A planting's growth observations, recorded and listed through the planting, and read by id.
 // Mounted at /api/v1.
 
-// The most measurements one observation can hold.
+// The most measurements and photos one observation can hold.
 const MAX_MEASUREMENTS = 20;
+const MAX_PHOTOS = 10;
 
 const notes = z
   .string()
@@ -41,17 +42,38 @@ const measurement = z
     path: ["value"],
   });
 
+// A file already uploaded through POST /plantings/:plantingId/photo-uploads, to attach.
+const photo = z.strictObject({
+  storedFileId: z.uuid(),
+  caption: z.string().trim().min(1).max(500).optional(),
+});
+
 const createObservationBody = z
   .strictObject({
     // A date-time with a time zone, such as "2026-04-14T09:30:00.000Z".
     observedAt: z.iso.datetime({ offset: true }),
     notes: notes.optional(),
     measurements: z.array(measurement).max(MAX_MEASUREMENTS).default([]),
+    photos: z.array(photo).max(MAX_PHOTOS).default([]),
   })
   .superRefine((body, ctx) => {
-    if (!body.notes && body.measurements.length === 0) {
-      ctx.addIssue({ code: "custom", message: "Add notes or at least one measurement" });
+    if (!body.notes && body.measurements.length === 0 && body.photos.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Add notes, a measurement, or a photo",
+      });
     }
+    const files = new Set<string>();
+    body.photos.forEach((p, index) => {
+      if (files.has(p.storedFileId)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Each photo can be added once",
+          path: ["photos", index, "storedFileId"],
+        });
+      }
+      files.add(p.storedFileId);
+    });
     // One value per metric, so a chart of that metric has one point for this observation.
     const seen = new Set<string>();
     body.measurements.forEach((m, index) => {
