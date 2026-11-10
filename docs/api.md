@@ -389,6 +389,50 @@ Rules these endpoints enforce:
 - View links last 15 minutes and aren't stored, so ask for the list again once one expires. `url` is `null` if Storage can't find the file.
 - A pending upload that is never attached stays until its bed is deleted. Nothing removes them sooner yet.
 
+### Growth observations
+
+An observation is one time-stamped look at a planting: notes, measurements, or both. Access comes from the planting's garden.
+
+| Endpoint | What it does | Needs |
+| --- | --- | --- |
+| `POST /api/v1/plantings/:plantingId/observations` | Records an observation and its measurements together (`201`), with the caller as `recordedByUserId` | `add_observation` |
+| `GET /api/v1/plantings/:plantingId/observations` | Lists the planting's observations, most recently observed first | `view` |
+| `GET /api/v1/observations/:observationId` | One observation | `view` |
+
+Record one with a body like this (unknown fields are rejected):
+
+```json
+{
+  "observedAt": "2026-04-14T09:30:00.000Z",
+  "notes": "Healthy growth",
+  "measurements": [
+    { "metricName": "height", "value": "18", "unit": "cm" },
+    { "metricName": "leaf_count", "value": "11", "unit": "count" }
+  ]
+}
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `observedAt` | yes | An ISO 8601 date-time with a time zone offset. Not in the future (5 minutes are allowed for a phone's clock), and not before the planting's date |
+| `notes` | no | Up to 2000 characters. Empty is stored as none |
+| `measurements` | no | Up to 20. Defaults to none |
+| `measurements[].metricName` | yes | 1 to 100 characters, whitespace trimmed. Any metric is allowed, but each only once per observation, ignoring case |
+| `measurements[].value` | yes | A string holding a number of 0 or more, such as `"18"` or `"4.25"`, up to 20 characters, stored exactly. With the unit `count` (any case), a whole number |
+| `measurements[].unit` | yes | 1 to 50 characters, whitespace trimmed. Standard and custom units are both allowed; see [Units](data-model.md#units) |
+
+An observation needs notes or at least one measurement. Photos on observations aren't supported yet.
+
+An observation comes back as `id`, `plantingId`, `observedAt`, `notes`, `recordedByUserId`, `createdAt`, `updatedAt`, and `measurements`, each `{ "id", "metricName", "value", "unit" }` in metric name order. Recording one answers with the same shape. The list is `{ "items": [...], "nextCursor": "..." | null }` with `?limit=` (1 to 100, default 20) and `?cursor=`.
+
+Rules these endpoints enforce:
+
+- A caller who can't see the planting or observation gets `404`, the same as for one that doesn't exist. A caller who can see it but lacks `add_observation` gets `403`. Access is checked before the date, so the date rules reveal nothing about a hidden planting.
+- A planting's date is a calendar day, stored at noon UTC, so "before the planting's date" means before that day began in the earliest time zone (UTC+14). An observation from the morning of the planting day is accepted.
+- The observation and its measurements are saved together or not at all.
+
+Other responses: `400` for an invalid body, query, cursor, or id, with a message naming each invalid field (for example `measurements.0.value`), and `401` for a missing or invalid access token.
+
 ### Members, invites, and garden access
 
 These endpoints let the people who run an organization decide who belongs to it and which gardens they can reach. Each requires authentication and uses a capability, not a role name: `manage_members` for members and invites, `manage_permissions` for garden access. Every response to a caller who isn't an `active` member says `404`, as if the organization didn't exist. An `active` member without the capability gets `403`.

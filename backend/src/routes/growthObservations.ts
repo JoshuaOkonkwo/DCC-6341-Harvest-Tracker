@@ -1,0 +1,91 @@
+import { Router } from "express";
+import { z } from "zod";
+import { getAuthenticatedUserId } from "../lib/authUser.js";
+import { pageOf, parseBody, parseId, parsePage } from "../lib/requestInput.js";
+import {
+  createObservation,
+  getObservation,
+  listObservations,
+} from "../services/growthObservationService.js";
+
+// A planting's growth observations, recorded and listed through the planting, and read by id.
+// Mounted at /api/v1.
+
+// The most measurements one observation can hold.
+const MAX_MEASUREMENTS = 20;
+
+const notes = z
+  .string()
+  .trim()
+  .max(2000)
+  .transform((value) => (value === "" ? null : value));
+
+// Kept as text so the value is stored exactly as written, such as "18" or "4.25". 0 is allowed: a
+// count or size can be zero.
+const measurementValue = z
+  .string()
+  .trim()
+  .max(20)
+  .regex(/^\d+(\.\d+)?$/, "Must be a number of 0 or more, such as 18 or 4.25");
+
+// metricName and unit are free text, so custom metrics and units work. A unit of "count" is counted,
+// not measured, so it must be a whole number.
+const measurement = z
+  .strictObject({
+    metricName: z.string().trim().min(1).max(100),
+    value: measurementValue,
+    unit: z.string().trim().min(1).max(50),
+  })
+  .refine((m) => m.unit.toLowerCase() !== "count" || /^\d+$/.test(m.value), {
+    message: "A count must be a whole number",
+    path: ["value"],
+  });
+
+const createObservationBody = z
+  .strictObject({
+    // A date-time with a time zone, such as "2026-04-14T09:30:00.000Z".
+    observedAt: z.iso.datetime({ offset: true }),
+    notes: notes.optional(),
+    measurements: z.array(measurement).max(MAX_MEASUREMENTS).default([]),
+  })
+  .superRefine((body, ctx) => {
+    if (!body.notes && body.measurements.length === 0) {
+      ctx.addIssue({ code: "custom", message: "Add notes or at least one measurement" });
+    }
+    // One value per metric, so a chart of that metric has one point for this observation.
+    const seen = new Set<string>();
+    body.measurements.forEach((m, index) => {
+      const key = m.metricName.toLowerCase();
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Each metric can be recorded once per observation",
+          path: ["measurements", index, "metricName"],
+        });
+      }
+      seen.add(key);
+    });
+  });
+
+const router = Router();
+
+router.get("/plantings/:plantingId/observations", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const plantingId = parseId(req.params.plantingId, "planting id");
+  const page = await listObservations(userId, plantingId, parsePage(req.query));
+  res.json(pageOf(page.items, page.next));
+});
+
+router.post("/plantings/:plantingId/observations", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const plantingId = parseId(req.params.plantingId, "planting id");
+  const body = parseBody(createObservationBody, req.body, "Invalid observation details");
+  res.status(201).json(await createObservation(userId, plantingId, body));
+});
+
+router.get("/observations/:observationId", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  res.json(await getObservation(userId, parseId(req.params.observationId, "observation id")));
+});
+
+export default router;
