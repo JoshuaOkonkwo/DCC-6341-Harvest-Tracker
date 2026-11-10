@@ -12,18 +12,26 @@ afterEach(async () => {
   await fixtures.cleanup();
 });
 
-const MANAGER_CAPABILITIES = [
+// The creator owns the organization, so they hold every capability the application has.
+const OWNER_CAPABILITIES = [
   "add_harvest",
   "add_milestone",
   "add_observation",
+  "create_activity",
   "create_bed",
+  "create_garden",
   "create_planting",
   "edit_bed",
   "edit_garden",
   "edit_planting",
+  "manage_classroom_files",
+  "manage_classrooms",
   "manage_members",
+  "manage_organization",
   "manage_permissions",
   "manage_roles",
+  "review_submissions",
+  "submit_activity",
   "upload_photo",
   "view",
 ];
@@ -41,11 +49,11 @@ describe("listOrganizations", () => {
 
     const own = await fixtures.organizationWithManager(callerId);
     const joined = await fixtures.organizationWithManager(otherId);
-    await fixtures.member(joined.organization.id, callerId, "Member");
+    await fixtures.member(joined.organization.id, callerId, "Viewer");
     const invitedTo = await fixtures.organizationWithManager(otherId);
-    await fixtures.member(invitedTo.organization.id, callerId, "Member", "invited");
+    await fixtures.member(invitedTo.organization.id, callerId, "Viewer", "invited");
     const removedFrom = await fixtures.organizationWithManager(otherId);
-    await fixtures.member(removedFrom.organization.id, callerId, "Member", "removed");
+    await fixtures.member(removedFrom.organization.id, callerId, "Viewer", "removed");
     await fixtures.organizationWithManager(otherId); // a stranger's organization
 
     const page = await listOrganizations(callerId, { limit: 20 });
@@ -66,11 +74,11 @@ describe("listOrganizations", () => {
     const callerId = await fixtures.user();
     const otherId = await fixtures.user();
     const managed = await fixtures.organizationWithManager(callerId, { memberLimit: 10 });
-    await fixtures.member(managed.organization.id, await fixtures.user(), "Member");
-    await fixtures.member(managed.organization.id, await fixtures.user(), "Member", "invited");
-    await fixtures.member(managed.organization.id, await fixtures.user(), "Member", "removed");
+    await fixtures.member(managed.organization.id, await fixtures.user(), "Viewer");
+    await fixtures.member(managed.organization.id, await fixtures.user(), "Viewer", "invited");
+    await fixtures.member(managed.organization.id, await fixtures.user(), "Viewer", "removed");
     const joined = await fixtures.organizationWithManager(otherId);
-    await fixtures.member(joined.organization.id, callerId, "Member");
+    await fixtures.member(joined.organization.id, callerId, "Viewer");
 
     const { items } = await listOrganizations(callerId, { limit: 20 });
     const byId = new Map(items.map((item) => [item.id, item]));
@@ -85,11 +93,12 @@ describe("listOrganizations", () => {
       // The manager, the active member, and the invited one. Removed members don't count.
       memberCount: 3,
       role: { name: "Manager" },
-      capabilities: MANAGER_CAPABILITIES,
+      capabilities: OWNER_CAPABILITIES,
+      isOwner: true,
     });
     expect(byId.get(joined.organization.id)).toMatchObject({
       memberCount: 2,
-      role: { name: "Member" },
+      role: { name: "Viewer" },
       capabilities: ["view"],
     });
     expect(byId.get(joined.organization.id)).not.toHaveProperty("roleId");
@@ -133,14 +142,10 @@ describe("getOrganization", () => {
       memberCount: 2,
       role: { name: "Educator" },
     });
+    // An Educator who isn't the owner holds everything but taking part in activities.
+    expect(seen.isOwner).toBe(false);
     expect(seen.capabilities).toEqual(
-      [
-        ...MANAGER_CAPABILITIES,
-        "create_activity",
-        "manage_classroom_files",
-        "manage_classrooms",
-        "review_submissions",
-      ].sort(),
+      OWNER_CAPABILITIES.filter((key) => key !== "submit_activity"),
     );
   });
 
@@ -149,9 +154,9 @@ describe("getOrganization", () => {
     const { organization: created } = await fixtures.organizationWithManager(managerId);
     const strangerId = await fixtures.user();
     const invitedId = await fixtures.user();
-    await fixtures.member(created.id, invitedId, "Member", "invited");
+    await fixtures.member(created.id, invitedId, "Viewer", "invited");
     const removedId = await fixtures.user();
-    await fixtures.member(created.id, removedId, "Member", "removed");
+    await fixtures.member(created.id, removedId, "Viewer", "removed");
 
     for (const userId of [strangerId, invitedId, removedId]) {
       await expect(getOrganization(userId, created.id)).rejects.toMatchObject({

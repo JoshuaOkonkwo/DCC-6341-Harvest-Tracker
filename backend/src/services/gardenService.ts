@@ -17,12 +17,7 @@ import {
   listStoredFilesInGarden,
   removeStoredFiles,
 } from "../repositories/storedFileRepository.js";
-import {
-  canManageGarden,
-  capabilitiesOnGarden,
-  requireGardenCapability,
-  requireGardenManager,
-} from "./gardenAccess.js";
+import { capabilitiesOnGarden, requireGardenCapability } from "./gardenAccess.js";
 import { GARDEN_CAPABILITIES, onlyGardenCapabilities } from "./gardenCapabilities.js";
 import { requireCapability } from "./organizationAccess.js";
 
@@ -30,13 +25,14 @@ import { requireCapability } from "./organizationAccess.js";
 export type GardenPage = { limit: number; after?: PageCursor; organizationId?: string };
 
 // Creates a personal garden, or an organization garden when an organization is given. Creating one
-// for an organization takes the manage_members capability.
+// for an organization takes the create_garden capability. A garden starts private.
 export async function createGarden(
   userId: string,
   input: {
     name: string;
     description?: string;
     organizationId?: string;
+    isPublic?: boolean;
     gridRows?: number;
     gridColumns?: number;
   },
@@ -46,24 +42,21 @@ export async function createGarden(
       await requireCapability(tx, {
         organizationId: input.organizationId,
         userId,
-        capability: "manage_members",
-        denied: "Only members who manage the organization can create its gardens.",
+        capability: "create_garden",
+        denied: "Your role can't create gardens for this organization.",
       });
     }
     const created = await insertGarden(tx, {
       name: input.name,
       description: input.description,
+      isPublic: input.isPublic,
       gridRows: input.gridRows,
       gridColumns: input.gridColumns,
       ownerUserId: input.organizationId ? undefined : userId,
       organizationId: input.organizationId,
       createdByUserId: userId,
     });
-    return {
-      ...created,
-      capabilities: await capabilitiesOnGarden(tx, created, userId),
-      canManage: await canManageGarden(tx, created, userId),
-    };
+    return { ...created, capabilities: await capabilitiesOnGarden(tx, created, userId) };
   });
 }
 
@@ -75,17 +68,19 @@ export async function getGarden(userId: string, gardenId: string) {
       capability: "view",
       denied: "You do not have permission to see this garden.",
     });
-    return { ...garden, capabilities, canManage: await canManageGarden(tx, garden, userId) };
+    return { ...garden, capabilities };
   });
 }
 
-// Renames a garden, changes its description, or resizes its grid. A garden can't shrink past a bed
-// that sits in a cell it would lose: the person is told which bed to move or delete first.
+// Renames a garden, changes its description or whether it's public, or resizes its grid. Takes
+// edit_garden. A garden can't shrink past a bed that sits in a cell it would lose: the person is
+// told which bed to move or delete first.
 export async function updateGarden(userId: string, gardenId: string, changes: GardenChanges) {
   return inTransaction(async (tx) => {
-    const { capabilities } = await requireGardenManager(tx, {
+    const { capabilities } = await requireGardenCapability(tx, {
       gardenId,
       userId,
+      capability: "edit_garden",
       denied: "You do not have permission to change this garden.",
     });
     // Only now, once the caller is known to be allowed, is the garden row held, so someone who may
@@ -101,16 +96,18 @@ export async function updateGarden(userId: string, gardenId: string, changes: Ga
     }
     const updated = await patchGarden(tx, garden.id, changes);
     if (!updated) throw httpError(404, "Garden not found.");
-    return { ...updated, capabilities, canManage: true };
+    return { ...updated, capabilities };
   });
 }
 
 // Deletes a garden and everything under it: its beds, their plantings, and the plantings' photos.
+// Takes edit_garden, as deleting a bed takes edit_bed.
 export async function deleteGarden(userId: string, gardenId: string) {
   return inTransaction(async (tx) => {
-    const { garden } = await requireGardenManager(tx, {
+    const { garden } = await requireGardenCapability(tx, {
       gardenId,
       userId,
+      capability: "edit_garden",
       denied: "You do not have permission to delete this garden.",
     });
     const files = await listStoredFilesInGarden(tx, garden.id, PHOTO_BUCKET);
@@ -139,11 +136,12 @@ export async function listGardens(userId: string, page: GardenPage) {
     const keysByRole = await getCapabilityKeysByRole(tx, [...new Set(roleIds)]);
 
     return {
-      items: items.map(({ roleId, ...item }) => ({
+      items: items.map(({ roleId, isOrganizationOwner, ...item }) => ({
         ...item,
-        capabilities: roleId
-          ? onlyGardenCapabilities(keysByRole.get(roleId) ?? [])
-          : [...GARDEN_CAPABILITIES],
+        capabilities:
+          item.ownerUserId || isOrganizationOwner
+            ? [...GARDEN_CAPABILITIES]
+            : onlyGardenCapabilities(roleId ? (keysByRole.get(roleId) ?? []) : []),
       })),
       next,
     };

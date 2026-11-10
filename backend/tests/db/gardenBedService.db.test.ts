@@ -46,7 +46,7 @@ async function organizationGardenSetup() {
     student: await fixtures.user("Stu", "Dent"),
     outsider: await fixtures.user("Sue", "Stranger"),
   };
-  const memberMembership = await fixtures.member(organization.id, people.member, "Member");
+  const memberMembership = await fixtures.member(organization.id, people.member, "Viewer");
   await fixtures.member(organization.id, people.student, "Student");
   const garden = await fixtures.organizationGarden(organization.id, managerId);
   return { organization, managerId, garden, memberMembership, ...people };
@@ -86,20 +86,21 @@ describe("createGardenBed", () => {
     expect(bed.gardenId).toBe(garden.id);
   });
 
-  it("refuses people who can see the garden but can't create beds on it", async () => {
+  it("refuses Viewers, and lets a Contributor override add beds", async () => {
     const { member, garden, organization } = await organizationGardenSetup();
     const contributor = await fixtures.user("Priya", "Nair");
-    const contributorMembership = await fixtures.member(organization.id, contributor, "Member");
+    const contributorMembership = await fixtures.member(organization.id, contributor, "Viewer");
     await setGardenPermission(db, organization.id, {
       organizationMembershipId: contributorMembership.id,
       gardenId: garden.id,
       resourceRoleId: await roleId("Contributor"),
     });
 
-    const asMember = await errorStatus(addBed(member, garden.id, { name: "Nope" }));
-    const asContributor = await errorStatus(addBed(contributor, garden.id, { name: "Nope" }));
+    const asViewer = await errorStatus(addBed(member, garden.id, { name: "Nope" }));
+    const asContributor = await addBed(contributor, garden.id, { name: "Yes" });
 
-    expect([asMember, asContributor]).toEqual([403, 403]);
+    expect(asViewer).toBe(403);
+    expect(asContributor.name).toBe("Yes");
   });
 
   it("tells people who can't see the garden that it doesn't exist", async () => {

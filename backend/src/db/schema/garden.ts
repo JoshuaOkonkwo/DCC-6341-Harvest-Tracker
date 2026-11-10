@@ -1,5 +1,15 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { MAX_GRID_SIZE } from "../../lib/gardenGrid.js";
 import { organization } from "./organization.js";
 import { profile } from "./profile.js";
@@ -14,6 +24,9 @@ export const garden = pgTable(
     organizationId: uuid().references(() => organization.id),
     name: text().notNull(),
     description: text(),
+    // A public garden can be viewed by anyone signed in who has its link or QR code. It is never
+    // listed for them, and nothing else about access changes.
+    isPublic: boolean().notNull().default(false),
     gridRows: integer().notNull().default(5),
     gridColumns: integer().notNull().default(5),
     createdByUserId: uuid()

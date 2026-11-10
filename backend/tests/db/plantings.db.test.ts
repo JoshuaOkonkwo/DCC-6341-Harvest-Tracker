@@ -133,10 +133,10 @@ async function organizationSetup() {
   const removed = await fixtures.user("Rae", "Gone");
   const outsider = await fixtures.user("Sue", "Stranger");
   await fixtures.member(organization.id, secondManager, "Manager");
-  await fixtures.member(organization.id, member, "Member");
+  await fixtures.member(organization.id, member, "Viewer");
   await fixtures.member(organization.id, student, "Student");
-  await fixtures.member(organization.id, removed, "Member", "removed");
-  const contributorMembership = await fixtures.member(organization.id, contributor, "Member");
+  await fixtures.member(organization.id, removed, "Viewer", "removed");
+  const contributorMembership = await fixtures.member(organization.id, contributor, "Viewer");
   const garden = await fixtures.organizationGarden(organization.id, manager);
   const contributorRole = await findBuiltInRole(db, "Contributor");
   if (!contributorRole) throw new Error("Built-in role Contributor is missing");
@@ -151,12 +151,11 @@ async function organizationSetup() {
 
 type Person = Exclude<keyof Awaited<ReturnType<typeof organizationSetup>>, "bed">;
 
-// What each person is allowed to do, from the capabilities their role grants: Member and Viewer
-// only view, Contributor adds records but can't create or edit a planting, and a Student's role or
-// a former member has no access to the garden at all. Nobody may learn that a hidden garden exists.
+// What each person is allowed to do, from the capabilities their role grants: a Viewer only
+// views, a Contributor can create and edit plantings like a manager, and a Student's role or a former
+// member has no access to the garden at all. Nobody may learn that a hidden garden exists.
 const CANT_CHANGE: [Person, number][] = [
   ["member", 403],
-  ["contributor", 403],
   ["student", 404],
   ["removed", 404],
   ["outsider", 404],

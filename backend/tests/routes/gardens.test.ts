@@ -245,6 +245,38 @@ describe("GET /gardens/:gardenId", () => {
   });
 });
 
+describe("public gardens", () => {
+  it("can be created public", async () => {
+    services.createGarden.mockResolvedValue({ id: GARDEN });
+
+    await request(makeApp("u1"))
+      .post("/api/v1/gardens")
+      .send({ name: "Front yard", isPublic: true, gridRows: 3, gridColumns: 3 });
+
+    expect(services.createGarden).toHaveBeenCalledWith(
+      "u1",
+      expect.objectContaining({ isPublic: true }),
+    );
+  });
+
+  it("can be made public or private later", async () => {
+    services.updateGarden.mockResolvedValue({ id: GARDEN });
+
+    await request(makeApp("u1")).patch(`/api/v1/gardens/${GARDEN}`).send({ isPublic: false });
+
+    expect(services.updateGarden).toHaveBeenCalledWith("u1", GARDEN, { isPublic: false });
+  });
+
+  it("refuses anything but true or false", async () => {
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/gardens/${GARDEN}`)
+      .send({ isPublic: "yes" });
+
+    expect(res.status).toBe(400);
+    expect(services.updateGarden).not.toHaveBeenCalled();
+  });
+});
+
 describe("PATCH /gardens/:gardenId", () => {
   it("changes a garden", async () => {
     services.updateGarden.mockResolvedValue({ id: GARDEN, name: "Front yard" });

@@ -3,23 +3,29 @@ import {
   capability,
   garden,
   gardenPermission,
+  gardenRoleOverride,
+  organization,
   organizationMembership,
   roleCapability,
 } from "../db/schema/index.js";
 import type { Executor } from "./executor.js";
 import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
 
-// The role a member holds on a garden: their override for it if they have one, otherwise their role
-// across the organization. Used in queries that join both tables.
-const heldRoleId = sql<
-  string | null
->`coalesce(${gardenPermission.resourceRoleId}, ${organizationMembership.resourceRoleId})`;
+// The role a member acts as on a garden, most specific first: their own override for it, then the
+// override for their role on it (whose role is null for no access), then their role across the
+// organization. Used in queries that join all three tables.
+const heldRoleId = sql<string | null>`case
+  when ${gardenPermission.resourceRoleId} is not null then ${gardenPermission.resourceRoleId}
+  when ${gardenRoleOverride.gardenId} is not null then ${gardenRoleOverride.accessRoleId}
+  else ${organizationMembership.resourceRoleId}
+end`;
 
 export type NewGarden = {
   name: string;
   description?: string;
   ownerUserId?: string;
   organizationId?: string;
+  isPublic?: boolean;
   gridRows?: number;
   gridColumns?: number;
   createdByUserId: string;
@@ -53,6 +59,7 @@ export async function removeGarden(executor: Executor, gardenId: string) {
 export type GardenChanges = {
   name?: string;
   description?: string | null;
+  isPublic?: boolean;
   gridRows?: number;
   gridColumns?: number;
 };
@@ -66,22 +73,34 @@ export async function patchGarden(executor: Executor, gardenId: string, changes:
   return updated;
 }
 
-// The role a user holds on an organization garden: their override for that garden if they have
-// one, otherwise their role across the organization. Only active members hold a role. See the
-// authorization rule in docs/data-model.md.
-export async function findRoleOnGarden(
+// What an active member of the garden's organization holds on it: the role they act as there (null
+// for no access), their role across the organization, and whether they own the organization.
+// Undefined for anyone else. See the authorization rule in docs/data-model.md.
+export async function findAccessOnGarden(
   executor: Executor,
   target: { id: string; organizationId: string },
   userId: string,
 ) {
   const [found] = await executor
-    .select({ roleId: heldRoleId })
+    .select({
+      roleId: heldRoleId,
+      membershipRoleId: organizationMembership.resourceRoleId,
+      isOrganizationOwner: sql<boolean>`${organization.ownerUserId} = ${userId}`,
+    })
     .from(organizationMembership)
+    .innerJoin(organization, eq(organization.id, organizationMembership.organizationId))
     .leftJoin(
       gardenPermission,
       and(
         eq(gardenPermission.organizationMembershipId, organizationMembership.id),
         eq(gardenPermission.gardenId, target.id),
+      ),
+    )
+    .leftJoin(
+      gardenRoleOverride,
+      and(
+        eq(gardenRoleOverride.gardenId, target.id),
+        eq(gardenRoleOverride.resourceRoleId, organizationMembership.resourceRoleId),
       ),
     )
     .where(
@@ -91,11 +110,11 @@ export async function findRoleOnGarden(
         eq(organizationMembership.status, "active"),
       ),
     );
-  return found?.roleId;
+  return found;
 }
 
-// For queries over gardens that also need what a user holds on each: left-join
-// organizationMembership on the first and gardenPermission on the second.
+// For queries over gardens that also need what a user holds on each: left-join organization,
+// organizationMembership, gardenPermission, and gardenRoleOverride, in that order.
 function isActiveMembershipOf(userId: string) {
   return and(
     eq(organizationMembership.organizationId, garden.organizationId),
@@ -109,9 +128,14 @@ const isOverrideOfMembership = and(
   eq(gardenPermission.organizationMembershipId, organizationMembership.id),
 );
 
-// Whether a user can see a garden: they own it (a personal garden), or they are an active member of
-// its organization whose role, or override for that garden, has the view capability. For queries
-// with the two joins above.
+const isOverrideOfRole = and(
+  eq(gardenRoleOverride.gardenId, garden.id),
+  eq(gardenRoleOverride.resourceRoleId, organizationMembership.resourceRoleId),
+);
+
+// Whether a user can see a garden in a list: they own it (a personal garden) or its organization, or
+// they are an active member whose role on it has the view capability. Other people's public gardens
+// aren't included: they are reached by link, never listed. For queries with the joins above.
 function canView(executor: Executor, userId: string) {
   const rolesThatCanView = executor
     .select({ id: roleCapability.resourceRoleId })
@@ -120,6 +144,7 @@ function canView(executor: Executor, userId: string) {
     .where(eq(capability.key, "view"));
   return or(
     eq(garden.ownerUserId, userId),
+    and(isNotNull(organizationMembership.id), eq(organization.ownerUserId, userId)),
     and(isNotNull(organizationMembership.id), inArray(heldRoleId, rolesThatCanView)),
   );
 }
@@ -139,8 +164,10 @@ export async function findVisibleGardenIdsOfOwner(
   const rows = await executor
     .select({ id: garden.id })
     .from(garden)
+    .leftJoin(organization, eq(organization.id, garden.organizationId))
     .leftJoin(organizationMembership, isActiveMembershipOf(userId))
     .leftJoin(gardenPermission, isOverrideOfMembership)
+    .leftJoin(gardenRoleOverride, isOverrideOfRole)
     .where(and(ownedBy, canView(executor, userId)));
   return rows.map((row) => row.id);
 }
@@ -161,17 +188,21 @@ export async function listGardensVisibleTo(
       description: garden.description,
       ownerUserId: garden.ownerUserId,
       organizationId: garden.organizationId,
+      isPublic: garden.isPublic,
       gridRows: garden.gridRows,
       gridColumns: garden.gridColumns,
       createdByUserId: garden.createdByUserId,
       createdAt: garden.createdAt,
       updatedAt: garden.updatedAt,
       roleId: heldRoleId,
+      isOrganizationOwner: sql<boolean>`coalesce(${organization.ownerUserId} = ${userId}, false)`,
       createdAtExact: createdAtText(garden.createdAt),
     })
     .from(garden)
+    .leftJoin(organization, eq(organization.id, garden.organizationId))
     .leftJoin(organizationMembership, isActiveMembershipOf(userId))
     .leftJoin(gardenPermission, isOverrideOfMembership)
+    .leftJoin(gardenRoleOverride, isOverrideOfRole)
     .where(
       and(
         canView(executor, userId),

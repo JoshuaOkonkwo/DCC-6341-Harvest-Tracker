@@ -26,6 +26,7 @@ const createGardenBody = z.strictObject({
   name: nameField,
   description: descriptionField.optional(),
   organizationId: z.uuid().optional(),
+  isPublic: z.boolean().optional(),
   gridRows: gridSizeField,
   gridColumns: gridSizeField,
 });
@@ -36,6 +37,7 @@ const updateGardenBody = requireSomeField(
   z.strictObject({
     name: nameField.optional(),
     description: descriptionField.nullable().optional(),
+    isPublic: z.boolean().optional(),
     gridRows: gridSizeField.optional(),
     gridColumns: gridSizeField.optional(),
   }),

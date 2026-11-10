@@ -36,9 +36,9 @@ async function organizationWithPeople() {
     stranger: await fixtures.user("Sue", "Stranger"),
   };
   await fixtures.member(organization.id, people.educator, "Educator");
-  await fixtures.member(organization.id, people.member, "Member");
-  await fixtures.member(organization.id, people.invited, "Member", "invited");
-  await fixtures.member(organization.id, people.removed, "Member", "removed");
+  await fixtures.member(organization.id, people.member, "Viewer");
+  await fixtures.member(organization.id, people.invited, "Viewer", "invited");
+  await fixtures.member(organization.id, people.removed, "Viewer", "removed");
   return { organization, managerId, managerMembership, ...people };
 }
 
@@ -98,7 +98,7 @@ async function simpleOrganization(organizationType: "standard" | "educational" =
     organizationType,
   });
   const memberUserId = await fixtures.user("Sam", "Chen");
-  const memberMembership = await fixtures.member(organization.id, memberUserId, "Member");
+  const memberMembership = await fixtures.member(organization.id, memberUserId, "Viewer");
   return { organization, managerId, managerMembership, memberUserId, memberMembership };
 }
 
@@ -129,46 +129,68 @@ describe("changeMemberRole", () => {
     expect(educatorInEducational.roleName).toBe("Educator");
   });
 
-  it("refuses roles that can't be a membership's role, or don't exist", async () => {
+  it("refuses a role that doesn't exist", async () => {
     const { managerId, memberMembership } = await simpleOrganization();
 
-    const preset = await errorStatus(
-      changeMemberRole(managerId, memberMembership.id, await roleId("Viewer")),
-    );
     const unknown = await errorStatus(
       changeMemberRole(managerId, memberMembership.id, "00000000-0000-4000-8000-000000000000"),
     );
 
-    expect([preset, unknown]).toEqual([400, 400]);
+    expect(unknown).toBe(400);
   });
 
-  it("won't take manage_members away from the last manager, but will once there are two", async () => {
-    const { organization, managerId, managerMembership } = await simpleOrganization();
-    const member = await roleId("Member");
+  it("lets a manager who isn't the owner promote someone to their own role, but not change a peer", async () => {
+    const { organization, memberMembership } = await simpleOrganization();
+    const secondManagerId = await fixtures.user("Priya", "Nair");
+    await fixtures.member(organization.id, secondManagerId, "Manager");
+    const thirdManager = await fixtures.member(
+      organization.id,
+      await fixtures.user("Lee", "Park"),
+      "Manager",
+    );
 
-    const alone = await errorStatus(changeMemberRole(managerId, managerMembership.id, member));
+    const promoted = await changeMemberRole(
+      secondManagerId,
+      memberMembership.id,
+      await roleId("Manager"),
+    );
+    const peer = await errorStatus(
+      changeMemberRole(secondManagerId, thirdManager.id, await roleId("Viewer")),
+    );
+
+    expect(promoted.roleName).toBe("Manager");
+    expect(peer).toBe(403);
+  });
+
+  it("lets the owner change a manager", async () => {
+    const { organization, managerId } = await simpleOrganization();
     const secondManager = await fixtures.member(
       organization.id,
       await fixtures.user("Priya", "Nair"),
       "Manager",
     );
-    const withAnother = await changeMemberRole(managerId, managerMembership.id, member);
 
-    expect(alone).toBe(409);
-    expect(withAnother.roleName).toBe("Member");
-    expect(secondManager.id).toBeDefined();
+    const updated = await changeMemberRole(managerId, secondManager.id, await roleId("Viewer"));
+
+    expect(updated.roleName).toBe("Viewer");
   });
 
-  it("lets the last manager become an Educator, who can still manage members", async () => {
-    const { managerId, managerMembership } = await simpleOrganization("educational");
+  it("refuses to change the owner or yourself", async () => {
+    const { organization, managerId, managerMembership } = await simpleOrganization();
+    const secondManagerId = await fixtures.user("Priya", "Nair");
+    const secondManager = await fixtures.member(organization.id, secondManagerId, "Manager");
 
-    const updated = await changeMemberRole(
-      managerId,
-      managerMembership.id,
-      await roleId("Educator"),
+    const owner = await errorStatus(
+      changeMemberRole(secondManagerId, managerMembership.id, await roleId("Viewer")),
+    );
+    const self = await errorStatus(
+      changeMemberRole(secondManagerId, secondManager.id, await roleId("Viewer")),
+    );
+    const ownerSelf = await errorStatus(
+      changeMemberRole(managerId, managerMembership.id, await roleId("Viewer")),
     );
 
-    expect(updated.roleName).toBe("Educator");
+    expect([owner, self, ownerSelf]).toEqual([403, 403, 403]);
   });
 
   it("refuses callers who can't manage members, and callers outside the organization", async () => {
@@ -176,7 +198,7 @@ describe("changeMemberRole", () => {
     const other = await simpleOrganization();
 
     const asMember = await errorStatus(
-      changeMemberRole(memberUserId, managerMembership.id, await roleId("Member")),
+      changeMemberRole(memberUserId, managerMembership.id, await roleId("Viewer")),
     );
     const fromOtherOrganization = await errorStatus(
       changeMemberRole(other.managerId, memberMembership.id, await roleId("Manager")),
@@ -205,7 +227,7 @@ describe("changeMemberRole", () => {
     const removed = await fixtures.member(
       organization.id,
       await fixtures.user("Rex", "Removed"),
-      "Member",
+      "Viewer",
       "removed",
     );
 
@@ -233,19 +255,33 @@ describe("removeMember", () => {
     expect(await listGardenPermissions(db, organization.id, orgGarden.id)).toEqual([]);
   });
 
-  it("won't remove the last manager, even if it's the manager removing themselves", async () => {
-    const { managerId, managerMembership } = await simpleOrganization();
+  it("won't remove the owner, or let anyone remove themselves this way", async () => {
+    const { organization, managerId, managerMembership } = await simpleOrganization();
+    const secondManagerId = await fixtures.user("Priya", "Nair");
+    const secondManager = await fixtures.member(organization.id, secondManagerId, "Manager");
 
-    expect(await errorStatus(removeMember(managerId, managerMembership.id))).toBe(409);
+    const owner = await errorStatus(removeMember(secondManagerId, managerMembership.id));
+    const ownerSelf = await errorStatus(removeMember(managerId, managerMembership.id));
+    const self = await errorStatus(removeMember(secondManagerId, secondManager.id));
+
+    expect([owner, ownerSelf, self]).toEqual([403, 403, 403]);
   });
 
-  it("lets a manager leave when another manager remains", async () => {
-    const { organization, managerId, managerMembership } = await simpleOrganization();
-    await fixtures.member(organization.id, await fixtures.user("Priya", "Nair"), "Manager");
+  it("lets only someone above remove a manager", async () => {
+    const { organization, managerId } = await simpleOrganization();
+    const secondManagerId = await fixtures.user("Priya", "Nair");
+    await fixtures.member(organization.id, secondManagerId, "Manager");
+    const thirdManager = await fixtures.member(
+      organization.id,
+      await fixtures.user("Lee", "Park"),
+      "Manager",
+    );
 
-    const removed = await removeMember(managerId, managerMembership.id);
+    const byPeer = await errorStatus(removeMember(secondManagerId, thirdManager.id));
+    const byOwner = await removeMember(managerId, thirdManager.id);
 
-    expect(removed.status).toBe("removed");
+    expect(byPeer).toBe(403);
+    expect(byOwner.status).toBe("removed");
   });
 
   it("refuses callers who can't manage members, outsiders, and members already removed", async () => {
@@ -255,7 +291,7 @@ describe("removeMember", () => {
     const alreadyRemoved = await fixtures.member(
       organization.id,
       await fixtures.user("Rex", "Removed"),
-      "Member",
+      "Viewer",
       "removed",
     );
 
@@ -322,13 +358,13 @@ describe("reinstateMember", () => {
     const removed = await fixtures.member(
       organization.id,
       await fixtures.user("Rex", "Removed"),
-      "Member",
+      "Viewer",
       "removed",
     );
     const invited = await fixtures.member(
       organization.id,
       await fixtures.user("Ira", "Invited"),
-      "Member",
+      "Viewer",
       "invited",
     );
 
@@ -345,7 +381,7 @@ describe("reinstateMember", () => {
     const removed = await fixtures.member(
       organization.id,
       await fixtures.user("Rex", "Removed"),
-      "Member",
+      "Viewer",
       "removed",
     );
 
@@ -416,7 +452,7 @@ describe("a caller who loses the capability while waiting", () => {
     const { organization, managerId, memberMembership } = await simpleOrganization();
     const secondManagerId = await fixtures.user("Priya", "Nair");
     const secondManager = await fixtures.member(organization.id, secondManagerId, "Manager");
-    const member = await roleId("Member");
+    const member = await roleId("Viewer");
     let releaseHolder!: () => void;
     let holderHasLock!: () => void;
     const holderMayFinish = new Promise<void>((resolve) => (releaseHolder = resolve));

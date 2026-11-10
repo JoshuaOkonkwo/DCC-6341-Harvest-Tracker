@@ -35,7 +35,12 @@ async function createPersonalGarden(userId: string) {
 async function createOrganization(userId: string) {
   const [created] = await db
     .insert(organization)
-    .values({ organizationType: "standard", name: "Garden Club", createdByUserId: userId })
+    .values({
+      organizationType: "standard",
+      name: "Garden Club",
+      createdByUserId: userId,
+      ownerUserId: userId,
+    })
     .returning();
   if (!created) throw new Error("Failed to create test organization");
   createdOrganizationIds.push(created.id);

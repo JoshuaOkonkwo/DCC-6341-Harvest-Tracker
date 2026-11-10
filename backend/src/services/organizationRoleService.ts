@@ -1,14 +1,17 @@
 import { inTransaction } from "../repositories/executor.js";
 import { findOrganizationSettings } from "../repositories/organizationMemberRepository.js";
 import { listBuiltInRoles } from "../repositories/resourceRoleRepository.js";
-import { assignableRoleNames } from "./membershipRoles.js";
+import { assignableRoleNames, canGrant, isAccessLevelName } from "./membershipRoles.js";
 import { requireCapability } from "./organizationAccess.js";
 
-// Roles a person who manages members or permissions can choose from: the membership roles that suit
-// the organization, and the access levels (Viewer, Contributor) that can be given on a garden.
+// The fixed roles of the organization, as the caller sees them:
+// - membership: a member of this kind of organization can hold it
+// - accessLevel: it can be given on a single garden (Viewer and Contributor)
+// - assignable: the caller may give it, which they can up to their own rank
+// Highest rank first.
 export async function listOrganizationRoles(userId: string, organizationId: string) {
   return inTransaction(async (tx) => {
-    await requireCapability(tx, {
+    const caller = await requireCapability(tx, {
       organizationId,
       userId,
       capability: ["manage_members", "manage_permissions"],
@@ -19,12 +22,15 @@ export async function listOrganizationRoles(userId: string, organizationId: stri
 
     const roles = await listBuiltInRoles(tx);
     return roles
-      .filter((role) => !role.isMembershipRole || allowed.includes(role.name))
+      .filter((role) => allowed.includes(role.name) || isAccessLevelName(role.name))
+      .sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name))
       .map((role) => ({
         id: role.id,
         name: role.name,
         description: role.description ?? "",
-        kind: role.isMembershipRole ? ("membership" as const) : ("access" as const),
+        membership: allowed.includes(role.name),
+        accessLevel: isAccessLevelName(role.name),
+        assignable: canGrant(caller, role.rank),
       }));
   });
 }
