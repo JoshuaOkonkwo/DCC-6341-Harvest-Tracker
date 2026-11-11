@@ -324,7 +324,7 @@ A planting is one crop or batch in one bed. Access comes from the bed's garden, 
 | `POST /api/v1/garden-beds/:gardenBedId/plantings` | Adds a planting (`201`), recording the caller as who added it | `create_planting` |
 | `GET /api/v1/plantings/:plantingId` | One planting | `view` |
 | `PATCH /api/v1/plantings/:plantingId` | Changes a planting, moves it, or finishes or reopens it | `edit_planting` |
-| `PATCH /api/v1/garden-beds/:gardenBedId/planting-positions` | Body `{ "moves": [{ "plantingId", "gridRow", "gridColumn" }] }` moves several plantings at once, up to 169. Returns the bed's unfinished plantings | `edit_planting` |
+| `PATCH /api/v1/garden-beds/:gardenBedId/planting-positions` | Body `{ "moves": [...], "expectedPositions": [...] }` moves several plantings at once, up to 169. Both arrays contain `{ "plantingId", "gridRow", "gridColumn" }`. Returns the bed's unfinished plantings | `edit_planting` |
 | `DELETE /api/v1/plantings/:plantingId` | Deletes a planting, its photos, and their files (`204`) | `edit_planting` |
 | `GET /api/v1/garden-beds/:gardenBedId/units` | Units already used for planting quantities, to suggest | `view` |
 
@@ -353,7 +353,9 @@ Add a planting with a body like this (unknown fields are rejected):
 | `notes` | no | Up to 2000 characters. Empty is stored as none |
 | `gridRow`, `gridColumn` | yes | The planting's cell in the bed's grid, counted from 1 |
 
-`PATCH` takes the same fields, sends only the ones to change and at least one. `variety: null` and `notes: null` clear them. `gridRow` and `gridColumn` are given together, to move the planting. `status: "completed"` finishes it and `status: "active"` reopens it.
+`PATCH` takes the same fields, sends only the ones to change and at least one. `variety: null` and `notes: null` clear them. `gridRow` and `gridColumn` are given together, to move the planting. `status: "completed"` finishes it and `status: "active"` reopens it. Repeating the current status succeeds without changing its timestamps.
+
+For bulk moves, `expectedPositions` must contain every unfinished planting and its original cell, from before arranging began. The API compares that snapshot under locks before writing any moves. A planting added, finished, deleted, or moved since then gives `409` and saves nothing; the client reloads and starts again.
 
 Cells:
 

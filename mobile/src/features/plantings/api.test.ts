@@ -82,11 +82,12 @@ describe("plantings", () => {
   it("moves several plantings at once", async () => {
     const moves = [{ plantingId: "p1", gridRow: 1, gridColumn: 2 }];
 
-    await movePlantings("b1", moves);
+    const expectedPositions = [{ plantingId: "p1", gridRow: 1, gridColumn: 1 }];
+    await movePlantings("b1", moves, expectedPositions);
 
     expect(request).toHaveBeenCalledWith("/garden-beds/b1/planting-positions", {
       method: "PATCH",
-      body: { moves },
+      body: { moves, expectedPositions },
     });
   });
 

@@ -76,11 +76,16 @@ export async function findPlantingOutsideGrid(
 }
 
 // A bed's unfinished plantings, which are the ones that hold a cell.
-export async function listUnfinishedPlantingsInBed(executor: Executor, bedId: string) {
-  return executor
+export async function listUnfinishedPlantingsInBed(
+  executor: Executor,
+  bedId: string,
+  lock = false,
+) {
+  const query = executor
     .select()
     .from(planting)
     .where(and(eq(planting.gardenBedId, bedId), isUnfinished));
+  return lock ? query.for("update") : query;
 }
 
 // Moves plantings to new cells in one go. Cells are unique while each statement runs, so plantings

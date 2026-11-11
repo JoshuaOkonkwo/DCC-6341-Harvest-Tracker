@@ -551,9 +551,14 @@ describe("BedPlantings while editing", () => {
     expect(movePlantings).not.toHaveBeenCalled();
     await fireEvent.press(button("Save changes"));
 
-    expect(movePlantings).toHaveBeenCalledWith("b-1", [
-      { plantingId: "p-1", gridRow: 2, gridColumn: 3 },
-    ]);
+    expect(movePlantings).toHaveBeenCalledWith(
+      "b-1",
+      [{ plantingId: "p-1", gridRow: 2, gridColumn: 3 }],
+      [
+        { plantingId: "p-1", gridRow: 1, gridColumn: 1 },
+        { plantingId: "p-2", gridRow: 1, gridColumn: 2 },
+      ],
+    );
     expect(onEditingDone).toHaveBeenCalledWith("Planting moved.");
   });
 
@@ -566,10 +571,17 @@ describe("BedPlantings while editing", () => {
     expect(button("Basil, row 1, column 1")).toBeTruthy();
     await fireEvent.press(button("Save changes"));
 
-    expect(movePlantings).toHaveBeenCalledWith("b-1", [
-      { plantingId: "p-1", gridRow: 1, gridColumn: 2 },
-      { plantingId: "p-2", gridRow: 1, gridColumn: 1 },
-    ]);
+    expect(movePlantings).toHaveBeenCalledWith(
+      "b-1",
+      [
+        { plantingId: "p-1", gridRow: 1, gridColumn: 2 },
+        { plantingId: "p-2", gridRow: 1, gridColumn: 1 },
+      ],
+      [
+        { plantingId: "p-1", gridRow: 1, gridColumn: 1 },
+        { plantingId: "p-2", gridRow: 1, gridColumn: 2 },
+      ],
+    );
     expect(onEditingDone).toHaveBeenCalledWith("Plantings moved.");
   });
 

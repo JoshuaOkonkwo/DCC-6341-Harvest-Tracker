@@ -44,13 +44,16 @@ export function updatePlanting(
 
 // Moves several of a bed's unfinished plantings at once, so they can swap or go round. Nothing
 // changes unless every move fits. Returns the bed's unfinished plantings.
+export type PlantingPosition = { plantingId: string; gridRow: number; gridColumn: number };
+
 export function movePlantings(
   gardenBedId: string,
-  moves: { plantingId: string; gridRow: number; gridColumn: number }[],
+  moves: PlantingPosition[],
+  expectedPositions: PlantingPosition[],
 ) {
   return apiRequest<Page<Planting>>(`/garden-beds/${gardenBedId}/planting-positions`, {
     method: "PATCH",
-    body: { moves },
+    body: { moves, expectedPositions },
   });
 }
 

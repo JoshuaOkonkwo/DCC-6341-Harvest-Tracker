@@ -171,6 +171,7 @@ export async function updatePlanting(userId: string, plantingId: string, update:
       denied: "You do not have permission to change this planting.",
     });
     const changes = withStatusFields(toChanges(update), planting);
+    if (Object.keys(changes).length === 0) return { ...planting, capabilities };
     const unfinished = (changes.status ?? planting.status) !== "completed";
     const moving = update.gridRow !== undefined;
     if (moving && !unfinished) {
@@ -215,14 +216,16 @@ export async function deletePlanting(userId: string, plantingId: string) {
   });
 }
 
-// Moves several of a bed's unfinished plantings at once, so plantings can swap cells or follow each
-// other along. Only the result is checked: every cell inside the grid, and no two unfinished
-// plantings in one cell. Nothing changes unless all of it fits. The bed is locked meanwhile, so the
-// check holds until the moves are written.
+export type PlantingPosition = { plantingId: string; gridRow: number; gridColumn: number };
+
+// Moves unfinished plantings atomically, only if the whole arrangement still matches the snapshot
+// the person started from. The bed lock blocks new plantings and moves; the planting locks also
+// block finishing and deleting them until the check and writes have completed.
 export async function movePlantings(
   userId: string,
   bedId: string,
-  moves: { plantingId: string; gridRow: number; gridColumn: number }[],
+  moves: PlantingPosition[],
+  expectedPositions: PlantingPosition[],
 ) {
   return inTransaction(async (tx) => {
     await requireBedCapability(tx, {
@@ -234,8 +237,17 @@ export async function movePlantings(
     const bed = await findGardenBed(tx, bedId, "update");
     if (!bed) throw httpError(404, "Garden bed not found.");
 
-    const plantings = await listUnfinishedPlantingsInBed(tx, bedId);
+    const plantings = await listUnfinishedPlantingsInBed(tx, bedId, true);
     const cells = new Map(plantings.map((p) => [p.id, { row: p.gridRow, column: p.gridColumn }]));
+    if (
+      expectedPositions.length !== cells.size ||
+      expectedPositions.some((p) => {
+        const current = cells.get(p.plantingId);
+        return current?.row !== p.gridRow || current?.column !== p.gridColumn;
+      })
+    ) {
+      throw httpError(409, "This bed changed while you were arranging it. Reload and try again.");
+    }
     for (const move of moves) {
       if (!cells.has(move.plantingId)) {
         throw httpError(

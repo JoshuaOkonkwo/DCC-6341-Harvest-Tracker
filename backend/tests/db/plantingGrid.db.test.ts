@@ -8,7 +8,8 @@ import { createGarden } from "../../src/services/gardenService.js";
 import {
   createPlanting,
   getPlanting,
-  movePlantings,
+  movePlantings as savePositions,
+  type PlantingPosition,
   updatePlanting,
 } from "../../src/services/plantingService.js";
 import { addBed } from "./support/beds.js";
@@ -44,6 +45,24 @@ async function cellsInBed(bedId: string) {
     .from(planting)
     .where(and(eq(planting.gardenBedId, bedId), sql`${planting.status} <> 'completed'`));
   return new Map(rows.map((r) => [r.id, `${r.row}-${r.column}`]));
+}
+
+// Existing scenarios start from the current layout; stale-save tests pass an older snapshot.
+async function movePlantings(
+  userId: string,
+  bedId: string,
+  moves: PlantingPosition[],
+  expectedPositions?: PlantingPosition[],
+) {
+  const snapshot =
+    expectedPositions ??
+    (
+      await db
+        .select()
+        .from(planting)
+        .where(and(eq(planting.gardenBedId, bedId), sql`${planting.status} <> 'completed'`))
+    ).map((p) => ({ plantingId: p.id, gridRow: p.gridRow, gridColumn: p.gridColumn }));
+  return savePositions(userId, bedId, moves, snapshot);
 }
 
 describe("a bed's grid", () => {
@@ -103,6 +122,17 @@ describe("a bed's grid", () => {
 });
 
 describe("a planting's cell", () => {
+  it("accepts a repeated status without changing its timestamps", async () => {
+    const { ownerId, bed } = await setup();
+    const created = await plant(ownerId, bed.id, 1, 1);
+    const active = await updatePlanting(ownerId, created.id, { status: "active" });
+    expect(active.updatedAt).toEqual(created.updatedAt);
+    const finished = await updatePlanting(ownerId, created.id, { status: "completed" });
+    const repeated = await updatePlanting(ownerId, created.id, { status: "completed" });
+    expect(repeated.endedAt).toEqual(finished.endedAt);
+    expect(repeated.updatedAt).toEqual(finished.updatedAt);
+  });
+
   it("is where it was planted", async () => {
     const { ownerId, bed } = await setup();
 
@@ -197,6 +227,41 @@ describe("a planting's cell", () => {
 });
 
 describe("moving several plantings at once", () => {
+  it("rejects an old arrangement even when the requested destination is free", async () => {
+    const { ownerId, bed } = await setup();
+    const a = await plant(ownerId, bed.id, 1, 1);
+    const snapshot = [{ plantingId: a.id, gridRow: 1, gridColumn: 1 }];
+    await movePlantings(
+      ownerId,
+      bed.id,
+      [{ plantingId: a.id, gridRow: 1, gridColumn: 2 }],
+      snapshot,
+    );
+
+    const status = await errorStatus(
+      movePlantings(ownerId, bed.id, [{ plantingId: a.id, gridRow: 2, gridColumn: 2 }], snapshot),
+    );
+
+    expect(status).toBe(409);
+    expect((await cellsInBed(bed.id)).get(a.id)).toBe("1-2");
+  });
+
+  it("rejects a snapshot missing a newly added planting", async () => {
+    const { ownerId, bed } = await setup();
+    const a = await plant(ownerId, bed.id, 1, 1);
+    await plant(ownerId, bed.id, 1, 2);
+    expect(
+      await errorStatus(
+        movePlantings(
+          ownerId,
+          bed.id,
+          [{ plantingId: a.id, gridRow: 2, gridColumn: 2 }],
+          [{ plantingId: a.id, gridRow: 1, gridColumn: 1 }],
+        ),
+      ),
+    ).toBe(409);
+  });
+
   it("swaps two plantings", async () => {
     const { ownerId, bed } = await setup();
     const a = await plant(ownerId, bed.id, 1, 1);

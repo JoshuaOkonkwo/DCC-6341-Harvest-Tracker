@@ -65,21 +65,22 @@ const updatePlantingBody = requireSomeField(
     }),
 );
 
-// Moves several plantings at once. Each planting appears once.
-const moveBody = z.strictObject({
-  moves: z
-    .array(
-      z.strictObject({
-        plantingId: z.uuid(),
-        gridRow: gridPositionField,
-        gridColumn: gridPositionField,
-      }),
-    )
-    .min(1)
-    .max(MAX_MOVES)
-    .refine((moves) => new Set(moves.map((m) => m.plantingId)).size === moves.length, {
-      message: "Give each planting once",
+// Each planting appears once, both in the moves and in the snapshot they were based on.
+const positions = z
+  .array(
+    z.strictObject({
+      plantingId: z.uuid(),
+      gridRow: gridPositionField,
+      gridColumn: gridPositionField,
     }),
+  )
+  .max(MAX_MOVES)
+  .refine((items) => new Set(items.map((p) => p.plantingId)).size === items.length, {
+    message: "Give each planting once",
+  });
+const moveBody = z.strictObject({
+  moves: positions.min(1),
+  expectedPositions: positions,
 });
 
 const router = Router();
@@ -101,8 +102,8 @@ router.post("/garden-beds/:gardenBedId/plantings", async (req, res) => {
 router.patch("/garden-beds/:gardenBedId/planting-positions", async (req, res) => {
   const userId = getAuthenticatedUserId(req);
   const gardenBedId = parseId(req.params.gardenBedId, "garden bed id");
-  const { moves } = parseBody(moveBody, req.body, "Invalid planting moves");
-  res.json(pageOf(await movePlantings(userId, gardenBedId, moves), null));
+  const { moves, expectedPositions } = parseBody(moveBody, req.body, "Invalid planting moves");
+  res.json(pageOf(await movePlantings(userId, gardenBedId, moves, expectedPositions), null));
 });
 
 // Units already used for planting quantities, to suggest when adding a planting to this bed.

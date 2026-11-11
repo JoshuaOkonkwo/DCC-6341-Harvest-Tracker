@@ -376,11 +376,11 @@ describe("PATCH /garden-beds/:gardenBedId/planting-positions", () => {
 
     const res = await request(makeApp("u1"))
       .patch(`/api/v1/garden-beds/${BED}/planting-positions`)
-      .send({ moves });
+      .send({ moves, expectedPositions: moves });
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ items: [{ id: PLANTING }, { id: OTHER }], nextCursor: null });
-    expect(services.movePlantings).toHaveBeenCalledWith("u1", BED, moves);
+    expect(services.movePlantings).toHaveBeenCalledWith("u1", BED, moves, moves);
   });
 
   it.each([
@@ -416,8 +416,16 @@ describe("PATCH /garden-beds/:gardenBedId/planting-positions", () => {
   ])("refuses %s", async (_name, body) => {
     const res = await request(makeApp("u1"))
       .patch(`/api/v1/garden-beds/${BED}/planting-positions`)
-      .send(body);
+      .send({ expectedPositions: [], ...body });
 
+    expect(res.status).toBe(400);
+    expect(services.movePlantings).not.toHaveBeenCalled();
+  });
+
+  it("requires the original arrangement", async () => {
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/garden-beds/${BED}/planting-positions`)
+      .send({ moves: [{ plantingId: PLANTING, gridRow: 1, gridColumn: 1 }] });
     expect(res.status).toBe(400);
     expect(services.movePlantings).not.toHaveBeenCalled();
   });

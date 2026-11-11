@@ -16,7 +16,7 @@ import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { ApiError } from "@/lib/api";
 
-import { deletePlanting, listPlantings, movePlantings } from "./api";
+import { deletePlanting, listPlantings, movePlantings, type PlantingPosition } from "./api";
 import { ArrangeGrid, type Cell } from "./arrange-grid";
 import { plantingTitle } from "./format";
 import { gridScrolls, PlantingGrid } from "./planting-grid";
@@ -105,11 +105,14 @@ export function BedPlantings({
 
   // Where each planting has been moved to while arranging. Nothing is sent until Save changes.
   // Until something moves, it is where the server says.
-  const [moved, setMoved] = useState<Map<string, Cell>>();
+  const [moved, setMoved] = useState<{
+    cells: Map<string, Cell>;
+    expectedPositions: PlantingPosition[];
+  }>();
   const [deletingPlanting, setDeletingPlanting] = useState<Planting>();
   const saving = useAction();
   const removing = useAction();
-  const cells = moved ?? cellsOf(unfinished);
+  const cells = moved?.cells ?? cellsOf(unfinished);
   // The plantings whose cell differs from the server's, as the API takes them.
   const moves = unfinished.flatMap((p) => {
     const cell = cells.get(p.id);
@@ -132,17 +135,27 @@ export function BedPlantings({
       if (id !== plantingId && at.row === cell.row && at.column === cell.column) next.set(id, from);
     }
     next.set(plantingId, cell);
-    setMoved(next);
+    setMoved({
+      cells: next,
+      // Keep the original snapshot even if the list refreshes while arranging.
+      expectedPositions:
+        moved?.expectedPositions ??
+        unfinished.map((p) => ({
+          plantingId: p.id,
+          gridRow: p.gridRow,
+          gridColumn: p.gridColumn,
+        })),
+    });
   }
 
   async function save() {
-    if (moves.length === 0) {
+    if (!moved || moves.length === 0) {
       finishEditing();
       return;
     }
     const worked = await saving.run(async () => {
       try {
-        await movePlantings(gardenBedId, moves);
+        await movePlantings(gardenBedId, moves, moved.expectedPositions);
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) {
           // Start again from what the server has now.
@@ -166,9 +179,13 @@ export function BedPlantings({
       setDeletingPlanting(undefined);
       setMoved((previous) => {
         if (!previous) return previous;
-        const next = new Map(previous);
+        const next = new Map(previous.cells);
         next.delete(planting.id);
-        return next;
+        return {
+          cells: next,
+          // This deletion was ours, so it doesn't make our pending moves stale.
+          expectedPositions: previous.expectedPositions.filter((p) => p.plantingId !== planting.id),
+        };
       });
       plantings.reload();
     }
