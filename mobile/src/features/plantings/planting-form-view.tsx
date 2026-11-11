@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { ErrorNote } from "@/components/ui/error-note";
-import { TextField } from "@/components/ui/text-field";
+import { TextField, type TextFieldInput } from "@/components/ui/text-field";
 import { useAction } from "@/hooks/use-action";
 
 import { CropField } from "./crop-field";
@@ -54,6 +54,7 @@ export function PlantingFormView({
   const [fields, setFields] = useState(initial);
   const [photo, setPhoto] = useState<PickedPhoto>();
   const [errors, setErrors] = useState<PlantingFieldErrors>({});
+  const varietyInput = useRef<TextFieldInput>(null);
   const submitting = useAction();
 
   function fieldProps(name: keyof PlantingFields) {
@@ -76,8 +77,13 @@ export function PlantingFormView({
 
   return (
     <View style={styles.form}>
-      <CropField maxLength={MAX_CROP_LENGTH} {...fieldProps("cropName")} />
+      <CropField
+        maxLength={MAX_CROP_LENGTH}
+        {...fieldProps("cropName")}
+        onNext={() => varietyInput.current?.focus()}
+      />
       <TextField
+        ref={varietyInput}
         label="Variety"
         optional
         placeholder="e.g. Cherokee Purple"

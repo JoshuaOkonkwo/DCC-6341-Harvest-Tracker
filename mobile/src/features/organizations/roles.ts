@@ -1,13 +1,13 @@
 import type { Role } from "./types";
 
-// Roles for a member or an invite.
+// Roles the signed-in person may give a member or an invite.
 export function membershipRolesOf(roles: Role[] | undefined) {
-  return (roles ?? []).filter((role) => role.kind === "membership");
+  return (roles ?? []).filter((role) => role.membership && role.assignable);
 }
 
-// Access levels (Viewer, Contributor) that can be given on a single garden.
+// Access levels (Viewer, Contributor) the signed-in person may give on a single garden.
 export function accessLevelsOf(roles: Role[] | undefined) {
-  return (roles ?? []).filter((role) => role.kind === "access");
+  return (roles ?? []).filter((role) => role.accessLevel && role.assignable);
 }
 
 export function roleOptions(roles: Role[]) {

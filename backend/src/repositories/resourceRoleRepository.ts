@@ -48,3 +48,9 @@ export async function getCapabilityKeysByRole(executor: Executor, roleIds: strin
   for (const row of rows) keys.set(row.roleId, [...(keys.get(row.roleId) ?? []), row.key]);
   return keys;
 }
+
+// Every capability the application has: what an organization's owner holds.
+export async function listCapabilityKeys(executor: Executor) {
+  const rows = await executor.select({ key: capability.key }).from(capability);
+  return rows.map((row) => row.key).sort();
+}

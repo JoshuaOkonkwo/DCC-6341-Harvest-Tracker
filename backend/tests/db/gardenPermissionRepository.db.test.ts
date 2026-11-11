@@ -24,7 +24,7 @@ async function setup() {
   const managerId = await fixtures.user();
   const { organization } = await fixtures.organizationWithManager(managerId);
   const memberId = await fixtures.user("Sam", "Chen");
-  const membership = await fixtures.member(organization.id, memberId, "Member");
+  const membership = await fixtures.member(organization.id, memberId, "Viewer");
   const orgGarden = await fixtures.organizationGarden(organization.id, managerId);
   return { organization, managerId, memberId, membership, garden: orgGarden };
 }
@@ -77,7 +77,7 @@ describe("garden permissions", () => {
     const otherMember = await fixtures.member(
       organization.id,
       await fixtures.user("Priya", "Nair"),
-      "Member",
+      "Viewer",
     );
     const contributor = await roleId("Contributor");
     for (const gardenId of [orgGarden.id, secondGarden.id]) {

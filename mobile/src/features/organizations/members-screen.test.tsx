@@ -12,6 +12,8 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
 const listMembers = jest.mocked(api.listMembers);
 const listRoles = jest.mocked(api.listRoles);
+const getOrganization = jest.mocked(api.getOrganization);
+const transferOwnership = jest.mocked(api.transferOwnership);
 const changeMemberRole = jest.mocked(api.changeMemberRole);
 const removeMember = jest.mocked(api.removeMember);
 const reinstateMember = jest.mocked(api.reinstateMember);
@@ -26,6 +28,8 @@ function member(overrides: Partial<Member> = {}): Member {
     roleName: "Member",
     status: "active",
     joinedAt: "2026-10-01T00:00:00.000Z",
+    isOwner: false,
+    canChange: true,
     ...overrides,
   };
 }
@@ -40,9 +44,30 @@ const maya = member({
 });
 
 const roles: Role[] = [
-  { id: "role-manager", name: "Manager", description: "Full control", kind: "membership" },
-  { id: "role-member", name: "Member", description: "Can view", kind: "membership" },
-  { id: "role-viewer", name: "Viewer", description: "Only view", kind: "access" },
+  {
+    id: "role-manager",
+    name: "Manager",
+    description: "Full control",
+    membership: true,
+    accessLevel: false,
+    assignable: true,
+  },
+  {
+    id: "role-member",
+    name: "Member",
+    description: "Can view",
+    membership: true,
+    accessLevel: false,
+    assignable: true,
+  },
+  {
+    id: "role-viewer",
+    name: "Viewer",
+    description: "Only view",
+    membership: false,
+    accessLevel: true,
+    assignable: true,
+  },
 ];
 
 function page(items: Member[], nextCursor: string | null = null) {
@@ -58,6 +83,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   listMembers.mockResolvedValue(page([maya, member()]));
   listRoles.mockResolvedValue({ items: roles, nextCursor: null });
+  getOrganization.mockResolvedValue({ isOwner: false } as never);
   changeMemberRole.mockResolvedValue({} as never);
   removeMember.mockResolvedValue(undefined);
   reinstateMember.mockResolvedValue({} as never);
@@ -274,5 +300,39 @@ describe("MembersScreen", () => {
     await act(async () => finishRoles({ items: roles, nextCursor: null }));
 
     expect(screen.getByRole("button", { name: "Change role for Sam Chen" })).toBeEnabled();
+  });
+});
+
+describe("MembersScreen and the owner", () => {
+  it("marks the owner and offers no changes to people at or above the signed-in person", async () => {
+    listMembers.mockResolvedValue(page([{ ...maya, isOwner: true, canChange: false }, member()]));
+    await render(<MembersScreen organizationId="org-1" />);
+
+    const owner = await screen.findByTestId(`member-${maya.membershipId}`);
+    expect(within(owner).getByText("Owner")).toBeTruthy();
+    expect(within(owner).queryByRole("button", { name: /Change role/ })).toBeNull();
+    expect(within(owner).queryByRole("button", { name: /Remove/ })).toBeNull();
+  });
+
+  it("lets the owner hand the organization to a member, after confirming", async () => {
+    getOrganization.mockResolvedValue({ isOwner: true } as never);
+    transferOwnership.mockResolvedValue({} as never);
+    await render(<MembersScreen organizationId="org-1" />);
+    const sam = await screen.findByTestId("member-m-sam");
+
+    await fireEvent.press(within(sam).getByRole("button", { name: "Make Sam Chen the owner" }));
+    expect(transferOwnership).not.toHaveBeenCalled();
+    await fireEvent.press(
+      within(sam).getByRole("button", { name: "Yes, make Sam Chen the owner" }),
+    );
+
+    expect(transferOwnership).toHaveBeenCalledWith("org-1", "m-sam");
+  });
+
+  it("doesn't offer handing over to anyone but the owner", async () => {
+    await render(<MembersScreen organizationId="org-1" />);
+    await screen.findByTestId("member-m-sam");
+
+    expect(screen.queryByRole("button", { name: "Make Sam Chen the owner" })).toBeNull();
   });
 });

@@ -128,6 +128,27 @@ npm run start:local
 
 The local API runs on port 3001, so it can run beside a normal `npm run dev`. This works on web and an iOS simulator. A physical phone or Android emulator can't reach your computer as `127.0.0.1`.
 
+#### On a phone
+
+Add `-- --phone` to both commands. They then use your computer's address on the local network, found each time they start, since it changes between networks:
+
+```bash
+cd backend
+npm run dev:local -- --phone
+```
+
+```bash
+cd mobile
+npm run start:local -- --phone
+```
+
+Both print the address they chose, such as `Phone mode: using 192.168.1.23 (Wi-Fi)`. Then scan the QR code with Expo Go.
+
+- Use `--phone` on **both**. The API builds photo links from its own Supabase address, so without it photos won't load on the phone.
+- The phone and computer must be on the same Wi-Fi, and that network must let devices reach each other. Home Wi-Fi usually does; campus networks such as eduroam usually don't. A phone's hotspot is a fallback.
+- **Windows:** the firewall blocks incoming connections on networks marked Public. Mark your home Wi-Fi as Private (Settings → Network & internet → Wi-Fi → your network → Private), or allow Node.js when Windows asks.
+- If it picks the wrong address (for example with a VPN on), give it: `-- --phone=192.168.1.23`. `ipconfig` (Windows) or `ipconfig getifaddr en0` (Mac) shows yours.
+
 ## Scripts
 
 ### `backend/`

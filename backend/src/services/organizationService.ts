@@ -1,7 +1,10 @@
 import { httpError } from "../lib/httpError.js";
 import { inTransaction } from "../repositories/executor.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
-import { countMembershipsTowardLimit } from "../repositories/organizationMemberRepository.js";
+import {
+  countMembershipsTowardLimit,
+  moveRolesToEducational,
+} from "../repositories/organizationMemberRepository.js";
 import {
   countMembershipsTowardLimitByOrganization,
   createOrganizationWithManager,
@@ -11,7 +14,10 @@ import {
   type NewOrganization,
   type OrganizationChanges,
 } from "../repositories/organizationRepository.js";
-import { getCapabilityKeysByRole } from "../repositories/resourceRoleRepository.js";
+import {
+  getCapabilityKeysByRole,
+  listCapabilityKeys,
+} from "../repositories/resourceRoleRepository.js";
 import { requireCapabilityAndLock } from "./organizationAccess.js";
 
 export type { NewOrganization, OrganizationChanges };
@@ -23,18 +29,22 @@ const ORGANIZATION_NOT_FOUND = "Organization not found.";
 type OrganizationWithRole = NonNullable<Awaited<ReturnType<typeof findOrganizationOf>>>;
 
 // An organization as its member sees it: its settings, how many people count toward its member
-// limit, and the member's own role and everything that role may do, so a client can hide actions the
-// member can't use. The API still checks them.
+// limit, whether they own it, and their own role and everything they may do, so a client can hide
+// actions they can't use. The owner may do everything. The API still checks them.
 function organizationView(
   { roleId, roleName, ...organization }: OrganizationWithRole,
+  userId: string,
   memberCount: number,
-  capabilities: string[],
+  roleCapabilities: string[],
+  allCapabilities: string[],
 ) {
+  const isOwner = organization.ownerUserId === userId;
   return {
     ...organization,
     memberCount,
+    isOwner,
     role: { id: roleId, name: roleName },
-    capabilities: [...capabilities].sort(),
+    capabilities: [...(isOwner ? allCapabilities : roleCapabilities)].sort(),
   };
 }
 
@@ -53,9 +63,16 @@ export async function listOrganizations(userId: string, page: OrganizationPage) 
       tx,
       items.map((item) => item.id),
     );
+    const allCapabilities = await listCapabilityKeys(tx);
     return {
       items: items.map((item) =>
-        organizationView(item, counts.get(item.id) ?? 0, keysByRole.get(item.roleId) ?? []),
+        organizationView(
+          item,
+          userId,
+          counts.get(item.id) ?? 0,
+          keysByRole.get(item.roleId) ?? [],
+          allCapabilities,
+        ),
       ),
       next,
     };
@@ -69,12 +86,19 @@ export async function getOrganization(userId: string, organizationId: string) {
     if (!found) throw httpError(404, ORGANIZATION_NOT_FOUND);
     const keysByRole = await getCapabilityKeysByRole(tx, [found.roleId]);
     const memberCount = await countMembershipsTowardLimit(tx, organizationId);
-    return organizationView(found, memberCount, keysByRole.get(found.roleId) ?? []);
+    return organizationView(
+      found,
+      userId,
+      memberCount,
+      keysByRole.get(found.roleId) ?? [],
+      await listCapabilityKeys(tx),
+    );
   });
 }
 
-// Changing the settings takes manage_members, the same capability as managing who belongs. The row
-// stays locked until the change is written, so the member limit can't race a new member joining.
+// Changing the settings takes manage_organization. The row stays locked until the change is
+// written, so the member limit can't race a new member joining. Becoming educational moves everyone
+// to that kind of organization's roles: Manager to Educator, Contributor to Student.
 export async function updateOrganization(
   userId: string,
   organizationId: string,
@@ -84,8 +108,8 @@ export async function updateOrganization(
     const { organization } = await requireCapabilityAndLock(tx, {
       organizationId,
       userId,
-      capability: "manage_members",
-      denied: "Only a manager can change organization settings.",
+      capability: "manage_organization",
+      denied: "Your role can't change this organization's settings.",
     });
 
     const { memberLimit, organizationType } = changes;
@@ -105,6 +129,10 @@ export async function updateOrganization(
       organizationType !== "educational"
     ) {
       throw httpError(409, "An educational organization can't be changed back to standard.");
+    }
+
+    if (organizationType === "educational" && organization.organizationType === "standard") {
+      await moveRolesToEducational(tx, organizationId);
     }
 
     const updated = await patchOrganization(tx, organizationId, changes);

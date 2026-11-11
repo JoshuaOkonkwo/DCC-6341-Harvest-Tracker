@@ -1,5 +1,5 @@
 import { Ionicons } from "@react-native-vector-icons/ionicons";
-import { useState } from "react";
+import { useState, type ComponentRef, type Ref } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 
 import { Palette } from "@/constants/palette";
@@ -26,7 +26,16 @@ type TextFieldProps = Pick<
   size?: "garden" | "account";
   // The most characters allowed. Shows a count next to the label, and stops typing at the limit.
   maxLength?: number;
+  // Moves on to the next field, usually by focusing it. Given, the keyboard's Return key says Next
+  // and calls it; otherwise a single-line field's says Done and closes the keyboard. Number pads on
+  // iOS have no Return key, so neither applies to them.
+  onNext?: () => void;
+  // The input itself, so another field's onNext can focus it.
+  ref?: Ref<TextFieldInput>;
 };
+
+// What a TextField's ref points at: the input, which can be focused.
+export type TextFieldInput = ComponentRef<typeof TextInput>;
 
 // Text field from ui-spec.md, section 5: the label sits outside the field, optional fields are
 // marked, and an error is shown in words next to an invalid-state field. A secureTextEntry field
@@ -39,12 +48,16 @@ export function TextField({
   size = "garden",
   secureTextEntry,
   maxLength,
+  onNext,
+  ref,
   ...input
 }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const length = input.value?.length ?? 0;
   const over = maxLength !== undefined && length > maxLength;
+  // Return makes a new line in a multiline field, so only single-line fields move on with it.
+  const singleLine = !input.multiline;
 
   return (
     <View style={styles.field}>
@@ -62,12 +75,22 @@ export function TextField({
       </View>
       <View>
         <TextInput
+          ref={ref}
           accessibilityLabel={label}
+          returnKeyType={singleLine ? (onNext ? "next" : "done") : undefined}
+          // Next keeps the keyboard up while focus moves, so it doesn't drop and come back.
+          submitBehavior={singleLine && onNext ? "submit" : undefined}
+          onSubmitEditing={singleLine && onNext ? () => onNext() : undefined}
           placeholderTextColor={Palette.subtleIcon}
           secureTextEntry={secureTextEntry && !revealed}
           // A value already over the limit (saved before the limit was lowered) is left alone:
           // Android would cut it short. It only stops at the limit once it's within it.
           maxLength={over ? undefined : maxLength}
+          // Phones autofill fields they guess the purpose of (iOS took Quantity for one) and tint
+          // filled ones yellow. Only fields that ask for it, through autoComplete (email and
+          // password), get autofill: Android skips the rest, and iOS is told they have no purpose.
+          importantForAutofill={input.autoComplete ? "auto" : "no"}
+          textContentType={input.autoComplete ? undefined : "none"}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           style={[

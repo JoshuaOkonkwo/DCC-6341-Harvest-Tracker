@@ -16,8 +16,9 @@ import { useAction } from "@/hooks/use-action";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useResource } from "@/hooks/use-resource";
 
-import { listGardenOverrides, setGardenOverride } from "./api";
+import { listGardenOverrides, listGardenRoleAccess, setGardenOverride } from "./api";
 import { OverrideRow } from "./override-row";
+import { RoleAccessRow } from "./role-access-row";
 
 type GardenAccessScreenProps = {
   gardenId: string;
@@ -32,7 +33,9 @@ export function GardenAccessScreen({ gardenId, organizationId }: GardenAccessScr
     [organizationId],
   );
   const loadRoles = useCallback(() => listRoles(organizationId), [organizationId]);
+  const loadRoleAccess = useCallback(() => listGardenRoleAccess(gardenId), [gardenId]);
   const overrides = useResource(loadOverrides);
+  const roleAccess = useResource(loadRoleAccess);
   const members = usePagedResource(loadMembers);
   const roles = useResource(loadRoles);
   const saving = useAction();
@@ -40,7 +43,11 @@ export function GardenAccessScreen({ gardenId, organizationId }: GardenAccessScr
   const [membershipId, setMembershipId] = useState<string>();
   const [roleId, setRoleId] = useState<string>();
 
-  const activeMembers = (members.items ?? []).filter((member) => member.status === "active");
+  // Only people below the signed-in person can be given different access.
+  const activeMembers = (members.items ?? []).filter(
+    (member) => member.status === "active" && member.canChange,
+  );
+  const accessLevels = accessLevelsOf(roles.data?.items);
   const current = overrides.data?.items ?? [];
 
   // A member who already has an override starts from the access level they have now. Anyone else
@@ -86,10 +93,26 @@ export function GardenAccessScreen({ gardenId, organizationId }: GardenAccessScr
       ) : null}
 
       <Text style={styles.intro}>
-        Unless you change it here, everyone uses their role in the organization on this garden.
+        {
+          "Unless you change it here, everyone uses their role in the organization on this garden. A person's own access comes before their role's."
+        }
       </Text>
 
-      <Text style={styles.heading}>Different access on this garden</Text>
+      <Text style={styles.heading}>By role</Text>
+      {roleAccess.error ? (
+        <LoadFailed message={roleAccess.error.message} onRetry={roleAccess.reload} />
+      ) : null}
+      {(roleAccess.data?.items ?? []).map((access) => (
+        <RoleAccessRow
+          key={access.roleId}
+          gardenId={gardenId}
+          access={access}
+          accessLevels={accessLevels}
+          onChanged={roleAccess.reload}
+        />
+      ))}
+
+      <Text style={styles.heading}>For one person</Text>
       {current.length === 0 ? (
         <Text style={styles.empty}>No one has different access here yet.</Text>
       ) : null}
@@ -131,7 +154,7 @@ export function GardenAccessScreen({ gardenId, organizationId }: GardenAccessScr
           label="Access level"
           value={roleId}
           onChange={setRoleId}
-          options={roleOptions(accessLevelsOf(roles.data?.items))}
+          options={roleOptions(accessLevels)}
         />
         {saving.error ? <ErrorNote message={saving.error} /> : null}
         <Button

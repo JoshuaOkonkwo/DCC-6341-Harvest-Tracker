@@ -18,6 +18,7 @@ import {
   lockOrganization,
 } from "../repositories/organizationMemberRepository.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
+import { getRoleCapabilityKeys } from "../repositories/resourceRoleRepository.js";
 import { requireAssignableRole } from "./membershipRoles.js";
 import { requireCapability, requireCapabilityAndLock } from "./organizationAccess.js";
 import { limitFailedAttempts, type FailedAttemptLimit } from "./rateLimit.js";
@@ -86,6 +87,8 @@ export async function lookUpOrganizationInvite(userId: string, typedToken: strin
       organizationName: invite.organizationName,
       organizationType: invite.organizationType,
       roleName: invite.roleName,
+      // A Student's role can't see gardens: they reach them through classrooms.
+      roleCanViewGardens: (await getRoleCapabilityKeys(db, invite.roleId)).includes("view"),
       alreadyMember,
     };
   });
@@ -123,7 +126,7 @@ export async function createOrganizationInvite(
   input: { resourceRoleId: string; expiresIn?: InviteExpiry; maxUses?: number },
 ) {
   return inTransaction(async (tx) => {
-    const { organization } = await requireCapabilityAndLock(tx, {
+    const { organization, caller } = await requireCapabilityAndLock(tx, {
       organizationId,
       userId,
       capability: "manage_members",
@@ -133,6 +136,7 @@ export async function createOrganizationInvite(
       tx,
       organization.organizationType,
       input.resourceRoleId,
+      caller,
     );
 
     const lifetime = LIFETIME_MS[input.expiresIn ?? "7d"];

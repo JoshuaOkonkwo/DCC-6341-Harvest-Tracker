@@ -14,7 +14,7 @@ import {
   listPhotos,
   startPhotoUpload,
 } from "../../src/services/photoService.js";
-import { addBed } from "./support/beds.js";
+import { addBed, nextCell } from "./support/beds.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 
@@ -63,6 +63,7 @@ async function addPlanting(bedId: string, userId: string) {
     .insert(planting)
     .values({
       gardenBedId: bedId,
+      ...nextCell(bedId),
       cropName: "Tomato",
       plantedAt: new Date("2026-03-15T12:00:00Z"),
       initialQuantity: "6",
@@ -93,9 +94,9 @@ async function organizationSetup() {
   const student = await fixtures.user("Stu", "Dent");
   const outsider = await fixtures.user("Sue", "Stranger");
   const contributor = await fixtures.user("Priya", "Nair");
-  await fixtures.member(organization.id, member, "Member");
+  await fixtures.member(organization.id, member, "Viewer");
   await fixtures.member(organization.id, student, "Student");
-  const contributorMembership = await fixtures.member(organization.id, contributor, "Member");
+  const contributorMembership = await fixtures.member(organization.id, contributor, "Viewer");
   const garden = await fixtures.organizationGarden(organization.id, managerId);
   await setGardenPermission(db, organization.id, {
     organizationMembershipId: contributorMembership.id,
@@ -350,15 +351,15 @@ describe("deletePhoto", () => {
     expect(await fileExists(objectKey)).toBe(false);
   });
 
-  it("lets a contributor delete their own photo, but not someone else's", async () => {
+  it("lets a Contributor delete any photo, since they can edit plantings", async () => {
     const { managerId, contributor, plantingRow } = await organizationSetup();
     const own = await addPhoto(contributor, plantingRow.id);
     const others = await addPhoto(managerId, plantingRow.id);
 
     await deletePhoto(contributor, own.id);
-    const status = await errorStatus(deletePhoto(contributor, others.id));
+    await deletePhoto(contributor, others.id);
 
-    expect(status).toBe(403);
+    expect((await listPhotos(managerId, plantingRow.id, PAGE)).items).toEqual([]);
   });
 
   it("lets someone who can edit plantings delete anyone's photo", async () => {

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
-import { descriptionField, gridPositionField, nameField } from "../lib/fieldRules.js";
+import { descriptionField, gridSizeField, nameField } from "../lib/fieldRules.js";
 import { parseBody, parseId } from "../lib/requestInput.js";
 import { requireSomeField } from "../lib/validation.js";
 import {
@@ -14,20 +14,15 @@ import {
 // One garden bed by id. Mounted at /api/v1/garden-beds. A bed is created and listed through its
 // garden, in gardens.ts.
 
-// Every field is optional, but at least one must be sent. null clears the description. The row and
-// column move the bed to another cell, so they are given together. A bed always has a cell, so
-// neither can be null.
+// Every field is optional, but at least one must be sent. null clears the description. The size can
+// grow at any time, but can't shrink past an unfinished planting.
 const updateGardenBedBody = requireSomeField(
-  z
-    .strictObject({
-      name: nameField.optional(),
-      description: descriptionField.nullable().optional(),
-      gridRow: gridPositionField.optional(),
-      gridColumn: gridPositionField.optional(),
-    })
-    .refine((body) => (body.gridRow === undefined) === (body.gridColumn === undefined), {
-      message: "Give both gridRow and gridColumn, or neither",
-    }),
+  z.strictObject({
+    name: nameField.optional(),
+    description: descriptionField.nullable().optional(),
+    gridRows: gridSizeField.optional(),
+    gridColumns: gridSizeField.optional(),
+  }),
 );
 
 const router = Router();

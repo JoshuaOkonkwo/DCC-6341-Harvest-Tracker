@@ -41,7 +41,7 @@ export function NewOrganizationScreen() {
       <SuccessDialog
         visible={createdId !== undefined}
         title="Organization created"
-        outcome="You are the manager of this organization."
+        outcome="You're the owner of this organization."
         detail="Invite people from the organization's page whenever you're ready."
         actionLabel="Continue"
         onAction={() => {

@@ -11,9 +11,10 @@ const services = vi.hoisted(() => ({
   updatePlanting: vi.fn(),
   deletePlanting: vi.fn(),
   listUnits: vi.fn(),
+  movePlantings: vi.fn(),
 }));
 
-vi.mock("../../src/services/plantingService.js", () => services);
+vi.mock("../../src/services/plantingService.js", () => ({ ...services, MAX_MOVES: 169 }));
 
 import plantingsRouter from "../../src/routes/plantings.js";
 
@@ -24,6 +25,8 @@ const VALID = {
   plantedAt: "2026-03-15T12:00:00.000Z",
   initialQuantity: "6",
   initialQuantityUnit: "plants",
+  gridRow: 2,
+  gridColumn: 3,
 };
 
 function makeApp(userId?: string) {
@@ -169,6 +172,8 @@ describe("POST /garden-beds/:gardenBedId/plantings", () => {
         initialQuantity: "1".repeat(20),
         initialQuantityUnit: "c".repeat(50),
         notes: "d".repeat(2000),
+        gridRow: 13,
+        gridColumn: 13,
       });
 
     expect(res.status).toBe(201);
@@ -315,5 +320,121 @@ describe("DELETE /plantings/:plantingId", () => {
 
     expect(res.status).toBe(204);
     expect(services.deletePlanting).toHaveBeenCalledWith("u1", PLANTING);
+  });
+});
+
+describe("planting cells", () => {
+  it.each([
+    ["no cell", { gridRow: undefined, gridColumn: undefined }],
+    ["a row without a column", { gridColumn: undefined }],
+    ["row 0", { gridRow: 0 }],
+    ["a fractional column", { gridColumn: 1.5 }],
+  ])("refuses to create a planting with %s", async (_name, change) => {
+    const res = await request(makeApp("u1"))
+      .post(`/api/v1/garden-beds/${BED}/plantings`)
+      .send({ ...VALID, ...change });
+
+    expect(res.status).toBe(400);
+    expect(services.createPlanting).not.toHaveBeenCalled();
+  });
+
+  it("moves a planting, finishes it, or reopens it", async () => {
+    services.updatePlanting.mockResolvedValue({ id: PLANTING });
+
+    for (const body of [
+      { gridRow: 1, gridColumn: 4 },
+      { status: "completed" },
+      { status: "active" },
+    ]) {
+      const res = await request(makeApp("u1")).patch(`/api/v1/plantings/${PLANTING}`).send(body);
+      expect(res.status).toBe(200);
+      expect(services.updatePlanting).toHaveBeenLastCalledWith("u1", PLANTING, body);
+    }
+  });
+
+  it.each([
+    ["a row without a column", { gridRow: 1 }],
+    ["an unknown status", { status: "planned" }],
+    ["a null cell", { gridRow: null, gridColumn: null }],
+  ])("refuses to change a planting with %s", async (_name, body) => {
+    const res = await request(makeApp("u1")).patch(`/api/v1/plantings/${PLANTING}`).send(body);
+
+    expect(res.status).toBe(400);
+    expect(services.updatePlanting).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /garden-beds/:gardenBedId/planting-positions", () => {
+  const OTHER = "77777777-7777-4777-8777-777777777777";
+
+  it("moves several plantings at once and returns the bed's unfinished plantings", async () => {
+    services.movePlantings.mockResolvedValue([{ id: PLANTING }, { id: OTHER }]);
+    const moves = [
+      { plantingId: PLANTING, gridRow: 1, gridColumn: 1 },
+      { plantingId: OTHER, gridRow: 2, gridColumn: 2 },
+    ];
+
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/garden-beds/${BED}/planting-positions`)
+      .send({ moves, expectedPositions: moves });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ items: [{ id: PLANTING }, { id: OTHER }], nextCursor: null });
+    expect(services.movePlantings).toHaveBeenCalledWith("u1", BED, moves, moves);
+  });
+
+  it.each([
+    ["no moves", { moves: [] }],
+    [
+      "the same planting twice",
+      {
+        moves: [
+          { plantingId: PLANTING, gridRow: 1, gridColumn: 1 },
+          { plantingId: PLANTING, gridRow: 2, gridColumn: 2 },
+        ],
+      },
+    ],
+    ["a move without a column", { moves: [{ plantingId: PLANTING, gridRow: 1 }] }],
+    [
+      "a planting id that isn't a uuid",
+      { moves: [{ plantingId: "p", gridRow: 1, gridColumn: 1 }] },
+    ],
+    [
+      "more moves than a grid holds",
+      {
+        moves: Array.from({ length: 170 }, (_, i) => ({
+          plantingId: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+          gridRow: 1,
+          gridColumn: 1,
+        })),
+      },
+    ],
+    [
+      "unknown fields",
+      { moves: [{ plantingId: PLANTING, gridRow: 1, gridColumn: 1 }], save: true },
+    ],
+  ])("refuses %s", async (_name, body) => {
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/garden-beds/${BED}/planting-positions`)
+      .send({ expectedPositions: [], ...body });
+
+    expect(res.status).toBe(400);
+    expect(services.movePlantings).not.toHaveBeenCalled();
+  });
+
+  it("requires the original arrangement", async () => {
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/garden-beds/${BED}/planting-positions`)
+      .send({ moves: [{ plantingId: PLANTING, gridRow: 1, gridColumn: 1 }] });
+    expect(res.status).toBe(400);
+    expect(services.movePlantings).not.toHaveBeenCalled();
+  });
+
+  it("needs a signed-in user", async () => {
+    const res = await request(makeApp())
+      .patch(`/api/v1/garden-beds/${BED}/planting-positions`)
+      .send({ moves: [{ plantingId: PLANTING, gridRow: 1, gridColumn: 1 }] });
+
+    expect(res.status).toBe(401);
   });
 });

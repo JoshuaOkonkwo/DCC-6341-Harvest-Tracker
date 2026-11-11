@@ -25,6 +25,11 @@ export const organization = pgTable(
     description: text(),
     isPublic: boolean().notNull().default(false),
     memberLimit: integer(),
+    // The person with every permission, who can't leave or be removed until they hand it to someone
+    // else. It starts as the creator.
+    ownerUserId: uuid()
+      .notNull()
+      .references(() => profile.id),
     createdByUserId: uuid()
       .notNull()
       .references(() => profile.id),
@@ -46,6 +51,9 @@ export const resourceRole = pgTable(
     name: text().notNull(),
     description: text(),
     isMembershipRole: boolean().notNull().default(false),
+    // Higher ranks can manage lower ones: change their role, remove them, or give them access. Equal
+    // ranks can't touch each other. Only the organization's owner is above every rank.
+    rank: integer().notNull().default(0),
     createdByUserId: uuid().references(() => profile.id),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })

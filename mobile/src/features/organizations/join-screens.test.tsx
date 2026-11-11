@@ -26,7 +26,8 @@ function lookup(overrides: Partial<InviteLookup> = {}): InviteLookup {
     organizationId: "o-1",
     organizationName: "Garden Club",
     organizationType: "standard",
-    roleName: "Member",
+    roleName: "Contributor",
+    roleCanViewGardens: true,
     alreadyMember: false,
     ...overrides,
   };
@@ -102,7 +103,7 @@ describe("InviteScreen", () => {
     await render(<InviteScreen token="ABC" />);
 
     expect(await screen.findByText("Join Garden Club?")).toBeTruthy();
-    expect(screen.getByText("Member")).toBeTruthy();
+    expect(screen.getByText("Contributor")).toBeTruthy();
     expect(lookUp).toHaveBeenCalledWith("ABC");
     expect(redeem).not.toHaveBeenCalled();
   });
@@ -152,7 +153,9 @@ describe("InviteScreen", () => {
   });
 
   it("explains that students won't see gardens yet", async () => {
-    lookUp.mockResolvedValue(lookup({ roleName: "Student", organizationType: "educational" }));
+    lookUp.mockResolvedValue(
+      lookup({ roleName: "Student", organizationType: "educational", roleCanViewGardens: false }),
+    );
 
     await render(<InviteScreen token="ABC" />);
 

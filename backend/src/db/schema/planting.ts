@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import { check, index, numeric, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  index,
+  integer,
+  numeric,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { gardenBed } from "./garden.js";
 import { profile } from "./profile.js";
 
@@ -18,6 +29,10 @@ export const planting = pgTable(
     plantedAt: timestamp({ withTimezone: true }).notNull(),
     initialQuantity: numeric().notNull(),
     initialQuantityUnit: text().notNull(),
+    // The planting's cell in its bed's grid, counted from 1. Only unfinished plantings need a cell of
+    // their own: a completed one keeps its place as history and frees it for the next crop.
+    gridRow: integer().notNull(),
+    gridColumn: integer().notNull(),
     expectedHarvestAt: timestamp({ withTimezone: true }),
     expectedYieldQuantity: numeric(),
     expectedYieldUnit: text(),
@@ -43,5 +58,9 @@ export const planting = pgTable(
           and ${t.expectedYieldUnit} is not null)`,
     ),
     check("planting_ended_at_check", sql`(${t.status} = 'completed') = (${t.endedAt} is not null)`),
+    check("planting_grid_position_check", sql`${t.gridRow} >= 1 and ${t.gridColumn} >= 1`),
+    uniqueIndex("planting_grid_position_unique")
+      .on(t.gardenBedId, t.gridRow, t.gridColumn)
+      .where(sql`${t.status} <> 'completed'`),
   ],
 ).enableRLS();

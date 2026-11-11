@@ -8,6 +8,8 @@ export const Palette = {
   secondaryText: "#6A7D72",
   subtleIcon: "#91A198",
   border: "#DDE8DF",
+  // Dashed outlines, such as an empty grid cell or the photo-upload prompt. See ui-spec.md.
+  supportingBorder: "#BFD3C3",
   pageBackground: "#F3F8F2",
   paleGreen: "#EDF6EC",
   selectedGreen: "#DCEEDB",

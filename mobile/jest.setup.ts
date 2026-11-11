@@ -1,3 +1,13 @@
+// Gestures, such as dragging a planting, need the library's own test setup.
+import "react-native-gesture-handler/jestSetup";
+
+// The gesture handler's hooks ask Worklets for its UI runtime when they load. Tests get Worklets'
+// web build (see the resolver in package.json), which throws there, so it gets a stand-in.
+jest.mock("react-native-worklets", () => ({
+  ...jest.requireActual("react-native-worklets"),
+  getUIRuntimeHolder: () => ({}),
+}));
+
 jest.mock("@/lib/supabase", () => ({
   supabase: {
     auth: {

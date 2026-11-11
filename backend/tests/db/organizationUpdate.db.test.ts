@@ -152,10 +152,10 @@ describe("updateOrganization permission", () => {
     expect(updated.memberLimit).toBe(30);
   });
 
-  it("refuses roles without manage_members, such as Member and Student", async () => {
+  it("refuses roles without manage_organization, such as Viewer and Student", async () => {
     const { org } = await createOrganization({ organizationType: "educational" });
     const memberId = await createUser();
-    await addBuiltInMember(org.id, memberId, "Member");
+    await addBuiltInMember(org.id, memberId, "Viewer");
     const studentId = await createUser();
     await addBuiltInMember(org.id, studentId, "Student");
 
@@ -164,7 +164,7 @@ describe("updateOrganization permission", () => {
         updateOrganization(userId, org.id, { name: "Taken over" }),
       ).rejects.toMatchObject({
         status: 403,
-        message: "Only a manager can change organization settings.",
+        message: "Your role can't change this organization's settings.",
       });
     }
     expect((await currentOrganization(org.id)).name).toBe(org.name);

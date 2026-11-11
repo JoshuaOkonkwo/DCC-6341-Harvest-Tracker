@@ -12,7 +12,7 @@ import { Palette } from "@/constants/palette";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useResource } from "@/hooks/use-resource";
 
-import { listMembers, listRoles } from "./api";
+import { getOrganization, listMembers, listRoles } from "./api";
 import { MemberRow } from "./member-row";
 import { membershipRolesOf } from "./roles";
 
@@ -50,8 +50,11 @@ function MemberList({ organizationId, view }: { organizationId: string; view: Me
     [organizationId, status],
   );
   const loadRoles = useCallback(() => listRoles(organizationId), [organizationId]);
+  const loadOrganization = useCallback(() => getOrganization(organizationId), [organizationId]);
   const members = usePagedResource(loadPage);
   const roles = useResource(loadRoles);
+  const organization = useResource(loadOrganization);
+  const isOwner = organization.data?.isOwner === true;
 
   if (members.error && !members.items) {
     return <LoadFailed message={members.error.message} onRetry={members.reload} />;
@@ -79,7 +82,11 @@ function MemberList({ organizationId, view }: { organizationId: string; view: Me
           roles={membershipRolesOf(roles.data?.items)}
           rolesReady={Boolean(roles.data)}
           removed={view === "removed"}
-          onChanged={members.reload}
+          ownedOrganizationId={isOwner ? organizationId : undefined}
+          onChanged={() => {
+            members.reload();
+            organization.reload();
+          }}
         />
       ))}
       {members.moreError ? <ErrorNote message={members.moreError} /> : null}

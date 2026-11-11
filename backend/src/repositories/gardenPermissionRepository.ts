@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   garden,
   gardenPermission,
+  gardenRoleOverride,
   organizationMembership,
   profile,
   resourceRole,
@@ -125,4 +126,49 @@ export async function findGardenOrganizationId(executor: Executor, gardenId: str
     .from(garden)
     .where(eq(garden.id, gardenId));
   return row?.organizationId;
+}
+
+// The role overrides on a garden: what everyone holding a role acts as there. accessRoleId is null
+// for no access.
+export async function listGardenRoleOverrides(executor: Executor, gardenId: string) {
+  return executor
+    .select({
+      roleId: gardenRoleOverride.resourceRoleId,
+      accessRoleId: gardenRoleOverride.accessRoleId,
+      accessRoleName: resourceRole.name,
+    })
+    .from(gardenRoleOverride)
+    .leftJoin(resourceRole, eq(resourceRole.id, gardenRoleOverride.accessRoleId))
+    .where(eq(gardenRoleOverride.gardenId, gardenId));
+}
+
+export async function setGardenRoleOverride(
+  executor: Executor,
+  input: { gardenId: string; resourceRoleId: string; accessRoleId: string | null },
+) {
+  await executor
+    .insert(gardenRoleOverride)
+    .values(input)
+    .onConflictDoUpdate({
+      target: [gardenRoleOverride.gardenId, gardenRoleOverride.resourceRoleId],
+      set: { accessRoleId: input.accessRoleId, createdAt: sql`now()` },
+    });
+}
+
+// Returns whether there was an override to remove.
+export async function removeGardenRoleOverride(
+  executor: Executor,
+  gardenId: string,
+  resourceRoleId: string,
+) {
+  const removed = await executor
+    .delete(gardenRoleOverride)
+    .where(
+      and(
+        eq(gardenRoleOverride.gardenId, gardenId),
+        eq(gardenRoleOverride.resourceRoleId, resourceRoleId),
+      ),
+    )
+    .returning({ gardenId: gardenRoleOverride.gardenId });
+  return removed.length > 0;
 }

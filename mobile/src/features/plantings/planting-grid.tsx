@@ -2,11 +2,12 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 
 import { Palette } from "@/constants/palette";
 
-import type { GardenBed } from "./types";
+import { plantingTitle } from "./format";
+import type { Planting } from "./types";
 
 // The smallest a cell gets, so it can still be tapped. ui-spec.md uses 44 px for touch targets.
 const MIN_CELL = 44;
-const GAP = 4;
+export const GRID_GAP = 4;
 // Space the screen leaves at each side of its content, and the widest it lets content get. See
 // components/ui/screen.tsx.
 const SCREEN_PADDING = 16;
@@ -15,12 +16,28 @@ const SCREEN_MAX_WIDTH = 800;
 // How wide each cell is when `columns` of them, with a gap between, share `width`. Never below
 // MIN_CELL: a grid with too many columns for that scrolls sideways instead.
 export function cellSize(width: number, columns: number) {
-  const shared = Math.floor((width - GAP * (columns - 1)) / columns);
+  const shared = Math.floor((width - GRID_GAP * (columns - 1)) / columns);
   return Math.max(MIN_CELL, shared);
 }
 
+// The width a grid has on a screen `windowWidth` wide.
+function gridWidth(windowWidth: number) {
+  return Math.min(windowWidth, SCREEN_MAX_WIDTH) - SCREEN_PADDING * 2;
+}
+
+// How wide each cell of a bed's grid is on a screen `windowWidth` wide.
+export function screenCellSize(windowWidth: number, columns: number) {
+  return cellSize(gridWidth(windowWidth), columns);
+}
+
+// Whether a grid of this many columns is wider than the screen, so it scrolls sideways.
+export function gridScrolls(windowWidth: number, columns: number) {
+  const available = gridWidth(windowWidth);
+  return cellSize(available, columns) * columns + GRID_GAP * (columns - 1) > available;
+}
+
 // The cell named by the row and column in a screen's address, if both are whole numbers from 1. A
-// bed is only placed with both, so anything else gives no cell.
+// planting is only placed with both, so anything else gives no cell.
 export function cellFromParams(row: string | undefined, column: string | undefined) {
   const toNumber = (text: string | undefined) =>
     text !== undefined && /^\d+$/.test(text) && Number(text) >= 1 ? Number(text) : undefined;
@@ -30,30 +47,38 @@ export function cellFromParams(row: string | undefined, column: string | undefin
     : undefined;
 }
 
-type GardenGridProps = {
+type PlantingGridProps = {
   rows: number;
   columns: number;
-  beds: GardenBed[];
-  // Whether empty cells can be pressed to add a bed there.
+  // The bed's unfinished plantings: the ones that hold a cell.
+  plantings: Planting[];
+  // Whether empty cells can be pressed to add a planting there.
   canAdd: boolean;
-  onOpenBed: (bed: GardenBed) => void;
+  onOpen: (planting: Planting) => void;
   onAddAt: (row: number, column: number) => void;
 };
 
-// A garden's beds laid out as its grid. A bed sits in its cell and opens when pressed; an empty
-// cell shows a "+" and adds a bed there. This is the only place a bed is added from.
-export function GardenGrid({ rows, columns, beds, canAdd, onOpenBed, onAddAt }: GardenGridProps) {
+// A bed's plantings laid out as its grid. A planting sits in its cell as a white card and opens when
+// pressed. An empty cell has a dashed outline, and a "+" when a planting can be added there.
+export function PlantingGrid({
+  rows,
+  columns,
+  plantings,
+  canAdd,
+  onOpen,
+  onAddAt,
+}: PlantingGridProps) {
   const { width } = useWindowDimensions();
-  const available = Math.min(width, SCREEN_MAX_WIDTH) - SCREEN_PADDING * 2;
-  const size = cellSize(available, columns);
+  const size = screenCellSize(width, columns);
 
-  // Only the cells of the grid are drawn, so a bed whose cell is outside it (a list that hasn't
+  // Only the cells of the grid are drawn, so a planting whose cell is outside it (a list that hasn't
   // caught up with a resize) simply isn't shown.
-  const byCell = new Map<string, GardenBed>();
-  for (const bed of beds) byCell.set(`${bed.gridRow}-${bed.gridColumn}`, bed);
+  const byCell = new Map<string, Planting>();
+  for (const planting of plantings)
+    byCell.set(`${planting.gridRow}-${planting.gridColumn}`, planting);
 
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+    <ScrollView horizontal showsHorizontalScrollIndicator>
       <View style={styles.grid}>
         {Array.from({ length: rows }, (_, rowIndex) => (
           <View key={rowIndex} style={styles.row}>
@@ -64,21 +89,22 @@ export function GardenGrid({ rows, columns, beds, canAdd, onOpenBed, onAddAt }: 
               const cell = { width: size, height: size };
 
               if (placed) {
+                const title = plantingTitle(placed);
                 return (
                   <Pressable
                     key={column}
                     accessibilityRole="button"
-                    accessibilityLabel={`Open ${placed.name}, row ${row}, column ${column}`}
-                    onPress={() => onOpenBed(placed)}
+                    accessibilityLabel={`Open ${title}, row ${row}, column ${column}`}
+                    onPress={() => onOpen(placed)}
                     style={({ pressed }) => [
                       styles.cell,
-                      styles.bed,
+                      styles.filled,
                       cell,
                       pressed && styles.pressed,
                     ]}
                   >
-                    <Text numberOfLines={2} style={styles.bedName}>
-                      {placed.name}
+                    <Text numberOfLines={2} style={styles.name}>
+                      {placed.cropName}
                     </Text>
                   </Pressable>
                 );
@@ -89,7 +115,7 @@ export function GardenGrid({ rows, columns, beds, canAdd, onOpenBed, onAddAt }: 
                   <Pressable
                     key={column}
                     accessibilityRole="button"
-                    accessibilityLabel={`Add bed at row ${row}, column ${column}`}
+                    accessibilityLabel={`Add planting at row ${row}, column ${column}`}
                     onPress={() => onAddAt(row, column)}
                     style={({ pressed }) => [
                       styles.cell,
@@ -108,7 +134,7 @@ export function GardenGrid({ rows, columns, beds, canAdd, onOpenBed, onAddAt }: 
                   key={column}
                   accessible
                   accessibilityLabel={`Row ${row}, column ${column}, empty`}
-                  style={[styles.cell, styles.empty, cell]}
+                  style={[styles.cell, styles.empty, styles.emptyQuiet, cell]}
                 />
               );
             })}
@@ -119,24 +145,44 @@ export function GardenGrid({ rows, columns, beds, canAdd, onOpenBed, onAddAt }: 
   );
 }
 
-const styles = StyleSheet.create({
-  grid: { gap: GAP },
-  row: { flexDirection: "row", gap: GAP },
+// The look of a cell, shared with the grid used for arranging (arrange-grid.tsx).
+export const cellStyles = StyleSheet.create({
+  row: { flexDirection: "row", gap: GRID_GAP },
   cell: {
     borderRadius: 10,
-    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 2,
   },
-  bed: { backgroundColor: Palette.selectedGreen, borderColor: Palette.actionGreen },
-  empty: { backgroundColor: Palette.paleGreen, borderColor: Palette.border },
-  pressed: { backgroundColor: Palette.greenHighlight },
-  bedName: {
+  // A filled cell is a white card, so it stands apart from the empty ones by more than color.
+  filled: {
+    backgroundColor: Palette.white,
+    borderWidth: 1.5,
+    borderColor: Palette.actionGreen,
+    shadowColor: Palette.forest,
+    shadowOpacity: 0.12,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+  },
+  // An empty cell recedes: no fill, and a dashed outline like the photo-upload prompt.
+  empty: {
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: Palette.supportingBorder,
+  },
+  name: {
     color: Palette.forest,
     fontSize: 11,
     fontWeight: "700",
     textAlign: "center",
   },
-  plus: { color: Palette.actionGreen, fontSize: 20, fontWeight: "500" },
+});
+
+const styles = StyleSheet.create({
+  ...cellStyles,
+  grid: { gap: GRID_GAP, paddingBottom: 4 },
+  emptyQuiet: { borderColor: Palette.border },
+  pressed: { backgroundColor: Palette.greenHighlight },
+  plus: { color: Palette.leafGreen, fontSize: 18, fontWeight: "500" },
 });

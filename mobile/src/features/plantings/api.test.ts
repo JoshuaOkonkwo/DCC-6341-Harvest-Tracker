@@ -6,6 +6,7 @@ import {
   getPlanting,
   listPlantingPhotos,
   listPlantings,
+  movePlantings,
   updatePlanting,
   uploadPlantingPhoto,
 } from "./api";
@@ -47,15 +48,46 @@ describe("plantings", () => {
   it("lists a bed's plantings", async () => {
     await listPlantings("b1", { cursor: "c1" });
 
-    expect(request).toHaveBeenCalledWith("/garden-beds/b1/plantings", { query: { cursor: "c1" } });
+    expect(request).toHaveBeenCalledWith("/garden-beds/b1/plantings", {
+      query: { cursor: "c1", limit: undefined },
+    });
   });
 
-  it("creates a planting in a bed", async () => {
-    await createPlanting("b1", VALUES);
+  it("creates a planting in a cell of a bed", async () => {
+    await createPlanting("b1", { ...VALUES, gridRow: 2, gridColumn: 3 });
 
     expect(request).toHaveBeenCalledWith("/garden-beds/b1/plantings", {
       method: "POST",
-      body: VALUES,
+      body: { ...VALUES, gridRow: 2, gridColumn: 3 },
+    });
+  });
+
+  it("can ask for more plantings in one page, so a whole grid arrives in few requests", async () => {
+    await listPlantings("b1", { limit: 100 });
+
+    expect(request).toHaveBeenCalledWith("/garden-beds/b1/plantings", {
+      query: { cursor: undefined, limit: 100 },
+    });
+  });
+
+  it("finishes a planting", async () => {
+    await updatePlanting("p1", { status: "completed" });
+
+    expect(request).toHaveBeenCalledWith("/plantings/p1", {
+      method: "PATCH",
+      body: { status: "completed" },
+    });
+  });
+
+  it("moves several plantings at once", async () => {
+    const moves = [{ plantingId: "p1", gridRow: 1, gridColumn: 2 }];
+
+    const expectedPositions = [{ plantingId: "p1", gridRow: 1, gridColumn: 1 }];
+    await movePlantings("b1", moves, expectedPositions);
+
+    expect(request).toHaveBeenCalledWith("/garden-beds/b1/planting-positions", {
+      method: "PATCH",
+      body: { moves, expectedPositions },
     });
   });
 
