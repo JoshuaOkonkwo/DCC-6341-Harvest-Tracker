@@ -5,16 +5,23 @@ import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { ConfirmPanel } from "@/components/ui/confirm-panel";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
+import { Sheet } from "@/components/ui/sheet";
 import { Palette } from "@/constants/palette";
+import { useAction } from "@/hooks/use-action";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
+import { ApiError } from "@/lib/api";
 
-import { listPlantings } from "./api";
+import { deletePlanting, listPlantings, movePlantings } from "./api";
+import { ArrangeGrid, type Cell } from "./arrange-grid";
+import { plantingTitle } from "./format";
 import { gridScrolls, PlantingGrid } from "./planting-grid";
 import { PlantingList } from "./planting-list";
+import type { Planting } from "./types";
 
 // The most plantings the API sends in one page. The grid needs every one, so the rest follow.
 const PER_PAGE = 100;
@@ -27,12 +34,37 @@ type BedPlantingsProps = {
   rows: number;
   columns: number;
   capabilities: string[];
+  // While the bed is being edited, plantings can be moved and deleted. Moves wait for Save changes.
+  editing?: boolean;
+  // Called when editing ends, with a message to show if something was saved.
+  onEditingDone?: (message?: string) => void;
+  // Opens the bed's details form. Offered while editing, until a planting has been moved, so moves
+  // waiting for Save changes are never lost by leaving.
+  onEditDetails?: () => void;
 };
+
+const OUT_OF_DATE =
+  "This bed changed while you were arranging it. Check the plantings and try again.";
+
+// Where each unfinished planting is, from what the server says.
+function cellsOf(plantings: Planting[]) {
+  return new Map<string, Cell>(
+    plantings.map((p) => [p.id, { row: p.gridRow, column: p.gridColumn }]),
+  );
+}
 
 // A bed's plantings, as its grid or as a list. The grid shows the unfinished ones in their cells,
 // and an empty cell adds a planting there. The list shows every planting, finished ones too. The
 // choice is remembered on this device.
-export function BedPlantings({ gardenBedId, rows, columns, capabilities }: BedPlantingsProps) {
+export function BedPlantings({
+  gardenBedId,
+  rows,
+  columns,
+  capabilities,
+  editing = false,
+  onEditingDone,
+  onEditDetails,
+}: BedPlantingsProps) {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const [view, setView] = useState<PlantingsView>("grid");
@@ -68,7 +100,148 @@ export function BedPlantings({ gardenBedId, rows, columns, capabilities }: BedPl
   }, [hasMore, loadingMore, moreError, showMore]);
 
   const canAdd = capabilities.includes("create_planting");
+  const canMove = capabilities.includes("edit_planting");
   const unfinished = (plantings.items ?? []).filter((p) => p.status !== "completed");
+
+  // Where each planting has been moved to while arranging. Nothing is sent until Save changes.
+  // Until something moves, it is where the server says.
+  const [moved, setMoved] = useState<Map<string, Cell>>();
+  const [deletingPlanting, setDeletingPlanting] = useState<Planting>();
+  const saving = useAction();
+  const removing = useAction();
+  const cells = moved ?? cellsOf(unfinished);
+  // The plantings whose cell differs from the server's, as the API takes them.
+  const moves = unfinished.flatMap((p) => {
+    const cell = cells.get(p.id);
+    return cell && (cell.row !== p.gridRow || cell.column !== p.gridColumn)
+      ? [{ plantingId: p.id, gridRow: cell.row, gridColumn: cell.column }]
+      : [];
+  });
+
+  function finishEditing(message?: string) {
+    setMoved(undefined);
+    onEditingDone?.(message);
+  }
+
+  // Puts a planting in a cell; whatever was there takes the planting's old cell.
+  function place(plantingId: string, cell: Cell) {
+    const from = cells.get(plantingId);
+    if (!from) return;
+    const next = new Map(cells);
+    for (const [id, at] of next) {
+      if (id !== plantingId && at.row === cell.row && at.column === cell.column) next.set(id, from);
+    }
+    next.set(plantingId, cell);
+    setMoved(next);
+  }
+
+  async function save() {
+    if (moves.length === 0) {
+      finishEditing();
+      return;
+    }
+    const worked = await saving.run(async () => {
+      try {
+        await movePlantings(gardenBedId, moves);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          // Start again from what the server has now.
+          setMoved(undefined);
+          plantings.reload();
+          throw new ApiError(409, OUT_OF_DATE);
+        }
+        throw error;
+      }
+    });
+    if (worked) {
+      plantings.reload();
+      finishEditing(moves.length === 1 ? "Planting moved." : "Plantings moved.");
+    }
+  }
+
+  async function confirmDelete() {
+    const planting = deletingPlanting;
+    if (!planting) return;
+    if (await removing.run(() => deletePlanting(planting.id))) {
+      setDeletingPlanting(undefined);
+      setMoved((previous) => {
+        if (!previous) return previous;
+        const next = new Map(previous);
+        next.delete(planting.id);
+        return next;
+      });
+      plantings.reload();
+    }
+  }
+
+  if (editing && canMove) {
+    // Every planting must be here before any can move, or a cell that looks empty might not be.
+    const ready = plantings.items !== undefined && !hasMore;
+    return (
+      <View style={styles.section}>
+        {onEditDetails && moves.length === 0 ? (
+          <Button label="Edit details" variant="secondary" onPress={onEditDetails} />
+        ) : null}
+        <Text accessibilityRole="header" style={styles.title}>
+          Arrange plantings
+        </Text>
+        <Text style={styles.hint}>
+          Drag a planting, or tap it and then tap where it should go. Dropping it on another
+          planting swaps them. Moves are saved when you tap Save changes.
+        </Text>
+        {gridScrolls(width, columns) ? (
+          <Text style={styles.hint}>{`Scroll sideways to see all ${columns} columns.`}</Text>
+        ) : null}
+        {plantings.error ? (
+          <LoadFailed message={plantings.error.message} onRetry={plantings.reload} />
+        ) : null}
+        {moreError ? (
+          <LoadFailed message={moreError} onRetry={showMore} />
+        ) : !ready && !plantings.error ? (
+          <LoadingNote label="Loading plantings…" />
+        ) : null}
+        {ready ? (
+          <ArrangeGrid
+            rows={rows}
+            columns={columns}
+            plantings={unfinished}
+            cells={cells}
+            onPlace={place}
+            onDelete={(planting) => {
+              removing.clearError();
+              setDeletingPlanting(planting);
+            }}
+          />
+        ) : null}
+        {saving.error ? <ErrorNote message={saving.error} /> : null}
+        <Button label="Save changes" loading={saving.busy} disabled={!ready} onPress={save} />
+        <Button
+          label="Cancel"
+          variant="secondary"
+          disabled={saving.busy}
+          onPress={() => finishEditing()}
+        />
+
+        <Sheet
+          visible={deletingPlanting !== undefined}
+          onClose={() => setDeletingPlanting(undefined)}
+        >
+          {deletingPlanting ? (
+            <ConfirmPanel
+              question={`Delete ${plantingTitle(deletingPlanting)}? This also deletes its photos, and it can't be undone.`}
+              confirmLabel="Yes, delete"
+              confirmAccessibilityLabel={`Yes, delete ${plantingTitle(deletingPlanting)}`}
+              cancelAccessibilityLabel={`Cancel deleting ${plantingTitle(deletingPlanting)}`}
+              busy={removing.busy}
+              onConfirm={confirmDelete}
+              onCancel={() => setDeletingPlanting(undefined)}
+            />
+          ) : null}
+          {removing.error ? <ErrorNote message={removing.error} /> : null}
+        </Sheet>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.section}>

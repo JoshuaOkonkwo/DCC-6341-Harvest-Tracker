@@ -22,7 +22,8 @@ import { bedChangesFrom } from "./garden-form";
 import { NameDescriptionForm, type FormValues } from "./name-description-form";
 import type { GardenBedDetail } from "./types";
 
-type Mode = "viewing" | "editing" | "confirming-delete";
+// arranging: plantings can be moved and deleted. editing: the bed's details form is open.
+type Mode = "viewing" | "arranging" | "editing" | "confirming-delete";
 
 // One bed: its details, edited in place, and deletable, with a way to its QR code. Edit and Delete
 // are left out when the person's capabilities don't include edit_bed. The API refuses them anyway.
@@ -34,7 +35,8 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
   const [mode, setMode] = useState<Mode>("viewing");
   // The bed as the server returned it after a save, which is newer than what was first loaded.
   const [saved, setSaved] = useState<GardenBedDetail>();
-  const [justSaved, setJustSaved] = useState(false);
+  // "Changes saved." after the details, or "Plantings moved." after arranging.
+  const [savedMessage, setSavedMessage] = useState<string>();
   // "Planting added." or "Planting deleted.", left by the planting screens on the way back here.
   const flash = useFlash(bedFlashKey(gardenBedId));
   const bed = saved ?? loaded.data;
@@ -57,6 +59,7 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
 
   const { id, gardenId } = bed;
   const canEdit = bed.capabilities.includes("edit_bed");
+  const canMovePlantings = bed.capabilities.includes("edit_planting");
 
   // Only what changed is sent. If nothing did, the form just closes: there is nothing to save.
   async function save(values: FormValues) {
@@ -71,7 +74,7 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
       return;
     }
     setSaved(await updateGardenBed(id, changes));
-    setJustSaved(true);
+    setSavedMessage("Changes saved.");
     setMode("viewing");
   }
 
@@ -86,7 +89,7 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
 
   return (
     <Screen>
-      {justSaved ? <SuccessNote message="Changes saved." /> : null}
+      {savedMessage ? <SuccessNote message={savedMessage} /> : null}
       {flash.message ? <SuccessNote message={flash.message} /> : null}
 
       {mode === "editing" ? (
@@ -98,7 +101,7 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
             gridSize={{ rows: bed.gridRows, columns: bed.gridColumns }}
             submitLabel="Save changes"
             onSubmit={save}
-            onCancel={() => setMode("viewing")}
+            onCancel={() => setMode(canMovePlantings ? "arranging" : "viewing")}
           />
         </Card>
       ) : (
@@ -120,25 +123,28 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
         />
       ) : null}
 
-      {mode === "viewing" && canEdit ? (
+      {mode === "viewing" && (canEdit || canMovePlantings) ? (
         <View style={styles.actions}>
           <Button
             label="Edit bed"
             variant="secondary"
             onPress={() => {
-              setJustSaved(false);
+              setSavedMessage(undefined);
               flash.clear();
-              setMode("editing");
+              // People who can move plantings arrange them first; others only have the details.
+              setMode(canMovePlantings ? "arranging" : "editing");
             }}
           />
-          <Button
-            label="Delete bed"
-            variant="destructive"
-            onPress={() => {
-              deleting.clearError();
-              setMode("confirming-delete");
-            }}
-          />
+          {canEdit ? (
+            <Button
+              label="Delete bed"
+              variant="destructive"
+              onPress={() => {
+                deleting.clearError();
+                setMode("confirming-delete");
+              }}
+            />
+          ) : null}
         </View>
       ) : null}
 
@@ -157,12 +163,18 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
         </Card>
       ) : null}
 
-      {mode === "viewing" ? (
+      {mode === "viewing" || mode === "arranging" ? (
         <BedPlantings
           gardenBedId={id}
           rows={bed.gridRows}
           columns={bed.gridColumns}
           capabilities={bed.capabilities}
+          editing={mode === "arranging"}
+          onEditingDone={(message) => {
+            setMode("viewing");
+            setSavedMessage(message);
+          }}
+          onEditDetails={canEdit ? () => setMode("editing") : undefined}
         />
       ) : null}
     </Screen>

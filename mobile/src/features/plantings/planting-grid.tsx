@@ -7,7 +7,7 @@ import type { Planting } from "./types";
 
 // The smallest a cell gets, so it can still be tapped. ui-spec.md uses 44 px for touch targets.
 const MIN_CELL = 44;
-const GAP = 4;
+export const GRID_GAP = 4;
 // Space the screen leaves at each side of its content, and the widest it lets content get. See
 // components/ui/screen.tsx.
 const SCREEN_PADDING = 16;
@@ -16,14 +16,24 @@ const SCREEN_MAX_WIDTH = 800;
 // How wide each cell is when `columns` of them, with a gap between, share `width`. Never below
 // MIN_CELL: a grid with too many columns for that scrolls sideways instead.
 export function cellSize(width: number, columns: number) {
-  const shared = Math.floor((width - GAP * (columns - 1)) / columns);
+  const shared = Math.floor((width - GRID_GAP * (columns - 1)) / columns);
   return Math.max(MIN_CELL, shared);
 }
 
+// The width a grid has on a screen `windowWidth` wide.
+function gridWidth(windowWidth: number) {
+  return Math.min(windowWidth, SCREEN_MAX_WIDTH) - SCREEN_PADDING * 2;
+}
+
+// How wide each cell of a bed's grid is on a screen `windowWidth` wide.
+export function screenCellSize(windowWidth: number, columns: number) {
+  return cellSize(gridWidth(windowWidth), columns);
+}
+
 // Whether a grid of this many columns is wider than the screen, so it scrolls sideways.
-export function gridScrolls(width: number, columns: number) {
-  const available = Math.min(width, SCREEN_MAX_WIDTH) - SCREEN_PADDING * 2;
-  return cellSize(available, columns) * columns + GAP * (columns - 1) > available;
+export function gridScrolls(windowWidth: number, columns: number) {
+  const available = gridWidth(windowWidth);
+  return cellSize(available, columns) * columns + GRID_GAP * (columns - 1) > available;
 }
 
 // The cell named by the row and column in a screen's address, if both are whole numbers from 1. A
@@ -59,8 +69,7 @@ export function PlantingGrid({
   onAddAt,
 }: PlantingGridProps) {
   const { width } = useWindowDimensions();
-  const available = Math.min(width, SCREEN_MAX_WIDTH) - SCREEN_PADDING * 2;
-  const size = cellSize(available, columns);
+  const size = screenCellSize(width, columns);
 
   // Only the cells of the grid are drawn, so a planting whose cell is outside it (a list that hasn't
   // caught up with a resize) simply isn't shown.
@@ -136,9 +145,9 @@ export function PlantingGrid({
   );
 }
 
-const styles = StyleSheet.create({
-  grid: { gap: GAP, paddingBottom: 4 },
-  row: { flexDirection: "row", gap: GAP },
+// The look of a cell, shared with the grid used for arranging (arrange-grid.tsx).
+export const cellStyles = StyleSheet.create({
+  row: { flexDirection: "row", gap: GRID_GAP },
   cell: {
     borderRadius: 10,
     alignItems: "center",
@@ -162,13 +171,18 @@ const styles = StyleSheet.create({
     borderStyle: "dashed",
     borderColor: Palette.supportingBorder,
   },
-  emptyQuiet: { borderColor: Palette.border },
-  pressed: { backgroundColor: Palette.greenHighlight },
   name: {
     color: Palette.forest,
     fontSize: 11,
     fontWeight: "700",
     textAlign: "center",
   },
+});
+
+const styles = StyleSheet.create({
+  ...cellStyles,
+  grid: { gap: GRID_GAP, paddingBottom: 4 },
+  emptyQuiet: { borderColor: Palette.border },
+  pressed: { backgroundColor: Palette.greenHighlight },
   plus: { color: Palette.leafGreen, fontSize: 18, fontWeight: "500" },
 });
