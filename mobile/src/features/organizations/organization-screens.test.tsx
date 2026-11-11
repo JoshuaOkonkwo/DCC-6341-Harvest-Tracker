@@ -33,6 +33,7 @@ function organization(overrides: Partial<Organization> = {}): Organization {
     organizationType: "standard",
     isPublic: false,
     memberLimit: null,
+    ownerUserId: "u-1",
     createdByUserId: "u-1",
     createdAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-10-01T00:00:00.000Z",
@@ -44,8 +45,15 @@ function view(overrides: Partial<OrganizationView> = {}): OrganizationView {
   return {
     ...organization(),
     memberCount: 3,
+    isOwner: false,
     role: { id: "r-manager", name: "Manager" },
-    capabilities: ["manage_members", "manage_permissions", "view"],
+    capabilities: [
+      "create_garden",
+      "manage_members",
+      "manage_organization",
+      "manage_permissions",
+      "view",
+    ],
     ...overrides,
   };
 }
@@ -74,7 +82,7 @@ describe("NewOrganizationScreen", () => {
       isPublic: true,
     });
     expect(await screen.findByText("Organization created")).toBeTruthy();
-    expect(screen.getByText("You are the manager of this organization.")).toBeTruthy();
+    expect(screen.getByText("You're the owner of this organization.")).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
 
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
@@ -175,6 +183,7 @@ describe("OrganizationsScreen", () => {
           organizationType: "educational",
           memberLimit: 40,
           memberCount: 12,
+          isOwner: false,
           role: { id: "r-member", name: "Member" },
         }),
       ],
@@ -341,7 +350,7 @@ describe("OrganizationSettingsScreen", () => {
     await render(<OrganizationSettingsScreen organizationId="o-1" />);
 
     expect(
-      await screen.findByText("Only managers can change this organization's settings."),
+      await screen.findByText("Your role can't change this organization's settings."),
     ).toBeTruthy();
     expect(screen.queryByLabelText("Name")).toBeNull();
   });

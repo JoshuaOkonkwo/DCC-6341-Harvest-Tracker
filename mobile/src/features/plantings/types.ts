@@ -8,6 +8,12 @@ export type Planting = {
   initialQuantity: string;
   initialQuantityUnit: string;
   notes: string | null;
+  // The planting's cell in its bed's grid, counted from 1. A finished planting keeps its cell as
+  // history, but no longer holds it: a new planting can take it.
+  gridRow: number;
+  gridColumn: number;
+  status: "planned" | "active" | "completed";
+  endedAt: string | null;
   createdByUserId: string;
   createdAt: string;
   updatedAt: string;

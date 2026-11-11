@@ -4,6 +4,7 @@ import type { PgInsertValue } from "drizzle-orm/pg-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "../../src/db/index.js";
 import { garden, gardenBed, planting } from "../../src/db/schema/index.js";
+import { nextCell } from "./support/beds.js";
 import { createFixtures } from "./support/fixtures.js";
 
 const fixtures = createFixtures();
@@ -26,8 +27,6 @@ async function bedSetup() {
     .values({
       gardenId: personalGarden.id,
       name: "Bed A",
-      gridRow: 1,
-      gridColumn: 1,
       createdByUserId: userId,
     })
     .returning();
@@ -43,6 +42,7 @@ function insertPlanting(
     .insert(planting)
     .values({
       gardenBedId: bedId,
+      ...nextCell(bedId),
       cropName: "Tomato",
       plantedAt: new Date("2026-03-15T12:00:00Z"),
       initialQuantity: "6",

@@ -9,14 +9,13 @@ import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.j
 import { createGarden } from "../../src/services/gardenService.js";
 import { attachPhoto, startPhotoUpload } from "../../src/services/photoService.js";
 import {
-  createPlanting,
   deletePlanting,
   getPlanting,
   listPlantings,
   listUnits,
   updatePlanting,
 } from "../../src/services/plantingService.js";
-import { addBed } from "./support/beds.js";
+import { addBed, createPlanting } from "./support/beds.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 
@@ -99,9 +98,9 @@ async function organizationSetup() {
   const student = await fixtures.user("Stu", "Dent");
   const outsider = await fixtures.user("Sue", "Stranger");
   const contributor = await fixtures.user("Priya", "Nair");
-  await fixtures.member(organization.id, member, "Member");
+  await fixtures.member(organization.id, member, "Viewer");
   await fixtures.member(organization.id, student, "Student");
-  const contributorMembership = await fixtures.member(organization.id, contributor, "Member");
+  const contributorMembership = await fixtures.member(organization.id, contributor, "Viewer");
   const garden = await fixtures.organizationGarden(organization.id, managerId);
   await setGardenPermission(db, organization.id, {
     organizationMembershipId: contributorMembership.id,
@@ -185,11 +184,11 @@ describe("createPlanting", () => {
     expect(created.createdByUserId).toBe(managerId);
   });
 
-  it("refuses people who can see the bed but can't add plantings", async () => {
+  it("refuses Viewers, and lets a Contributor add plantings", async () => {
     const { member, contributor, bed } = await organizationSetup();
 
     expect(await errorStatus(createPlanting(member, bed.id, TOMATO))).toBe(403);
-    expect(await errorStatus(createPlanting(contributor, bed.id, TOMATO))).toBe(403);
+    expect((await createPlanting(contributor, bed.id, TOMATO)).cropName).toBe("Tomato");
   });
 
   it("tells people who can't see the bed that it doesn't exist", async () => {
@@ -279,9 +278,9 @@ describe("getPlanting", () => {
     const seen = await getPlanting(contributor, created.id);
 
     expect(seen.capabilities).toEqual(
-      expect.arrayContaining(["view", "add_observation", "add_harvest", "upload_photo"]),
+      expect.arrayContaining(["view", "add_observation", "edit_planting", "upload_photo"]),
     );
-    expect(seen.capabilities).not.toContain("edit_planting");
+    expect(seen.capabilities).not.toContain("edit_garden");
   });
 
   it("says 404 the same way for a planting the caller can't see and one that doesn't exist", async () => {
@@ -335,7 +334,7 @@ describe("updatePlanting", () => {
     expect(updated.notes).toBeNull();
   });
 
-  it("lets a manager edit, and refuses people who can only view or contribute", async () => {
+  it("lets a manager and a Contributor edit, and refuses people who can only view", async () => {
     const { managerId, member, contributor, bed } = await organizationSetup();
     const created = await plant(managerId, bed.id);
 
@@ -343,8 +342,8 @@ describe("updatePlanting", () => {
       "Basil",
     );
     expect(await errorStatus(updatePlanting(member, created.id, { cropName: "Kale" }))).toBe(403);
-    expect(await errorStatus(updatePlanting(contributor, created.id, { cropName: "Kale" }))).toBe(
-      403,
+    expect((await updatePlanting(contributor, created.id, { cropName: "Kale" })).cropName).toBe(
+      "Kale",
     );
   });
 
@@ -413,15 +412,14 @@ describe("deletePlanting", () => {
     ).toHaveLength(1);
   });
 
-  it("lets a manager delete, refuses viewers and contributors, and hides it from others", async () => {
+  it("lets a Contributor delete, refuses Viewers, and hides it from others", async () => {
     const { managerId, member, contributor, student, outsider, bed } = await organizationSetup();
     const created = await plant(managerId, bed.id);
 
     expect(await errorStatus(deletePlanting(member, created.id))).toBe(403);
-    expect(await errorStatus(deletePlanting(contributor, created.id))).toBe(403);
     expect(await errorStatus(deletePlanting(student, created.id))).toBe(404);
     expect(await errorStatus(deletePlanting(outsider, created.id))).toBe(404);
-    await deletePlanting(managerId, created.id);
+    await deletePlanting(contributor, created.id);
     expect(await errorStatus(deletePlanting(managerId, created.id))).toBe(404);
   });
 });

@@ -42,15 +42,21 @@ Home | Gardens | Statistics | Organizations | Profile
 
 ```text
 Gardens
-├── Create garden → name, description, grid size → garden detail
+├── Create garden → name, description, public → garden detail
 ├── Scan a bed's QR code → camera → bed detail
-└── Garden → garden detail (beds on the garden's grid)
-    ├── Edit garden → name, description, grid size (the garden's owner, or a Manager or Educator)
+└── Garden → garden detail (list of beds)
+    ├── Edit garden → name, description, public (anyone whose role on it has edit_garden)
     ├── Delete garden → confirm (the same people)
-    ├── Empty cell (+) → name, description → bed detail, in that cell (the only way to add a bed)
-    └── Bed → bed detail (plantings)
-        ├── Add planting → planting detail
-        └── Planting → planting detail
+    ├── Add bed → name, description, grid size → bed detail
+    └── Bed → bed detail (plantings on the bed's grid, or as a list)
+        ├── Edit bed → arrange plantings (anyone with edit_planting)
+        │   ├── Drag a planting, or tap it then a cell → moved; onto another planting → swapped
+        │   ├── × on a planting → confirm → deleted straight away
+        │   ├── Save changes → every move saved at once → "Plantings moved."
+        │   ├── Cancel → every move undone
+        │   └── Edit details → name, description, grid size (anyone with edit_bed)
+        ├── Empty cell (+) → add planting in that cell (the only way to add a planting)
+        └── Planting → planting detail → mark as finished (frees its cell) or reopen
 ```
 
 **Add planting** form:
@@ -67,6 +73,7 @@ Gardens
 - Missing required fields show inline errors and keep everything already entered.
 - Success shows a confirmation banner and returns to the bed with the new planting.
 - Deleting a garden or bed asks for confirmation first and removes everything inside it.
+- **Arranging a bed:** plantings wiggle (not under Reduce Motion) and are dragged after a short hold. Tapping a planting and then a cell does the same, and works with a screen reader. Moves wait for Save changes and are sent together, so a swap is one change. If the bed changed meanwhile, nothing is saved: the person is told and starts again from the bed as it is now. Edit details is hidden once something has moved, so leaving for the form never loses moves. Without `edit_planting`, Edit bed opens the details form directly.
 - Scanning a bed's printed QR code, in the app or with the phone's own camera, opens that bed. A code that isn't a bed label, and a bed that doesn't exist or that the person can't see, each show a message and let them scan again. Scanning never gives access the person doesn't already have.
 
 ## 4. Planting detail
@@ -90,12 +97,12 @@ Organizations
 ├── Join with code or link → confirm → organization detail
 └── Create organization
     ├── Incomplete form → inline errors
-    └── Created → "You are the manager of this organization." → Continue → organization detail
+    └── Created → "You're the owner of this organization." → Continue → organization detail
 ```
 
 - Organization statistics cover only the selected organization.
 - The creation form sets the name, description, whether it's educational, and an optional member limit.
-- Managers can view members, change roles and permissions, create and revoke invites, and remove members. The last manager can't leave or be demoted.
+- Managers can view members, change roles and garden access, create and revoke invites, and remove members, but only for people below them. The owner can do all of this to anyone, and can make another member the owner. The owner can't leave until they do. (Overruled 2026-11-10: this was "the last manager can't leave or be demoted".)
 - Invalid or expired invites, and full organizations, show a clear error.
 - Opening an invite never joins by itself: the person sees the organization and their role, then chooses Join or Not now.
 - Someone already in the organization goes straight to it.
@@ -155,12 +162,12 @@ By default, students can add observations, measurements, and photos to shared re
 | Add planting        | Missing required fields   | Inline field errors                    |
 | Add planting        | Planting added            | Success banner                         |
 | Create organization | Incomplete form           | Inline field errors                    |
-| Create organization | Created                   | Manager success dialog                 |
+| Create organization | Created                   | "You're the owner" success dialog      |
 | Join organization   | Invalid, expired, or full | Clear error                            |
 | Join organization   | Too many wrong codes      | Asked to wait a minute                 |
 | Join organization   | Joined                    | Success banner                         |
 | Leave organization  | Requested                 | Destructive confirmation               |
-| Leave organization  | Last manager              | Explains why, and stays                |
+| Leave organization  | The owner                 | Explains why, and stays                |
 | Leave organization  | Left                      | Success banner                         |
 | Open link           | Signed out                | Says what signing in is for            |
 | Delete garden/bed   | Requested                 | Destructive confirmation               |
@@ -186,7 +193,7 @@ Link opens, signed out
 
 ## Open questions
 
-1. **Garden layout.** A garden is shown as a grid of spaces, up to 13 by 13, with a size set when the garden is created. Still open: a "garden full" state, and moving a bed to another cell from the grid (today a bed's cell is set when it is added, and the API can move it).
+1. **Bed layout.** A bed is shown as a grid of spaces, up to 13 by 13, and each unfinished planting takes one. (Overruled 2026-11-10: this was a garden's grid of beds.) Still open: a "bed full" state.
 2. **Classroom discussions.** Discussion screens for classrooms have been sketched, but nothing in the data model supports them. In scope or not?
 3. **Joining public organizations.** Does Join add the user immediately, or send a request for a manager to approve? Today the data model only supports joining by invite.
 4. **Student side of Classroom Mode.** Viewing assignments and submitting work still need flows.

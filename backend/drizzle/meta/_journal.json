@@ -117,8 +117,50 @@
     {
       "idx": 16,
       "version": "7",
-      "when": 1794347501064,
-      "tag": "0016_add-observation-photos",
+      "when": 1794338674798,
+      "tag": "0016_add-owner-public-gardens-and-role-overrides",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1794338680476,
+      "tag": "0017_move-to-fixed-roles-and-owners",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794338704703,
+      "tag": "0018_require-organization-owner",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794341145269,
+      "tag": "0019_add-bed-grid-size-and-planting-cells",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794341146378,
+      "tag": "0020_backfill-planting-cells",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1794341167449,
+      "tag": "0021_move-grid-to-plantings",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1794421305827,
+      "tag": "0022_add-observation-photos",
       "breakpoints": true
     }
   ]

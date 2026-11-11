@@ -4,8 +4,11 @@ import { getAuthenticatedUserId } from "../lib/authUser.js";
 import { pageOf, parseBody, parseId, parsePage } from "../lib/requestInput.js";
 import {
   listGardenOverrides,
+  listGardenRoleAccess,
   removeGardenOverride,
+  removeGardenRoleAccess,
   setGardenOverride,
+  setGardenRoleAccess,
 } from "../services/gardenPermissionService.js";
 import {
   createOrganizationInvite,
@@ -21,6 +24,7 @@ import {
   listOrganizationMembers,
   reinstateMember,
   removeMember,
+  transferOwnership,
 } from "../services/organizationMemberService.js";
 
 // Who belongs to an organization, how they join, and which gardens they can reach: members, invites,
@@ -43,6 +47,11 @@ const createInviteBody = z.strictObject({
 const inviteCodeBody = z.strictObject({ token: z.string().trim().min(1).max(64) });
 
 const gardenOverrideBody = z.strictObject({ roleId: z.uuid() });
+
+// null takes away all access to the garden for that role.
+const roleAccessBody = z.strictObject({ accessRoleId: z.uuid().nullable() });
+
+const transferBody = z.strictObject({ membershipId: z.uuid() });
 
 // The member list can also be asked for removed members, so one can be found and reinstated.
 const memberListFilter = z.object({ status: z.literal("removed").optional() });
@@ -125,6 +134,34 @@ router.post("/organization-invites/redeem", async (req, res) => {
 router.delete("/organizations/:organizationId/membership", async (req, res) => {
   const userId = getAuthenticatedUserId(req);
   await leaveOrganization(userId, parseId(req.params.organizationId, "organization id"));
+  res.status(204).end();
+});
+
+router.post("/organizations/:organizationId/transfer-ownership", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const organizationId = parseId(req.params.organizationId, "organization id");
+  const { membershipId } = parseBody(transferBody, req.body, "Invalid ownership transfer");
+  res.json(await transferOwnership(userId, organizationId, membershipId));
+});
+
+router.get("/gardens/:gardenId/role-access", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const access = await listGardenRoleAccess(userId, parseId(req.params.gardenId, "garden id"));
+  res.json(pageOf(access, null));
+});
+
+router.put("/gardens/:gardenId/role-access/:roleId", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const gardenId = parseId(req.params.gardenId, "garden id");
+  const roleId = parseId(req.params.roleId, "role id");
+  const { accessRoleId } = parseBody(roleAccessBody, req.body, "Invalid garden access");
+  res.json(await setGardenRoleAccess(userId, gardenId, roleId, accessRoleId));
+});
+
+router.delete("/gardens/:gardenId/role-access/:roleId", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const gardenId = parseId(req.params.gardenId, "garden id");
+  await removeGardenRoleAccess(userId, gardenId, parseId(req.params.roleId, "role id"));
   res.status(204).end();
 });
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,7 @@ import { FormSection } from "@/components/ui/form-section";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { Pill } from "@/components/ui/pill";
 import { SuccessNote } from "@/components/ui/success-note";
-import { TextField } from "@/components/ui/text-field";
+import { TextField, type TextFieldInput } from "@/components/ui/text-field";
 import { Toggle } from "@/components/ui/toggle";
 import { Palette } from "@/constants/palette";
 import { useAction } from "@/hooks/use-action";
@@ -72,6 +72,7 @@ export function OrganizationForm({
 }: OrganizationFormProps) {
   const [fields, setFields] = useState(initial);
   const [errors, setErrors] = useState<OrganizationFieldErrors>({});
+  const descriptionInput = useRef<TextFieldInput>(null);
   const submitting = useAction();
 
   function set<K extends keyof OrganizationFields>(key: K, value: OrganizationFields[K]) {
@@ -105,8 +106,10 @@ export function OrganizationForm({
           value={fields.name}
           onChangeText={(value) => set("name", value)}
           error={errors.name}
+          onNext={() => descriptionInput.current?.focus()}
         />
         <TextField
+          ref={descriptionInput}
           label="Description"
           optional
           multiline

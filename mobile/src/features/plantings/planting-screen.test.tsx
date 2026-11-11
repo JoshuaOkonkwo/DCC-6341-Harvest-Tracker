@@ -33,6 +33,7 @@ jest.mock("expo-router", () => ({
 
 const getPlanting = jest.mocked(api.getPlanting);
 const deletePlanting = jest.mocked(api.deletePlanting);
+const updatePlanting = jest.mocked(api.updatePlanting);
 const listPlantingPhotos = jest.mocked(api.listPlantingPhotos);
 const uploadPlantingPhoto = jest.mocked(api.uploadPlantingPhoto);
 const choose = jest.mocked(choosePhoto);
@@ -47,6 +48,10 @@ function planting(overrides: Partial<PlantingDetail> = {}): PlantingDetail {
     initialQuantity: "30",
     initialQuantityUnit: "seeds",
     notes: "Late blight mid-season.",
+    gridRow: 1,
+    gridColumn: 1,
+    status: "active",
+    endedAt: null,
     createdByUserId: "u-1",
     createdAt: "2025-03-15T12:00:00.000Z",
     updatedAt: "2025-03-15T12:00:00.000Z",
@@ -210,5 +215,42 @@ describe("PlantingScreen", () => {
 
     expect(await screen.findByText("Planting not found.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+});
+
+describe("PlantingScreen: where it is and finishing it", () => {
+  it("says which spot it's in and that it's growing", async () => {
+    await show(planting({ gridRow: 2, gridColumn: 3 }));
+
+    expect(screen.getByText("Row 2, column 3")).toBeTruthy();
+    expect(screen.getByText("Growing")).toBeTruthy();
+  });
+
+  it("can be marked as finished by someone who can edit it", async () => {
+    updatePlanting.mockResolvedValue(planting({ capabilities: editor, status: "completed" }));
+    await show(planting({ capabilities: editor }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Mark as finished" }));
+
+    expect(updatePlanting).toHaveBeenCalledWith("p-1", { status: "completed" });
+  });
+
+  it("can be reopened, and says why when its spot has been taken", async () => {
+    updatePlanting.mockRejectedValue(new ApiError(409, "That spot already has a planting."));
+    await show(
+      planting({ capabilities: editor, status: "completed", endedAt: "2026-06-01T00:00:00.000Z" }),
+    );
+
+    expect(screen.getByText("Finished")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Reopen planting" }));
+
+    expect(updatePlanting).toHaveBeenCalledWith("p-1", { status: "active" });
+    expect(await screen.findByText("That spot already has a planting.")).toBeTruthy();
+  });
+
+  it("offers neither to someone who can only view", async () => {
+    await show(planting());
+
+    expect(screen.queryByRole("button", { name: "Mark as finished" })).toBeNull();
   });
 });

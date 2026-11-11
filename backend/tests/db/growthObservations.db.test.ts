@@ -21,7 +21,7 @@ import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.j
 import { createGarden } from "../../src/services/gardenService.js";
 import { createObservation } from "../../src/services/growthObservationService.js";
 import { attachPhoto, listPhotos, startPhotoUpload } from "../../src/services/photoService.js";
-import { addBed } from "./support/beds.js";
+import { addBed, nextCell } from "./support/beds.js";
 import { errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 
@@ -108,6 +108,7 @@ async function addPlanting(bedId: string, userId: string) {
     .insert(planting)
     .values({
       gardenBedId: bedId,
+      ...nextCell(bedId),
       cropName: "Tomato",
       plantedAt: new Date(PLANTED_AT),
       initialQuantity: "6",
@@ -178,15 +179,15 @@ async function organizationSetup() {
   const { organization } = await fixtures.organizationWithManager(manager, {
     organizationType: "educational",
   });
-  const member = await fixtures.user("Sam", "Chen");
+  const viewer = await fixtures.user("Sam", "Chen");
   const contributor = await fixtures.user("Priya", "Nair");
   const student = await fixtures.user("Stu", "Dent");
   const removed = await fixtures.user("Rae", "Gone");
   const outsider = await fixtures.user("Sue", "Stranger");
-  await fixtures.member(organization.id, member, "Member");
+  await fixtures.member(organization.id, viewer, "Viewer");
   await fixtures.member(organization.id, student, "Student");
-  await fixtures.member(organization.id, removed, "Member", "removed");
-  const contributorMembership = await fixtures.member(organization.id, contributor, "Member");
+  await fixtures.member(organization.id, removed, "Viewer", "removed");
+  const contributorMembership = await fixtures.member(organization.id, contributor, "Viewer");
   const garden = await fixtures.organizationGarden(organization.id, manager);
   const contributorRole = await findBuiltInRole(db, "Contributor");
   if (!contributorRole) throw new Error("Built-in role Contributor is missing");
@@ -197,7 +198,7 @@ async function organizationSetup() {
   });
   // No built-in role records observations without adding photos, so this one is made for the test.
   const observer = await fixtures.user("Obi", "Server");
-  const observerMembership = await fixtures.member(organization.id, observer, "Member");
+  const observerMembership = await fixtures.member(organization.id, observer, "Viewer");
   const [observerRole] = await db
     .insert(resourceRole)
     .values({ organizationId: organization.id, name: "Observer" })
@@ -217,7 +218,7 @@ async function organizationSetup() {
   });
   const bed = await addBed(manager, garden.id, { name: "Bed A" });
   const tomato = await addPlanting(bed.id, manager);
-  return { manager, member, contributor, student, removed, outsider, observer, planting: tomato };
+  return { manager, viewer, contributor, student, removed, outsider, observer, planting: tomato };
 }
 
 describe("recording an observation", () => {
@@ -390,7 +391,7 @@ describe("who can record an observation", () => {
   });
 
   it.each([
-    ["member", 403],
+    ["viewer", 403],
     ["student", 404],
     ["removed", 404],
     ["outsider", 404],
@@ -475,7 +476,7 @@ describe("listing a planting's observations", () => {
     const people = await organizationSetup();
     await recordAs(people.manager, people.planting.id);
 
-    expect((await listAs(people.member, people.planting.id)).body.items).toHaveLength(1);
+    expect((await listAs(people.viewer, people.planting.id)).body.items).toHaveLength(1);
     expect((await listAs(people.student, people.planting.id)).status).toBe(404);
     expect((await listAs(people.outsider, people.planting.id)).status).toBe(404);
   });
@@ -496,7 +497,7 @@ describe("seeing one observation", () => {
     const people = await organizationSetup();
     const created = await recordAs(people.manager, people.planting.id);
 
-    expect((await viewAs(people.member, created.body.id)).status).toBe(200);
+    expect((await viewAs(people.viewer, created.body.id)).status).toBe(200);
   });
 
   it("tells someone without access the same as for an observation that doesn't exist", async () => {

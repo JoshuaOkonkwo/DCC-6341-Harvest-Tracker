@@ -26,7 +26,7 @@ async function setup() {
   const managerId = await fixtures.user("Maya", "Lopez");
   const { organization } = await fixtures.organizationWithManager(managerId);
   const memberUserId = await fixtures.user("Sam", "Chen");
-  const membership = await fixtures.member(organization.id, memberUserId, "Member");
+  const membership = await fixtures.member(organization.id, memberUserId, "Viewer");
   const orgGarden = await fixtures.organizationGarden(organization.id, managerId);
   return { organization, managerId, memberUserId, membership, garden: orgGarden };
 }
@@ -92,13 +92,13 @@ describe("setGardenOverride", () => {
     const removed = await fixtures.member(
       organization.id,
       await fixtures.user("Rex", "Removed"),
-      "Member",
+      "Viewer",
       "removed",
     );
     const invited = await fixtures.member(
       organization.id,
       await fixtures.user("Ira", "Invited"),
-      "Member",
+      "Viewer",
       "invited",
     );
     const contributor = await roleId("Contributor");

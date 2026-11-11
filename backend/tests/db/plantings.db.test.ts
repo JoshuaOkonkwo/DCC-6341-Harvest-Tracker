@@ -10,7 +10,7 @@ import { supabaseAdmin } from "../../src/lib/supabase.js";
 import { setGardenPermission } from "../../src/repositories/gardenPermissionRepository.js";
 import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.js";
 import { createGarden } from "../../src/services/gardenService.js";
-import { addBed } from "./support/beds.js";
+import { addBed, nextCell } from "./support/beds.js";
 import { createFixtures } from "./support/fixtures.js";
 
 // D6HT-36: the Harvest Tracker iteration plan's rules for creating, editing, seeing and deleting a
@@ -47,11 +47,12 @@ async function tokenFor(userId: string) {
   return signIn.data.session.access_token;
 }
 
+// Gives the planting the bed's next free cell unless the test names one.
 async function createAs(userId: string, bedId: string, body: object = VALID) {
   return request(app)
     .post(`/api/v1/garden-beds/${bedId}/plantings`)
     .set("Authorization", `Bearer ${await tokenFor(userId)}`)
-    .send(body);
+    .send({ ...nextCell(bedId), ...body });
 }
 
 async function editAs(userId: string, plantingId: string, body: object) {
@@ -85,6 +86,7 @@ async function addPlanting(bedId: string, userId: string) {
     .insert(planting)
     .values({
       gardenBedId: bedId,
+      ...nextCell(bedId),
       cropName: "Basil",
       variety: "Genovese",
       plantedAt: new Date(PLANTED_AT),
@@ -133,10 +135,10 @@ async function organizationSetup() {
   const removed = await fixtures.user("Rae", "Gone");
   const outsider = await fixtures.user("Sue", "Stranger");
   await fixtures.member(organization.id, secondManager, "Manager");
-  await fixtures.member(organization.id, member, "Member");
+  await fixtures.member(organization.id, member, "Viewer");
   await fixtures.member(organization.id, student, "Student");
-  await fixtures.member(organization.id, removed, "Member", "removed");
-  const contributorMembership = await fixtures.member(organization.id, contributor, "Member");
+  await fixtures.member(organization.id, removed, "Viewer", "removed");
+  const contributorMembership = await fixtures.member(organization.id, contributor, "Viewer");
   const garden = await fixtures.organizationGarden(organization.id, manager);
   const contributorRole = await findBuiltInRole(db, "Contributor");
   if (!contributorRole) throw new Error("Built-in role Contributor is missing");
@@ -151,12 +153,11 @@ async function organizationSetup() {
 
 type Person = Exclude<keyof Awaited<ReturnType<typeof organizationSetup>>, "bed">;
 
-// What each person is allowed to do, from the capabilities their role grants: Member and Viewer
-// only view, Contributor adds records but can't create or edit a planting, and a Student's role or
-// a former member has no access to the garden at all. Nobody may learn that a hidden garden exists.
+// What each person is allowed to do, from the capabilities their role grants: a Viewer only
+// views, a Contributor can create and edit plantings like a manager, and a Student's role or a former
+// member has no access to the garden at all. Nobody may learn that a hidden garden exists.
 const CANT_CHANGE: [Person, number][] = [
   ["member", 403],
-  ["contributor", 403],
   ["student", 404],
   ["removed", 404],
   ["outsider", 404],

@@ -49,7 +49,7 @@ export function createFixtures() {
   async function member(
     organizationId: string,
     userId: string,
-    roleName = "Member",
+    roleName = "Viewer",
     status: MembershipStatus = "active",
   ) {
     const role = await findBuiltInRole(db, roleName);

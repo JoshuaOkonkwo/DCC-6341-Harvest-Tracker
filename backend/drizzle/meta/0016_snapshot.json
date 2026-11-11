@@ -1,5 +1,5 @@
 {
-  "id": "b68899e8-edbf-4730-a62a-e31106e2b8ba",
+  "id": "758eda4b-154e-4cee-9a31-f79cd1385faf",
   "prevId": "1ed4abbc-f011-4281-8e29-1e07383fae8e",
   "version": "7",
   "dialect": "postgresql",
@@ -107,6 +107,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by_user_id": {
           "name": "created_by_user_id",
           "type": "uuid",
@@ -130,6 +136,19 @@
       },
       "indexes": {},
       "foreignKeys": {
+        "organization_owner_user_id_profile_id_fk": {
+          "name": "organization_owner_user_id_profile_id_fk",
+          "tableFrom": "organization",
+          "tableTo": "profile",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "organization_created_by_user_id_profile_id_fk": {
           "name": "organization_created_by_user_id_profile_id_fk",
           "tableFrom": "organization",
@@ -305,6 +324,13 @@
           "notNull": true,
           "default": false
         },
+        "rank": {
+          "name": "rank",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "created_by_user_id": {
           "name": "created_by_user_id",
           "type": "uuid",
@@ -412,6 +438,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "is_public": {
+          "name": "is_public",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "grid_rows": {
           "name": "grid_rows",
@@ -1167,13 +1200,7 @@
           "name": "planting_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "growth_observation_id": {
-          "name": "growth_observation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "caption": {
           "name": "caption",
@@ -1195,21 +1222,6 @@
           "columns": [
             {
               "expression": "planting_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "photo_growth_observation_id_idx": {
-          "name": "photo_growth_observation_id_idx",
-          "columns": [
-            {
-              "expression": "growth_observation_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1247,19 +1259,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "photo_growth_observation_id_growth_observation_id_fk": {
-          "name": "photo_growth_observation_id_growth_observation_id_fk",
-          "tableFrom": "photo",
-          "tableTo": "growth_observation",
-          "columnsFrom": [
-            "growth_observation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1273,12 +1272,7 @@
         }
       },
       "policies": {},
-      "checkConstraints": {
-        "photo_one_parent_check": {
-          "name": "photo_one_parent_check",
-          "value": "(\"photo\".\"planting_id\" is null) <> (\"photo\".\"growth_observation_id\" is null)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": true
     },
     "public.capability": {
@@ -1475,6 +1469,92 @@
           "columns": [
             "organization_membership_id",
             "garden_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.garden_role_override": {
+      "name": "garden_role_override",
+      "schema": "",
+      "columns": {
+        "garden_id": {
+          "name": "garden_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resource_role_id": {
+          "name": "resource_role_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "access_role_id": {
+          "name": "access_role_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "garden_role_override_garden_id_garden_id_fk": {
+          "name": "garden_role_override_garden_id_garden_id_fk",
+          "tableFrom": "garden_role_override",
+          "tableTo": "garden",
+          "columnsFrom": [
+            "garden_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "garden_role_override_resource_role_id_resource_role_id_fk": {
+          "name": "garden_role_override_resource_role_id_resource_role_id_fk",
+          "tableFrom": "garden_role_override",
+          "tableTo": "resource_role",
+          "columnsFrom": [
+            "resource_role_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "garden_role_override_access_role_id_resource_role_id_fk": {
+          "name": "garden_role_override_access_role_id_resource_role_id_fk",
+          "tableFrom": "garden_role_override",
+          "tableTo": "resource_role",
+          "columnsFrom": [
+            "access_role_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "garden_role_override_garden_id_resource_role_id_pk": {
+          "name": "garden_role_override_garden_id_resource_role_id_pk",
+          "columns": [
+            "garden_id",
+            "resource_role_id"
           ]
         }
       },
