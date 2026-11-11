@@ -800,9 +800,9 @@ created_at
 
 **Constraint:** exactly one of `planting_id`, `growth_observation_id`, and `harvest_id` is set. The uploader is `STORED_FILE.uploaded_by_user_id`.
 
-Only `planting_id` exists so far, and it is required. The other two, and this constraint, arrive with the growth observation and harvest tables.
+`planting_id` and `growth_observation_id` exist so far, and the database enforces that exactly one of them is set. `harvest_id` arrives with the harvest table, and joins the constraint then. Deleting the observation deletes its photos.
 
-A stored file with no photo pointing at it is a pending upload. A photo's file is stored at `plantings/<planting_id>/<random id>.<extension>`, so a pending file can still be traced to its planting.
+A stored file with no photo pointing at it is a pending upload. A photo's file is stored at `plantings/<planting_id>/<random id>.<extension>`, so a pending file can still be traced to its planting. An observation's photo is stored under its observation's planting the same way, so deleting a planting, bed or garden finds every file to remove.
 
 ```text
 STORED_FILE --- backs === PHOTO

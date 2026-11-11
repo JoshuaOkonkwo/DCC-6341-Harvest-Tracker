@@ -53,7 +53,7 @@ Expected route groups:
 - `/organization-members` and `/organization-invites` — one membership or invite by id
 - `/classrooms` — classrooms, activities, and submissions
 - `/gardens` and `/garden-beds` — gardens, beds, plantings, observations, milestones, harvests, and who can access a garden
-- `/plantings` and `/photos` — one planting or photo by id, and a planting's photos
+- `/plantings`, `/photos`, and `/observations` — one planting, photo, or observation by id, and a planting's photos and observations
 - `/files` — signed file transfers
 - `/reports` — imports and exports
 
@@ -407,6 +407,58 @@ Rules these endpoints enforce:
 - The API checks the declared type and size. It doesn't open the file to confirm it is really an image.
 - View links last 15 minutes and aren't stored, so ask for the list again once one expires. `url` is `null` if Storage can't find the file.
 - A pending upload that is never attached stays until its bed is deleted. Nothing removes them sooner yet.
+
+### Growth observations
+
+An observation is one time-stamped look at a planting: notes, measurements, photos, or any combination. Access comes from the planting's garden.
+
+| Endpoint | What it does | Needs |
+| --- | --- | --- |
+| `POST /api/v1/plantings/:plantingId/observations` | Records an observation with its measurements and photos together (`201`), with the caller as `recordedByUserId` | `add_observation`, and `upload_photo` to include photos |
+| `GET /api/v1/plantings/:plantingId/observations` | Lists the planting's observations, most recently observed first | `view` |
+| `GET /api/v1/observations/:observationId` | One observation | `view` |
+
+Record one with a body like this (unknown fields are rejected):
+
+```json
+{
+  "observedAt": "2026-04-14T09:30:00.000Z",
+  "notes": "Healthy growth",
+  "measurements": [
+    { "metricName": "height", "value": "18", "unit": "cm" },
+    { "metricName": "leaf_count", "value": "11", "unit": "count" }
+  ],
+  "photos": [{ "storedFileId": "3f1c…", "caption": "Top view" }]
+}
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `observedAt` | yes | An ISO 8601 date-time with a time zone offset. Not in the future (5 minutes are allowed for a phone's clock), and not before the planting's date |
+| `notes` | no | Up to 2000 characters. Empty is stored as none |
+| `measurements` | no | Up to 20. Defaults to none |
+| `measurements[].metricName` | yes | 1 to 100 characters, whitespace trimmed. Any metric is allowed, but each only once per observation, ignoring case |
+| `measurements[].value` | yes | A string holding a number of 0 or more, such as `"18"` or `"4.25"`, up to 20 characters, stored exactly. With the unit `count` (any case), a whole number |
+| `measurements[].unit` | yes | 1 to 50 characters, whitespace trimmed. Standard and custom units are both allowed; see [Units](data-model.md#units) |
+| `photos` | no | Up to 10. Defaults to none |
+| `photos[].storedFileId` | yes | A file already uploaded for this planting (see below). Each file only once |
+| `photos[].caption` | no | 1 to 500 characters, whitespace trimmed |
+
+An observation needs notes, a measurement, or a photo.
+
+To include photos, upload each file first with steps 1 and 2 of [Planting photos](#planting-photos) (`POST /plantings/:plantingId/photo-uploads`, then `PUT` the file), then send their `storedFileId`s here instead of step 3. A file can be attached once, to the planting or to one observation.
+
+An observation comes back as `id`, `plantingId`, `observedAt`, `notes`, `recordedByUserId`, `createdAt`, `updatedAt`, `measurements`, each `{ "id", "metricName", "value", "unit" }` in metric name order, and `photos`, each `{ "id", "caption", "createdAt", "mediaType", "uploadedByUserId", "url" }`, oldest first. `url` is a view link that lasts 15 minutes, or `null` if Storage can't find the file. Recording one answers with the same shape. The list is `{ "items": [...], "nextCursor": "..." | null }` with `?limit=` (1 to 100, default 20) and `?cursor=`.
+
+Rules these endpoints enforce:
+
+- A caller who can't see the planting or observation gets `404`, the same as for one that doesn't exist. A caller who can see it but lacks `add_observation`, or `upload_photo` when sending photos, gets `403`. Access is checked first, so the other rules reveal nothing about a hidden planting.
+- A planting's date is a calendar day, stored at noon UTC, so "before the planting's date" means before that day began in the earliest time zone (UTC+14). An observation from the morning of the planting day is accepted.
+- Photos follow the same rules as planting photos: only the person who started an upload can attach it, and only on the planting it was started for (anyone else gets `404`); a file that hasn't arrived, or is already attached, gets `409`; a file that doesn't match its declared size or type gets `400` and is removed.
+- The observation, its measurements and its photos are saved together or not at all.
+- An observation's photos don't appear in `GET /plantings/:plantingId/photos`. `DELETE /photos/:photoId` deletes them, with the same rule as planting photos. Deleting the planting, bed or garden removes their files.
+
+Other responses: `400` for an invalid body, query, cursor, or id, with a message naming each invalid field (for example `measurements.0.value`), and `401` for a missing or invalid access token.
 
 ### Members, invites, and garden access
 

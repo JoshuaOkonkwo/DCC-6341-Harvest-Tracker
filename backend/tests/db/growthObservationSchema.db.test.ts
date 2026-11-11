@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { PgInsertValue } from "drizzle-orm/pg-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "../../src/db/index.js";
@@ -8,13 +8,25 @@ import {
   gardenBed,
   growthObservation,
   observationMeasurement,
+  photo,
   planting,
+  storedFile,
 } from "../../src/db/schema/index.js";
 import { nextCell } from "./support/beds.js";
 import { createFixtures } from "./support/fixtures.js";
 
 const fixtures = createFixtures();
-afterEach(() => fixtures.cleanup());
+const storedFileIds: string[] = [];
+
+// Stored files outlive the gardens fixtures removes, and would stop their users being deleted.
+afterEach(async () => {
+  const ids = storedFileIds.splice(0);
+  if (ids.length > 0) {
+    await db.delete(photo).where(inArray(photo.storedFileId, ids));
+    await db.delete(storedFile).where(inArray(storedFile.id, ids));
+  }
+  await fixtures.cleanup();
+});
 
 const notNullViolation = "23502";
 const foreignKeyViolation = "23503";
@@ -284,5 +296,98 @@ describe("observation_measurement", () => {
         .from(observationMeasurement)
         .where(eq(observationMeasurement.id, measurement.id)),
     ).toEqual([]);
+  });
+});
+
+// Only the row; nothing is sent to Storage, since these tests are about the table.
+async function addStoredFile(userId: string, plantingId: string) {
+  const [file] = await db
+    .insert(storedFile)
+    .values({
+      storageBucket: "photos",
+      storageObjectKey: `plantings/${plantingId}/${randomUUID()}.png`,
+      originalFilename: "leaf.png",
+      mediaType: "image/png",
+      byteSize: 10,
+      uploadedByUserId: userId,
+    })
+    .returning();
+  if (!file) throw new Error("Failed to create test stored file");
+  storedFileIds.push(file.id);
+  return file;
+}
+
+describe("photo of an observation", () => {
+  it("saves a photo that belongs only to an observation", async () => {
+    const { userId, planting: saved, observation } = await observationSetup();
+    const file = await addStoredFile(userId, saved.id);
+
+    const [row] = await db
+      .insert(photo)
+      .values({ storedFileId: file.id, growthObservationId: observation.id })
+      .returning();
+
+    expect(row).toMatchObject({ growthObservationId: observation.id, plantingId: null });
+  });
+
+  it("still saves a photo that belongs only to a planting", async () => {
+    const { userId, planting: saved } = await plantingSetup();
+    const file = await addStoredFile(userId, saved.id);
+
+    const [row] = await db
+      .insert(photo)
+      .values({ storedFileId: file.id, plantingId: saved.id })
+      .returning();
+
+    expect(row).toMatchObject({ plantingId: saved.id, growthObservationId: null });
+  });
+
+  it("refuses a photo that belongs to both a planting and an observation", async () => {
+    const { userId, planting: saved, observation } = await observationSetup();
+    const file = await addStoredFile(userId, saved.id);
+
+    const code = await pgErrorCode(
+      db.insert(photo).values({
+        storedFileId: file.id,
+        plantingId: saved.id,
+        growthObservationId: observation.id,
+      }),
+    );
+
+    expect(code).toBe(checkViolation);
+  });
+
+  it("refuses a photo that belongs to neither", async () => {
+    const { userId, planting: saved } = await plantingSetup();
+    const file = await addStoredFile(userId, saved.id);
+
+    const code = await pgErrorCode(db.insert(photo).values({ storedFileId: file.id }));
+
+    expect(code).toBe(checkViolation);
+  });
+
+  it("can't belong to an observation that doesn't exist", async () => {
+    const { userId, planting: saved } = await plantingSetup();
+    const file = await addStoredFile(userId, saved.id);
+
+    const code = await pgErrorCode(
+      db.insert(photo).values({ storedFileId: file.id, growthObservationId: randomUUID() }),
+    );
+
+    expect(code).toBe(foreignKeyViolation);
+  });
+
+  it("is deleted along with its observation", async () => {
+    const { userId, planting: saved, observation } = await observationSetup();
+    const file = await addStoredFile(userId, saved.id);
+    const [row] = await db
+      .insert(photo)
+      .values({ storedFileId: file.id, growthObservationId: observation.id })
+      .returning();
+    if (!row) throw new Error("Failed to create test photo");
+
+    await db.delete(growthObservation).where(eq(growthObservation.id, observation.id));
+
+    expect(await db.select().from(photo).where(eq(photo.id, row.id))).toEqual([]);
   });
 });

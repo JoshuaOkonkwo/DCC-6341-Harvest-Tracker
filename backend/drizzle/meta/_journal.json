@@ -155,6 +155,13 @@
       "when": 1794341167449,
       "tag": "0021_move-grid-to-plantings",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1794421305827,
+      "tag": "0022_add-observation-photos",
+      "breakpoints": true
     }
   ]
 }
