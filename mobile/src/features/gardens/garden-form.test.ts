@@ -177,3 +177,10 @@ describe("gardenChangesFrom and public", () => {
     ).toEqual({ isPublic: true });
   });
 });
+
+describe("ownerLabel", () => {
+  it("says a garden with an organization is an organization garden, and any other is personal", () => {
+    expect(ownerLabel({ organizationId: "org-1" })).toBe("Organization");
+    expect(ownerLabel({ organizationId: null })).toBe("Personal");
+  });
+});

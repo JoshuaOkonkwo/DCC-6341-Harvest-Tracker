@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
@@ -45,7 +45,7 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
   const [justSaved, setJustSaved] = useState(false);
 
   const { reload: reloadGarden } = garden;
-  const { reload: reloadBeds, hasMore, loadingMore, moreError, showMore } = beds;
+  const { reload: reloadBeds } = beds;
   const refresh = useCallback(() => {
     setSaved(undefined);
     reloadGarden();
