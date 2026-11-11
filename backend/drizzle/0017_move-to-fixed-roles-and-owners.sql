@@ -1,6 +1,7 @@
 -- Custom SQL migration: fixed roles and organization owners.
 --
--- * Every organization's creator becomes its owner.
+-- * An active creator becomes the owner. If they left, the earliest active Manager/Educator does,
+--   and if there's none, the creator anyway.
 -- * Viewer and Contributor become roles a member can hold, alongside Manager. Educational
 --   organizations use Educator, Student, and Viewer.
 -- * Member goes. Its members become Contributors in standard organizations and Viewers in
@@ -8,7 +9,26 @@
 --   replaces a Member one. Educational organizations' Managers become Educators.
 -- * Ranks decide who can manage whom: Manager and Educator 3, Contributor and Student 2, Viewer 1.
 -- * Two new capabilities split off from manage_members: create_garden and manage_organization.
-UPDATE "organization" SET "owner_user_id" = "created_by_user_id" WHERE "owner_user_id" IS NULL;--> statement-breakpoint
+UPDATE "organization" AS o
+SET "owner_user_id" = CASE
+  WHEN EXISTS (
+    SELECT 1 FROM "organization_membership" m
+    WHERE m."organization_id" = o."id"
+      AND m."user_id" = o."created_by_user_id" AND m."status" = 'active'
+  ) THEN o."created_by_user_id"
+  -- With no active Manager or Educator either, the creator stays owner, so the owner is never null
+  -- (0018 makes it required).
+  ELSE COALESCE((
+    SELECT m."user_id"
+    FROM "organization_membership" m
+    JOIN "resource_role" r ON r."id" = m."resource_role_id"
+    WHERE m."organization_id" = o."id" AND m."status" = 'active'
+      AND r."organization_id" IS NULL AND r."name" IN ('Manager', 'Educator')
+    ORDER BY m."created_at", m."id"
+    LIMIT 1
+  ), o."created_by_user_id")
+END
+WHERE o."owner_user_id" IS NULL;--> statement-breakpoint
 INSERT INTO "capability" ("key", "description") VALUES
   ('create_garden', 'Create gardens for the organization'),
   ('manage_organization', 'Change the organization''s settings')

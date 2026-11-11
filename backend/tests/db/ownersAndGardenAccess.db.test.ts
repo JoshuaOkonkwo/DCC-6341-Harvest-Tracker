@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "../../src/db/index.js";
+import { organization as organizationTable } from "../../src/db/schema/index.js";
 import { setGardenPermission } from "../../src/repositories/gardenPermissionRepository.js";
 import { findMembershipByUser } from "../../src/repositories/organizationMemberRepository.js";
 import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.js";
@@ -68,6 +71,73 @@ async function setup(organizationType: "standard" | "educational" = "standard") 
     viewer,
   };
 }
+
+describe("owner backfill", () => {
+  const backfill = readFileSync(
+    new URL("../../drizzle/0017_move-to-fixed-roles-and-owners.sql", import.meta.url),
+    "utf8",
+  ).split("--> statement-breakpoint")[0]!;
+  const rollback = new Error("roll back the owner backfill test");
+
+  it.each(["active", "removed"] as const)(
+    "keeps an active creator, or picks the earliest active manager when the creator is %s",
+    async (status) => {
+      const { organization, ownerId, managerId } = await setup();
+      const laterManagerId = await fixtures.user("Later", "Manager");
+      await fixtures.member(organization.id, laterManagerId, "Manager");
+      let owner: string | undefined;
+      try {
+        await db.transaction(async (tx) => {
+          await tx.execute(sql`alter table organization alter column owner_user_id drop not null`);
+          await tx.execute(
+            sql`update organization set owner_user_id = null where id = ${organization.id}`,
+          );
+          await tx.execute(sql`update organization_membership set status = ${status}
+            where organization_id = ${organization.id} and user_id = ${ownerId}`);
+          // Explicit dates make the fallback order independent of fixture timing.
+          await tx.execute(sql`update organization_membership set created_at = '2020-01-01T00:00:00Z'
+            where organization_id = ${organization.id} and user_id = ${managerId}`);
+          await tx.execute(sql.raw(backfill));
+          const [row] = await tx
+            .select()
+            .from(organizationTable)
+            .where(eq(organizationTable.id, organization.id));
+          owner = row?.ownerUserId;
+          throw rollback;
+        });
+      } catch (error) {
+        if (error !== rollback) throw error;
+      }
+      expect(owner).toBe(status === "active" ? ownerId : managerId);
+    },
+  );
+
+  // Migration 0018 then makes the owner required, so the backfill must never leave it empty.
+  it("keeps the creator when they left and no active manager is left either", async () => {
+    const { organization, ownerId } = await setup();
+    let owner: string | null | undefined;
+    try {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`alter table organization alter column owner_user_id drop not null`);
+        await tx.execute(
+          sql`update organization set owner_user_id = null where id = ${organization.id}`,
+        );
+        await tx.execute(sql`update organization_membership set status = 'removed'
+          where organization_id = ${organization.id}`);
+        await tx.execute(sql.raw(backfill));
+        const [row] = await tx
+          .select()
+          .from(organizationTable)
+          .where(eq(organizationTable.id, organization.id));
+        owner = row?.ownerUserId;
+        throw rollback;
+      });
+    } catch (error) {
+      if (error !== rollback) throw error;
+    }
+    expect(owner).toBe(ownerId);
+  });
+});
 
 describe("owners", () => {
   it("makes the creator the owner, who holds every capability", async () => {

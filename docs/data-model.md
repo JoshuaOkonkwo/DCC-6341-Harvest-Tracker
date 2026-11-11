@@ -113,6 +113,8 @@ updated_at
 
 `created_by_user_id` only records who created the organization; members are stored in `ORGANIZATION_MEMBERSHIP`. On creation, the creator becomes the owner (`owner_user_id`) and gets an `active` membership with the top role: Manager, or Educator in an educational organization.
 
+For existing organizations, migration `0017` keeps an active creator as owner. If the creator is no longer active, it selects the earliest active Manager or Educator by membership creation time, breaking ties by membership id. If there's no active Manager or Educator either, the creator stays owner, so every organization has one.
+
 The **owner** holds every capability, can't be removed or have their role changed, and can't leave until they transfer ownership to another active member, who then gets the top role.
 
 #### Constraints
