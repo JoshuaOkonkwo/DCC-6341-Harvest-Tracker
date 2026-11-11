@@ -16,7 +16,7 @@ import {
 } from "../repositories/organizationMemberRepository.js";
 import { findBuiltInRole } from "../repositories/resourceRoleRepository.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
-import { canGrant, outranks, requireAssignableRole, topRoleName } from "./membershipRoles.js";
+import { outranks, requireAssignableRole, topRoleName } from "./membershipRoles.js";
 import {
   organizationAccessOf,
   requireCapability,
@@ -132,15 +132,13 @@ export async function removeMember(userId: string, membershipId: string) {
   });
 }
 
-// Brings back a removed member with the role they had, which the caller must be able to give.
+// Brings back a removed member with the role they had, only when they are below the caller.
 export async function reinstateMember(userId: string, membershipId: string) {
   return changeMembership(userId, membershipId, async ({ tx, organization, caller, target }) => {
     if (target.status !== "removed") {
       throw httpError(409, "Only a removed member can be reinstated.");
     }
-    if (!canGrant(caller, target.roleRank)) {
-      throw httpError(403, "You can only reinstate people whose role is at or below yours.");
-    }
+    if (!outranks(caller, target.roleRank)) throw httpError(403, BELOW_YOU);
     if (organization.memberLimit !== null) {
       const occupiedSeats = await countMembershipsTowardLimit(tx, organization.id);
       if (occupiedSeats >= organization.memberLimit) {

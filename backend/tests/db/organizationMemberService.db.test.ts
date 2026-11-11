@@ -332,6 +332,21 @@ describe("finding removed members", () => {
 });
 
 describe("reinstateMember", () => {
+  it("refuses peer reinstatement but allows the owner to reinstate a manager", async () => {
+    const { organization, managerId } = await simpleOrganization();
+    const peerId = await fixtures.user("Priya", "Nair");
+    await fixtures.member(organization.id, peerId, "Manager");
+    const removed = await fixtures.member(
+      organization.id,
+      await fixtures.user("Rex", "Removed"),
+      "Manager",
+      "removed",
+    );
+
+    expect(await errorStatus(reinstateMember(peerId, removed.id))).toBe(403);
+    expect((await reinstateMember(managerId, removed.id)).status).toBe("active");
+  });
+
   it("brings a removed member back as an active member, keeping when they first joined", async () => {
     const { organization, managerId, memberMembership } = await simpleOrganization();
     const joinedAt = memberMembership.joinedAt;
