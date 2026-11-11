@@ -68,9 +68,11 @@ export function TextField({
           // A value already over the limit (saved before the limit was lowered) is left alone:
           // Android would cut it short. It only stops at the limit once it's within it.
           maxLength={over ? undefined : maxLength}
-          // Android's autofill offers saved values for any field and tints filled ones yellow. Only
-          // fields that ask for it (email and password, through autoComplete) get it. iOS ignores this.
+          // Phones autofill fields they guess the purpose of (iOS took Quantity for one) and tint
+          // filled ones yellow. Only fields that ask for it, through autoComplete (email and
+          // password), get autofill: Android skips the rest, and iOS is told they have no purpose.
           importantForAutofill={input.autoComplete ? "auto" : "no"}
+          textContentType={input.autoComplete ? undefined : "none"}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           style={[
