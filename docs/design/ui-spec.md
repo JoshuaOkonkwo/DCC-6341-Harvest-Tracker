@@ -124,15 +124,15 @@ Use the primary button for the main task on a screen; keep secondary actions qui
 - **Personal tabs:** Home, Gardens, Statistics, Organizations, Profile.
 - **Classroom tabs:** Home, Classrooms, Gardens, Profile — compact 11 px labels.
 
-### Garden grid
+### Bed grid
 
-A garden shows its beds on a grid of up to 13 by 13 cells (`features/gardens/garden-grid.tsx`).
+A bed shows its unfinished plantings on a grid of up to 13 by 13 cells (`features/plantings/planting-grid.tsx`), or as a list.
 
-- **Cells:** square, 4 px apart, 10 px radius. A cell is never smaller than 44 px (the touch target), so a grid too wide for the screen scrolls sideways instead of shrinking.
-- **A bed:** `#DCEEDB` fill with a `#3F7B59` border, and its name in bold dark green, up to two lines. A screen reader hears "Open Bed A, row 2, column 3".
-- **An empty cell:** `#EDF6EC` fill with a `#DDE8DF` border. Where the person can add beds it shows a green "+" and is pressable ("Add bed at row 2, column 3"); otherwise it is plain.
-- Position is never shown by colour alone: every cell has a text label for screen readers, and a bed's name is on the cell.
-- Every bed has a cell, so every bed is on the grid and nothing is listed outside it. A bed is only added by pressing an empty cell.
+- **Cells:** square, 4 px apart, 10 px radius. A cell is never smaller than 44 px (the touch target), so a grid too wide for the screen scrolls sideways instead of shrinking, with a "Scroll sideways" hint.
+- **A planting:** a white card with a 1.5 px `#3F7B59` border and a soft shadow, and its crop in bold dark green, up to two lines. A screen reader hears "Open Tomato, row 2, column 3".
+- **An empty cell:** no fill and a dashed `#BFD3C3` outline. Where the person can add plantings it shows a green "+" and is pressable ("Add planting at row 2, column 3"); otherwise its outline is `#DDE8DF` and it is plain.
+- **Arranging** (`features/plantings/arrange-grid.tsx`): plantings wiggle gently, not under Reduce Motion. A chosen planting gets a 3 px `#28533B` border, and the cell a drag is over gets a `#DCEEDB` fill. Each planting has a round red × badge on its corner to delete it.
+- Position is never shown by colour alone: every cell has a text label for screen readers, and a planting's crop is on the cell.
 
 ## 5. Forms and validation
 

@@ -49,7 +49,12 @@ Gardens
     ├── Delete garden → confirm (the same people)
     ├── Add bed → name, description, grid size → bed detail
     └── Bed → bed detail (plantings on the bed's grid, or as a list)
-        ├── Edit bed → name, description, grid size
+        ├── Edit bed → arrange plantings (anyone with edit_planting)
+        │   ├── Drag a planting, or tap it then a cell → moved; onto another planting → swapped
+        │   ├── × on a planting → confirm → deleted straight away
+        │   ├── Save changes → every move saved at once → "Plantings moved."
+        │   ├── Cancel → every move undone
+        │   └── Edit details → name, description, grid size (anyone with edit_bed)
         ├── Empty cell (+) → add planting in that cell (the only way to add a planting)
         └── Planting → planting detail → mark as finished (frees its cell) or reopen
 ```
@@ -68,6 +73,7 @@ Gardens
 - Missing required fields show inline errors and keep everything already entered.
 - Success shows a confirmation banner and returns to the bed with the new planting.
 - Deleting a garden or bed asks for confirmation first and removes everything inside it.
+- **Arranging a bed:** plantings wiggle (not under Reduce Motion) and are dragged after a short hold. Tapping a planting and then a cell does the same, and works with a screen reader. Moves wait for Save changes and are sent together, so a swap is one change. If the bed changed meanwhile, nothing is saved: the person is told and starts again from the bed as it is now. Edit details is hidden once something has moved, so leaving for the form never loses moves. Without `edit_planting`, Edit bed opens the details form directly.
 - Scanning a bed's printed QR code, in the app or with the phone's own camera, opens that bed. A code that isn't a bed label, and a bed that doesn't exist or that the person can't see, each show a message and let them scan again. Scanning never gives access the person doesn't already have.
 
 ## 4. Planting detail
