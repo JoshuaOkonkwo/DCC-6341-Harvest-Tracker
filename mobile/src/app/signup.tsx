@@ -1,12 +1,11 @@
-import { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { useRef, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
 
-import { ThemedText } from "@/components/themed-text";
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/error-note";
-import { TextField } from "@/components/ui/text-field";
+import { Screen } from "@/components/ui/screen";
+import { TextField, type TextFieldInput } from "@/components/ui/text-field";
 import { Palette } from "@/constants/palette";
-import { Spacing } from "@/constants/theme";
 import { SignInReason } from "@/features/auth/sign-in-reason";
 import { supabase } from "@/lib/supabase";
 import { validateEmail, validateName, validateNewPassword } from "@/lib/validation";
@@ -27,6 +26,10 @@ export default function SignupScreen() {
   });
 
   const [loading, setLoading] = useState(false);
+  const lastNameInput = useRef<TextFieldInput>(null);
+  const emailInput = useRef<TextFieldInput>(null);
+  const passwordInput = useRef<TextFieldInput>(null);
+  const confirmPasswordInput = useRef<TextFieldInput>(null);
 
   async function handleSignup() {
     if (loading) return;
@@ -91,17 +94,15 @@ export default function SignupScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <Screen centered>
+      <View style={styles.page}>
         <View style={styles.header}>
-          <ThemedText type="onboarding">Create your garden space</ThemedText>
-
-          <ThemedText type="body" color={Palette.secondaryText}>
+          <Text accessibilityRole="header" style={styles.title}>
+            Create your garden space
+          </Text>
+          <Text style={styles.intro}>
             A gentle place to check in, reset, and build your gardens.
-          </ThemedText>
+          </Text>
         </View>
 
         <SignInReason lead="Create an account" />
@@ -120,9 +121,11 @@ export default function SignupScreen() {
               }));
             }}
             error={errors.firstName}
+            onNext={() => lastNameInput.current?.focus()}
           />
 
           <TextField
+            ref={lastNameInput}
             label="Last name"
             size="account"
             placeholder="Chen"
@@ -135,9 +138,11 @@ export default function SignupScreen() {
               }));
             }}
             error={errors.lastName}
+            onNext={() => emailInput.current?.focus()}
           />
 
           <TextField
+            ref={emailInput}
             label="Email address"
             size="account"
             placeholder="maya@example.com"
@@ -153,9 +158,11 @@ export default function SignupScreen() {
             keyboardType="email-address"
             autoCapitalize="none"
             autoComplete="email"
+            onNext={() => passwordInput.current?.focus()}
           />
 
           <TextField
+            ref={passwordInput}
             label="Password"
             size="account"
             placeholder="••••••••"
@@ -171,9 +178,11 @@ export default function SignupScreen() {
             secureTextEntry
             autoCapitalize="none"
             autoComplete="current-password"
+            onNext={() => confirmPasswordInput.current?.focus()}
           />
 
           <TextField
+            ref={confirmPasswordInput}
             label="Confirm password"
             size="account"
             placeholder="••••••••"
@@ -197,33 +206,17 @@ export default function SignupScreen() {
             <Button label="Sign Up" onPress={handleSignup} />
           </View>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </View>
+    </Screen>
   );
 }
 
+// Sizes from ui-spec.md, section 2: the onboarding title and body text.
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Palette.pageBackground,
-  },
-
-  content: {
-    flexGrow: 1,
-    justifyContent: "center",
-    padding: Spacing.xl,
-    gap: Spacing.xxl,
-  },
-
-  header: {
-    gap: Spacing.sm,
-  },
-
-  form: {
-    gap: Spacing.lg,
-  },
-
-  submit: {
-    marginTop: Spacing.sm,
-  },
+  page: { gap: 32 },
+  header: { gap: 8 },
+  title: { color: Palette.forest, fontSize: 32, lineHeight: 36.5, fontWeight: "700" },
+  intro: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
+  form: { gap: 16 },
+  submit: { marginTop: 8 },
 });
