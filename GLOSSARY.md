@@ -27,7 +27,7 @@ One specific thing a role may do, such as managing members or editing a bed.
 _Avoid_: Permission (when you mean what a role grants)
 
 **Manager**:
-The built-in role that can manage an organization's members and permissions. "A manager" is whoever holds it, and an organization always has at least one.
+The built-in role that can manage an organization's members and permissions (Educator in an educational organization). "A manager" is whoever holds it. The owner always holds it, so an organization always has at least one.
 _Avoid_: admin
 
 **Owner**:
@@ -39,8 +39,12 @@ A link or typed code, with an expiry, that lets a person join an organization wi
 _Avoid_: Invitation email, join request
 
 **Garden override**:
-A role given to one membership on one garden, replacing the role it holds across the organization.
+A role given to one membership on one garden, replacing the role it holds across the organization. It comes before a role override.
 _Avoid_: Permission row, exception
+
+**Role override**:
+Different access on one garden for everyone holding a role: Viewer, Contributor, or no access.
+_Avoid_: Group permission
 
 ### Gardens
 

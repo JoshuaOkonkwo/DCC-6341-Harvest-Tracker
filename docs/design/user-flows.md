@@ -162,12 +162,12 @@ By default, students can add observations, measurements, and photos to shared re
 | Add planting        | Missing required fields   | Inline field errors                    |
 | Add planting        | Planting added            | Success banner                         |
 | Create organization | Incomplete form           | Inline field errors                    |
-| Create organization | Created                   | Manager success dialog                 |
+| Create organization | Created                   | "You're the owner" success dialog      |
 | Join organization   | Invalid, expired, or full | Clear error                            |
 | Join organization   | Too many wrong codes      | Asked to wait a minute                 |
 | Join organization   | Joined                    | Success banner                         |
 | Leave organization  | Requested                 | Destructive confirmation               |
-| Leave organization  | Last manager              | Explains why, and stays                |
+| Leave organization  | The owner                 | Explains why, and stays                |
 | Leave organization  | Left                      | Success banner                         |
 | Open link           | Signed out                | Says what signing in is for            |
 | Delete garden/bed   | Requested                 | Destructive confirmation               |

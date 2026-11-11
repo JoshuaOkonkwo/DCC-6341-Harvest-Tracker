@@ -85,7 +85,7 @@ Frontend / UI Create an organization member and permission management interface,
 Backend / Business Logic Implement membership updates, role and permission changes, and permission validation. This story’s schema, Database setup and Authentication
 Database / Data Create queries for membership, role and permission updates Membership schema
 Security / Privacy Ensure only authorized organization managers can alter organization membership, permissions, or other protected settings. Authentication
-Testing / Verification Test viewing members; creating, expiring, and revoking invite links and join codes; removing members and changing membership status; assigning roles and permissions; ensuring there is always at least one manager; and enforcing only managers can control permissions. All tasks in this story
+Testing / Verification Test viewing members; creating, expiring, and revoking invite links and join codes; removing members and changing membership status; assigning roles and permissions; ensuring there is always at least one manager (now: the owner can't be removed or demoted); and enforcing only managers can control permissions. All tasks in this story
 
 Acceptance Criteria
 • An authorized manager can view the organization’s members
