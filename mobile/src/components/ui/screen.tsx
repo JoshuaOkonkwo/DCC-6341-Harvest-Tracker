@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, View } from "react-native";
 
 import { Palette } from "@/constants/palette";
 
@@ -24,6 +24,10 @@ export function Screen({ header, children }: ScreenProps) {
       contentContainerStyle={styles.content}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
+      // Dragging the page pulls the keyboard down: with the finger on iOS, at once on Android.
+      keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+      // iOS: room for the keyboard, so a focused field below it scrolls into view.
+      automaticallyAdjustKeyboardInsets
     >
       {children}
     </ScrollView>

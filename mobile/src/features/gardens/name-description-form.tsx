@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/error-note";
-import { TextField } from "@/components/ui/text-field";
+import { TextField, type TextFieldInput } from "@/components/ui/text-field";
 import { Toggle } from "@/components/ui/toggle";
 import { useAction } from "@/hooks/use-action";
 
@@ -59,6 +59,8 @@ export function NameDescriptionForm({
   const [columns, setColumns] = useState(String(gridSize?.columns ?? ""));
   const [errors, setErrors] = useState<Errors>({});
   const submitting = useAction();
+  const descriptionInput = useRef<TextFieldInput>(null);
+  const columnsInput = useRef<TextFieldInput>(null);
 
   async function submit() {
     const checked = validateNameAndDescription({ name, description }, noun);
@@ -88,8 +90,10 @@ export function NameDescriptionForm({
         value={name}
         onChangeText={setName}
         error={errors.name}
+        onNext={() => descriptionInput.current?.focus()}
       />
       <TextField
+        ref={descriptionInput}
         label="Description"
         optional
         multiline
@@ -109,10 +113,12 @@ export function NameDescriptionForm({
               value={rows}
               onChangeText={setRows}
               error={errors.rows}
+              onNext={() => columnsInput.current?.focus()}
             />
           </View>
           <View style={styles.sizeField}>
             <TextField
+              ref={columnsInput}
               label="Columns"
               helper={`From 1 to ${MAX_GRID_SIZE}`}
               keyboardType="number-pad"

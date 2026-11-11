@@ -84,6 +84,35 @@ describe("TextField", () => {
   });
 });
 
+describe("TextField: the Return key", () => {
+  it("says Done on a single-line field, which closes the keyboard", async () => {
+    await render(<TextField label="Name" value="" onChangeText={jest.fn()} />);
+
+    expect(screen.getByLabelText("Name").props.returnKeyType).toBe("done");
+  });
+
+  it("says Next and moves on when the form gives a next field", async () => {
+    const onNext = jest.fn();
+    await render(<TextField label="Name" value="" onChangeText={jest.fn()} onNext={onNext} />);
+
+    const input = screen.getByLabelText("Name");
+    expect(input.props.returnKeyType).toBe("next");
+    await fireEvent(input, "submitEditing");
+    expect(onNext).toHaveBeenCalled();
+  });
+
+  it("is left alone on a multiline field, where Return makes a new line", async () => {
+    const onNext = jest.fn();
+    await render(
+      <TextField label="Notes" multiline value="" onChangeText={jest.fn()} onNext={onNext} />,
+    );
+
+    const input = screen.getByLabelText("Notes");
+    expect(input.props.returnKeyType).toBeUndefined();
+    expect(input.props.onSubmitEditing).toBeUndefined();
+  });
+});
+
 describe("TextField: multiline", () => {
   it("can take several lines, with room for them", async () => {
     await render(<TextField label="Description" multiline value="" onChangeText={jest.fn()} />);
