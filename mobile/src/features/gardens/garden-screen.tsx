@@ -11,6 +11,7 @@ import { LinkCard } from "@/components/ui/link-card";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Pill } from "@/components/ui/pill";
 import { Screen } from "@/components/ui/screen";
+import { SectionHeader } from "@/components/ui/section-header";
 import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
 import { useAction } from "@/hooks/use-action";
@@ -174,16 +175,18 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
         </Card>
       ) : null}
 
-      <View style={styles.bedsHeading}>
-        <Text style={styles.heading}>Beds</Text>
-        {canAddBeds && beds.items && beds.items.length > 0 ? (
-          <Button
-            label="Add bed"
-            variant="secondary"
-            onPress={() => router.push(`/gardens/${gardenId}/garden-beds/new`)}
-          />
-        ) : null}
-      </View>
+      <SectionHeader
+        title="Beds"
+        action={
+          canAddBeds && beds.items && beds.items.length > 0
+            ? {
+                label: "Add bed",
+                accessibilityLabel: "Add bed",
+                onPress: () => router.push(`/gardens/${gardenId}/garden-beds/new`),
+              }
+            : undefined
+        }
+      />
 
       {beds.error && !beds.items ? (
         <LoadFailed message={beds.error.message} onRetry={beds.reload} />
@@ -239,12 +242,10 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
 
 const styles = StyleSheet.create({
   title: { color: Palette.forest, fontSize: 22, fontWeight: "500" },
-  heading: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
   description: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   pills: { flexDirection: "row", gap: 6 },
   actions: { gap: 8 },
   empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center" },
   emptyBox: { gap: 12, padding: 16 },
-  bedsHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   bedName: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
 });
