@@ -194,15 +194,13 @@ describe("InvitesScreen: creating an invite", () => {
 
   it("shows the server's reason when the invite is refused", async () => {
     createInvite.mockRejectedValue(
-      new ApiError(400, "The Educator role isn't available in this kind of organization."),
+      new ApiError(403, "You can only give roles at or below your own."),
     );
     await showScreen();
 
     await fireEvent.press(screen.getByRole("button", { name: "Create invite" }));
 
-    expect(
-      await screen.findByText("The Educator role isn't available in this kind of organization."),
-    ).toBeTruthy();
+    expect(await screen.findByText("You can only give roles at or below your own.")).toBeTruthy();
     expect(screen.queryByText("Invite created")).toBeNull();
   });
 });

@@ -96,7 +96,7 @@ export function InviteScreen({ token }: { token: string }) {
         <Text style={styles.text}>{"Your personal gardens stay private and won't change."}</Text>
         {!invite.roleCanViewGardens ? (
           <Text style={styles.text}>
-            {"Students reach gardens through their classrooms, so you won't see any here yet."}
+            {"This role doesn't include seeing the organization's gardens."}
           </Text>
         ) : null}
         {joining.error ? <ErrorNote message={joining.error} /> : null}

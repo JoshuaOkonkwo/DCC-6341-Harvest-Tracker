@@ -317,14 +317,17 @@ describe("leaving an organization", () => {
 });
 
 describe("after joining", () => {
-  it("tells a role with no garden access where gardens will come from", async () => {
+  it("tells a member who can't see any gardens so, without offering to create one", async () => {
     listGardens.mockResolvedValue({ items: [], nextCursor: null });
     getOrganization.mockResolvedValue(
-      view({ role: { id: "r-student", name: "Student" }, capabilities: ["submit_activity"] }),
+      view({ role: { id: "r-viewer", name: "Viewer" }, capabilities: ["view"] }),
     );
 
     await render(<OrganizationScreen organizationId="o-1" />);
 
-    expect(await screen.findByText(/You'll reach gardens through your classrooms/)).toBeTruthy();
+    expect(
+      await screen.findByText("There aren't any gardens here that you can see yet."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Create garden" })).toBeNull();
   });
 });

@@ -179,7 +179,6 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
           <Gardens
             gardens={gardens}
             canCreate={canCreateGardens}
-            viaClassrooms={!org.capabilities.includes("view")}
             onCreate={createGarden}
             onOpen={(gardenId) => router.push(`/gardens/${gardenId}`)}
           />
@@ -219,15 +218,12 @@ type GardensProps = {
     typeof usePagedResource<{ id: string; name: string; description: string | null }>
   >;
   canCreate: boolean;
-  // A role with no garden access of its own, such as Student.
-  viaClassrooms: boolean;
   onCreate: () => void;
   onOpen: (gardenId: string) => void;
 };
 
-// The organization's gardens the person can see. Students see none through the organization
-// itself; they reach garden resources through their classrooms.
-function Gardens({ gardens, canCreate, viaClassrooms, onCreate, onOpen }: GardensProps) {
+// The organization's gardens the person can see.
+function Gardens({ gardens, canCreate, onCreate, onOpen }: GardensProps) {
   if (gardens.error && !gardens.items) {
     return <LoadFailed message={gardens.error.message} onRetry={gardens.reload} />;
   }
@@ -243,9 +239,7 @@ function Gardens({ gardens, canCreate, viaClassrooms, onCreate, onOpen }: Garden
           <Text style={styles.emptyText}>
             {canCreate
               ? "No gardens yet. Add one so members have somewhere to record what they grow."
-              : viaClassrooms
-                ? "You'll reach gardens through your classrooms. They'll appear once a classroom shares them with you."
-                : "There aren't any gardens here that you can see yet."}
+              : "There aren't any gardens here that you can see yet."}
           </Text>
           {canCreate ? <Button label="Create garden" onPress={onCreate} /> : null}
         </View>
