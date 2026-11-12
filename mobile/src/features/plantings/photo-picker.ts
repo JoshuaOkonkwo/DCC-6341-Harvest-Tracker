@@ -56,3 +56,16 @@ export async function takePhoto() {
   if (!granted) throw new Error("Allow camera access in Settings to take a photo.");
   return fromResult(await ImagePicker.launchCameraAsync(OPTIONS));
 }
+
+// Several photos at once, up to `limit`, in the order they were chosen. Empty if the person changed
+// their mind. Android and iOS 14+ honor the limit; it's checked here too.
+export async function choosePhotos(limit: number) {
+  const result = await ImagePicker.launchImageLibraryAsync({
+    ...OPTIONS,
+    allowsMultipleSelection: true,
+    selectionLimit: limit,
+    orderedSelection: true,
+  });
+  if (result.canceled) return [];
+  return result.assets.slice(0, limit).map(toPickedPhoto);
+}

@@ -347,7 +347,7 @@ Add a planting with a body like this (unknown fields are rejected):
 | --- | --- | --- |
 | `cropName` | yes | 1 to 100 characters, whitespace trimmed |
 | `variety` | no | Up to 100 characters. Empty is stored as none |
-| `plantedAt` | yes | An ISO 8601 date-time with a time zone offset, such as `Z` |
+| `plantedAt` | yes | An ISO 8601 date-time with a time zone offset, such as `Z`. Its day can't be after today in the earliest time zone (UTC+14), so nobody's today is refused. The app refuses days after the person's own today |
 | `initialQuantity` | yes | A string holding a number greater than 0, such as `"6"` or `"2.5"`, up to 20 characters. It's a string so the amount is stored exactly |
 | `initialQuantityUnit` | yes | 1 to 50 characters, whitespace trimmed. Any unit is allowed; see [Units](data-model.md#units) |
 | `notes` | no | Up to 2000 characters. Empty is stored as none |

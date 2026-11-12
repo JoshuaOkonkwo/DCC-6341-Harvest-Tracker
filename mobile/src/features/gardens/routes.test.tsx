@@ -9,6 +9,8 @@ import GardenBedQrRoute from "@/app/garden-beds/[gardenBedId]/qr";
 import NewPlantingRoute from "@/app/garden-beds/[gardenBedId]/plantings/new";
 import EditPlantingRoute from "@/app/plantings/[plantingId]/edit";
 import PlantingRoute from "@/app/plantings/[plantingId]/index";
+import NewObservationRoute from "@/app/plantings/[plantingId]/observations/new";
+import { NewObservationScreen } from "@/features/observations/new-observation-screen";
 import { EditPlantingScreen } from "@/features/plantings/edit-planting-screen";
 import { NewPlantingScreen } from "@/features/plantings/new-planting-screen";
 import { PlantingScreen } from "@/features/plantings/planting-screen";
@@ -43,6 +45,9 @@ jest.mock("@/features/plantings/new-planting-screen", () => ({
 }));
 jest.mock("@/features/plantings/edit-planting-screen", () => ({
   EditPlantingScreen: jest.fn(() => null),
+}));
+jest.mock("@/features/observations/new-observation-screen", () => ({
+  NewObservationScreen: jest.fn(() => null),
 }));
 jest.mock("@/features/plantings/planting-screen", () => ({
   PlantingScreen: jest.fn(() => null),
@@ -109,6 +114,14 @@ describe("planting routes", () => {
     await render(<EditPlantingRoute />);
 
     expect(lastProps(EditPlantingScreen)).toEqual({ plantingId: "p-1", photoFailed: true });
+  });
+
+  it("adds an observation to the planting in the address", async () => {
+    mockParams.plantingId = "p-1";
+
+    await render(<NewObservationRoute />);
+
+    expect(lastProps(NewObservationScreen)).toEqual({ plantingId: "p-1" });
   });
 });
 

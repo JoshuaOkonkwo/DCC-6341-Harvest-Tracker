@@ -22,8 +22,24 @@ import {
 const emptyAsNull = (value: string) => (value === "" ? null : value);
 const variety = z.string().trim().max(100).transform(emptyAsNull);
 const notes = z.string().trim().max(2000).transform(emptyAsNull);
-// A date-time with a time zone, such as "2026-03-15T12:00:00.000Z".
-const plantedAt = z.iso.datetime({ offset: true });
+// The earliest time zone (UTC+14) is the first to reach each new day.
+const EARLIEST_OFFSET_MS = 14 * 60 * 60 * 1000;
+
+// Today somewhere on Earth, as "YYYY-MM-DD": the day in the earliest time zone.
+function latestToday() {
+  return new Date(Date.now() + EARLIEST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+// A date-time with a time zone, such as "2026-03-15T12:00:00.000Z". The day is what matters (the app
+// sends noon UTC), and it can't be after today, since a planting records what was planted. Today is
+// counted in the earliest time zone, so nobody's today is refused. Zod runs this check even when the
+// text failed the date-time check, so text that isn't a date is left to that check's error.
+function notAfterToday(value: string) {
+  const time = Date.parse(value);
+  return Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) <= latestToday();
+}
+
+const plantedAt = z.iso.datetime({ offset: true }).refine(notAfterToday, "Can't be in the future");
 // Kept as text so the amount is stored exactly, such as "6" or "2.5".
 const initialQuantity = z
   .string()

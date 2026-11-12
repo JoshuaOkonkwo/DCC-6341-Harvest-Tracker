@@ -1,6 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
 
-import { choosePhoto, takePhoto } from "./photo-picker";
+import { choosePhoto, choosePhotos, takePhoto } from "./photo-picker";
 
 let mockFileSize = 1024;
 jest.mock("expo-file-system", () => ({
@@ -105,5 +105,54 @@ describe("takePhoto", () => {
     await expect(takePhoto()).rejects.toThrow("Allow camera access");
 
     expect(camera).not.toHaveBeenCalled();
+  });
+});
+
+describe("choosePhotos", () => {
+  function pickedMany(count: number) {
+    return {
+      canceled: false,
+      assets: Array.from({ length: count }, (_, i) => ({
+        uri: "file:///" + i,
+        width: 1,
+        height: 1,
+        mimeType: "image/jpeg",
+        fileName: i + ".jpg",
+      })),
+    } as ImagePicker.ImagePickerResult;
+  }
+
+  it("asks for several photos, up to the limit, in the order chosen, without EXIF", async () => {
+    library.mockResolvedValue(pickedMany(2));
+
+    const photos = await choosePhotos(3);
+
+    expect(library).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allowsMultipleSelection: true,
+        selectionLimit: 3,
+        orderedSelection: true,
+        exif: false,
+      }),
+    );
+    expect(photos.map((p) => p.filename)).toEqual(["0.jpg", "1.jpg"]);
+  });
+
+  it("keeps no more than the limit, even if the picker gives more", async () => {
+    library.mockResolvedValue(pickedMany(4));
+
+    expect(await choosePhotos(2)).toHaveLength(2);
+  });
+
+  it("gives none when the person changes their mind", async () => {
+    library.mockResolvedValue({ canceled: true, assets: null });
+
+    expect(await choosePhotos(5)).toEqual([]);
+  });
+
+  it("refuses a photo that isn't a JPEG or PNG", async () => {
+    library.mockResolvedValue(picked({ mimeType: "image/heic" }));
+
+    await expect(choosePhotos(5)).rejects.toThrow("Choose a JPEG or PNG photo.");
   });
 });

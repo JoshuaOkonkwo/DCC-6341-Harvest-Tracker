@@ -7,6 +7,7 @@ import {
   listPlantingPhotos,
   listPlantings,
   movePlantings,
+  sendPhotoFile,
   updatePlanting,
   uploadPlantingPhoto,
 } from "./api";
@@ -153,5 +154,27 @@ describe("photos", () => {
     await expect(uploadPlantingPhoto("p1", PHOTO)).rejects.toThrow("couldn't be uploaded");
 
     expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("sendPhotoFile", () => {
+  it("sends the file without attaching it, and gives its id", async () => {
+    await expect(sendPhotoFile("p1", PHOTO)).resolves.toBe("f1");
+
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith("/plantings/p1/photo-uploads", {
+      method: "POST",
+      body: { filename: "tomato.png", mediaType: "image/png", byteSize: 1024 },
+    });
+    expect(mockUpload).toHaveBeenCalledWith("https://signed", {
+      httpMethod: "PUT",
+      headers: { "Content-Type": "image/png" },
+    });
+  });
+
+  it("fails when Storage refuses the file", async () => {
+    mockUpload.mockResolvedValue({ status: 400, body: "", headers: {} });
+
+    await expect(sendPhotoFile("p1", PHOTO)).rejects.toThrow("couldn't be uploaded");
   });
 });

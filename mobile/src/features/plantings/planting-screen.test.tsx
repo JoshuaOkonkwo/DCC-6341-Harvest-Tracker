@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
+import * as observationsApi from "@/features/observations/api";
+import type { GrowthObservation } from "@/features/observations/types";
 import { bedFlashKey, takeFlash } from "@/hooks/use-flash";
 import { ApiError } from "@/lib/api";
 
@@ -9,6 +11,7 @@ import { PlantingScreen } from "./planting-screen";
 import type { PlantingDetail, PlantingPhoto } from "./types";
 
 jest.mock("./api");
+jest.mock("@/features/observations/api");
 jest.mock("./photo-picker");
 jest.mock("expo-image", () => {
   const { View } = jest.requireActual("react-native");
@@ -37,6 +40,7 @@ const updatePlanting = jest.mocked(api.updatePlanting);
 const listPlantingPhotos = jest.mocked(api.listPlantingPhotos);
 const uploadPlantingPhoto = jest.mocked(api.uploadPlantingPhoto);
 const choose = jest.mocked(choosePhoto);
+const listObservations = jest.mocked(observationsApi.listObservations);
 
 function planting(overrides: Partial<PlantingDetail> = {}): PlantingDetail {
   return {
@@ -73,11 +77,34 @@ function photo(overrides: Partial<PlantingPhoto> = {}): PlantingPhoto {
   };
 }
 
+function observation(overrides: Partial<GrowthObservation> = {}): GrowthObservation {
+  return {
+    id: "o-1",
+    plantingId: "p-1",
+    observedAt: "2025-04-14T09:30:00.000Z",
+    notes: "Healthy growth",
+    recordedByUserId: "u-other",
+    createdAt: "2025-04-14T09:31:00.000Z",
+    updatedAt: "2025-04-14T09:31:00.000Z",
+    measurements: [
+      { id: "m-1", metricName: "height", value: "18", unit: "cm" },
+      { id: "m-2", metricName: "leaf count", value: "11", unit: "count" },
+    ],
+    photos: [],
+    ...overrides,
+  };
+}
+
 const editor = ["view", "edit_planting", "upload_photo"];
 
-async function show(detail: PlantingDetail, photos: PlantingPhoto[] = []) {
+async function show(
+  detail: PlantingDetail,
+  photos: PlantingPhoto[] = [],
+  observations: GrowthObservation[] = [],
+) {
   getPlanting.mockResolvedValue(detail);
   listPlantingPhotos.mockResolvedValue({ items: photos, nextCursor: null });
+  listObservations.mockResolvedValue({ items: observations, nextCursor: null });
   await render(<PlantingScreen plantingId="p-1" />);
   await act(async () => {});
 }
@@ -252,5 +279,68 @@ describe("PlantingScreen: where it is and finishing it", () => {
     await show(planting());
 
     expect(screen.queryByRole("button", { name: "Mark as finished" })).toBeNull();
+  });
+});
+
+describe("PlantingScreen observations", () => {
+  it("lists them with their measurements and notes", async () => {
+    await show(planting(), [], [observation()]);
+
+    expect(listObservations).toHaveBeenCalledWith("p-1", { cursor: undefined });
+    expect(screen.getByText("Height: 18 cm")).toBeTruthy();
+    expect(screen.getByText("Leaf count: 11")).toBeTruthy();
+    expect(screen.getByText("Healthy growth")).toBeTruthy();
+  });
+
+  it("says when there are none", async () => {
+    await show(planting());
+
+    expect(screen.getByText("No observations yet.")).toBeTruthy();
+  });
+
+  it("shows an observation's photos, and says when one can't be found", async () => {
+    await show(
+      planting(),
+      [],
+      [
+        observation({
+          photos: [
+            {
+              id: "ph-a",
+              caption: null,
+              createdAt: "",
+              mediaType: "image/png",
+              uploadedByUserId: "u",
+              url: "https://view/a",
+            },
+            {
+              id: "ph-b",
+              caption: null,
+              createdAt: "",
+              mediaType: "image/png",
+              uploadedByUserId: "u",
+              url: null,
+            },
+          ],
+        }),
+      ],
+    );
+
+    expect(screen.getByLabelText("Observation photo 1")).toBeTruthy();
+    expect(screen.getByText("Not available")).toBeTruthy();
+  });
+
+  it("lets someone with add_observation add one", async () => {
+    await show(planting({ capabilities: ["view", "add_observation"] }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Add observation" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/plantings/p-1/observations/new");
+  });
+
+  it("offers no way to add one to someone who can only view", async () => {
+    await show(planting());
+
+    expect(screen.queryByRole("button", { name: "Add observation" })).toBeNull();
   });
 });

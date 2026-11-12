@@ -589,7 +589,7 @@ updated_at
 
 `grid_row` and `grid_column` are the planting's cell in its bed's grid, counted from 1. Only unfinished plantings hold a cell: two that aren't `completed` can't share one in a bed (a partial unique index), while a completed planting keeps its cell as history and frees it for the next crop. A cell must also fall inside the bed's grid; the database can't compare across tables, so the API checks it when a planting is added, moved, or reopened, and when the bed is resized. Plantings made before the cell existed were placed by migration `0020`, in the order they were made.
 
-`status` tracks the lifecycle independently of harvests. It starts as `active` unless another status is given. A planting stays `active` through any number of harvests; the user sets it to `completed`, with `ended_at`, when it is finished.
+`status` tracks the lifecycle independently of harvests. It starts as `active` unless another status is given. The API never sets `planned`: a planting records what was planted, so its date can't be in the future (see docs/api.md, Plantings). The enum value stays because removing one from a Postgres enum is a migration of its own. A planting stays `active` through any number of harvests; the user sets it to `completed`, with `ended_at`, when it is finished.
 
 The database enforces these rules:
 
