@@ -65,7 +65,7 @@ async function personal(userId: string, name = "Back yard") {
   return created;
 }
 
-async function organizationSetup(organizationType: "standard" | "educational" = "educational") {
+async function organizationSetup(organizationType: "standard" | "educational" = "standard") {
   const managerId = await fixtures.user("Maya", "Lopez");
   const { organization } = await fixtures.organizationWithManager(managerId, { organizationType });
   return { organization, managerId };
@@ -146,14 +146,14 @@ describe("who can edit a garden", () => {
     expect(await errorStatus(getGarden(managerId, garden.id))).toBe(404);
   });
 
-  it("includes Managers and Educators, whose roles have edit_garden", async () => {
+  it("includes the owner and Managers, whose role has edit_garden", async () => {
     const { organization, managerId } = await organizationSetup();
-    const educatorId = await fixtures.user("Priya", "Nair");
-    await fixtures.member(organization.id, educatorId, "Educator");
+    const secondManagerId = await fixtures.user("Priya", "Nair");
+    await fixtures.member(organization.id, secondManagerId, "Manager");
     const garden = await fixtures.organizationGarden(organization.id, managerId);
 
     expect(await canEdit(managerId, garden.id)).toBe(true);
-    expect(await canEdit(educatorId, garden.id)).toBe(true);
+    expect(await canEdit(secondManagerId, garden.id)).toBe(true);
   });
 
   it("leaves out Viewers and Contributors", async () => {
@@ -279,17 +279,18 @@ describe("getGarden", () => {
 
   it("hides the garden from anyone who can't view it, with the same answer as for one that doesn't exist", async () => {
     const { organization, managerId } = await organizationSetup();
-    const studentId = await fixtures.user("Stu", "Dent");
-    await fixtures.member(organization.id, studentId, "Student");
+    const noAccessId = await fixtures.user("Stu", "Dent");
+    await fixtures.member(organization.id, noAccessId, "Contributor");
     const removedId = await fixtures.user("Rex", "Removed");
     await fixtures.member(organization.id, removedId, "Viewer", "removed");
     const invitedId = await fixtures.user("Ira", "Invited");
     await fixtures.member(organization.id, invitedId, "Viewer", "invited");
     const outsiderId = await fixtures.user("Sue", "Stranger");
     const garden = await fixtures.organizationGarden(organization.id, managerId);
+    await fixtures.hideGardenFromRole(garden.id, "Contributor");
 
     const statuses = await Promise.all(
-      [studentId, removedId, invitedId, outsiderId].map((id) =>
+      [noAccessId, removedId, invitedId, outsiderId].map((id) =>
         errorStatus(getGarden(id, garden.id)),
       ),
     );
@@ -320,28 +321,30 @@ describe("listGardens", () => {
 
   it("leaves out organization gardens the caller's role can't view, and ones from removed memberships", async () => {
     const { organization, managerId } = await organizationSetup();
-    const studentId = await fixtures.user("Stu", "Dent");
-    await fixtures.member(organization.id, studentId, "Student");
+    const noAccessId = await fixtures.user("Stu", "Dent");
+    await fixtures.member(organization.id, noAccessId, "Contributor");
     const removedId = await fixtures.user("Rex", "Removed");
     await fixtures.member(organization.id, removedId, "Viewer", "removed");
-    await fixtures.organizationGarden(organization.id, managerId);
+    const garden = await fixtures.organizationGarden(organization.id, managerId);
+    await fixtures.hideGardenFromRole(garden.id, "Contributor");
 
-    expect((await listGardens(studentId, { limit: 10 })).items).toEqual([]);
+    expect((await listGardens(noAccessId, { limit: 10 })).items).toEqual([]);
     expect((await listGardens(removedId, { limit: 10 })).items).toEqual([]);
   });
 
   it("includes a garden a role can't view when the member has an override that can", async () => {
     const { organization, managerId } = await organizationSetup();
-    const studentId = await fixtures.user("Stu", "Dent");
-    const student = await fixtures.member(organization.id, studentId, "Student");
+    const noAccessId = await fixtures.user("Stu", "Dent");
+    const noAccess = await fixtures.member(organization.id, noAccessId, "Contributor");
     const garden = await fixtures.organizationGarden(organization.id, managerId);
+    await fixtures.hideGardenFromRole(garden.id, "Contributor");
     await setGardenPermission(db, organization.id, {
-      organizationMembershipId: student.id,
+      organizationMembershipId: noAccess.id,
       gardenId: garden.id,
       resourceRoleId: await roleId("Viewer"),
     });
 
-    const listed = await listGardens(studentId, { limit: 10 });
+    const listed = await listGardens(noAccessId, { limit: 10 });
 
     expect(listed.items.map((g) => [g.id, g.capabilities])).toEqual([[garden.id, ["view"]]]);
   });
@@ -395,29 +398,32 @@ describe("listGardens: one organization", () => {
 
   it("includes a garden the member reaches only through an override", async () => {
     const { organization, managerId } = await organizationSetup();
-    const studentId = await fixtures.user("Stu", "Dent");
-    const student = await fixtures.member(organization.id, studentId, "Student");
+    const noAccessId = await fixtures.user("Stu", "Dent");
+    const noAccess = await fixtures.member(organization.id, noAccessId, "Contributor");
     const shared = await fixtures.organizationGarden(organization.id, managerId);
-    await fixtures.organizationGarden(organization.id, managerId);
+    const other = await fixtures.organizationGarden(organization.id, managerId);
+    await fixtures.hideGardenFromRole(shared.id, "Contributor");
+    await fixtures.hideGardenFromRole(other.id, "Contributor");
     await setGardenPermission(db, organization.id, {
-      organizationMembershipId: student.id,
+      organizationMembershipId: noAccess.id,
       gardenId: shared.id,
       resourceRoleId: await roleId("Contributor"),
     });
 
-    const listed = await listGardens(studentId, { limit: 10, organizationId: organization.id });
+    const listed = await listGardens(noAccessId, { limit: 10, organizationId: organization.id });
 
     expect(listed.items.map((g) => g.id)).toEqual([shared.id]);
     expect([...(listed.items[0]?.capabilities ?? [])].sort()).toEqual(CONTRIBUTOR);
   });
 
-  it("gives a member whose role can't view gardens an empty page", async () => {
+  it("gives a member whose role can't view the gardens an empty page", async () => {
     const { organization, managerId } = await organizationSetup();
-    const studentId = await fixtures.user("Stu", "Dent");
-    await fixtures.member(organization.id, studentId, "Student");
-    await fixtures.organizationGarden(organization.id, managerId);
+    const noAccessId = await fixtures.user("Stu", "Dent");
+    await fixtures.member(organization.id, noAccessId, "Contributor");
+    const garden = await fixtures.organizationGarden(organization.id, managerId);
+    await fixtures.hideGardenFromRole(garden.id, "Contributor");
 
-    const listed = await listGardens(studentId, { limit: 10, organizationId: organization.id });
+    const listed = await listGardens(noAccessId, { limit: 10, organizationId: organization.id });
 
     expect(listed).toEqual({ items: [], next: null });
   });
@@ -498,23 +504,19 @@ describe("updateGarden", () => {
     expect(updated.description).toBeNull();
   });
 
-  it("lets a Manager and an Educator edit an organization garden, and refuses a Viewer", async () => {
+  it("lets the owner and a Manager edit an organization garden, and refuses a Viewer", async () => {
     const { organization, managerId } = await organizationSetup();
-    const educatorId = await fixtures.user("Priya", "Nair");
-    await fixtures.member(organization.id, educatorId, "Educator");
+    const secondManagerId = await fixtures.user("Priya", "Nair");
+    await fixtures.member(organization.id, secondManagerId, "Manager");
     const memberId = await fixtures.user("Sam", "Chen");
     await fixtures.member(organization.id, memberId, "Viewer");
     const garden = await fixtures.organizationGarden(organization.id, managerId);
 
-    const asManager = await updateGarden(managerId, garden.id, { name: "By a Manager" });
-    const asEducator = await updateGarden(educatorId, garden.id, { name: "By an Educator" });
+    const asOwner = await updateGarden(managerId, garden.id, { name: "By the owner" });
+    const asManager = await updateGarden(secondManagerId, garden.id, { name: "By a Manager" });
     const asMember = await errorStatus(updateGarden(memberId, garden.id, { name: "Nope" }));
 
-    expect([asManager.name, asEducator.name, asMember]).toEqual([
-      "By a Manager",
-      "By an Educator",
-      403,
-    ]);
+    expect([asOwner.name, asManager.name, asMember]).toEqual(["By the owner", "By a Manager", 403]);
   });
 
   it("follows the garden override: a Manager with a Viewer override can't edit, a Viewer with a Manager override can", async () => {
@@ -604,10 +606,10 @@ describe("deleteGarden", () => {
     expect(await db.select().from(gardenBed).where(eq(gardenBed.id, bed.id))).toEqual([]);
   });
 
-  it("lets a Manager and an Educator delete an organization garden, and refuses a Member", async () => {
+  it("lets the owner and a Manager delete an organization garden, and refuses a Viewer", async () => {
     const { organization, managerId } = await organizationSetup();
-    const educatorId = await fixtures.user("Priya", "Nair");
-    await fixtures.member(organization.id, educatorId, "Educator");
+    const secondManagerId = await fixtures.user("Priya", "Nair");
+    await fixtures.member(organization.id, secondManagerId, "Manager");
     const memberId = await fixtures.user("Sam", "Chen");
     await fixtures.member(organization.id, memberId, "Viewer");
     const first = await fixtures.organizationGarden(organization.id, managerId);
@@ -615,7 +617,7 @@ describe("deleteGarden", () => {
 
     const asMember = await errorStatus(deleteGarden(memberId, first.id));
     await deleteGarden(managerId, first.id);
-    await deleteGarden(educatorId, second.id);
+    await deleteGarden(secondManagerId, second.id);
 
     expect(asMember).toBe(403);
     expect(await errorStatus(getGarden(managerId, first.id))).toBe(404);

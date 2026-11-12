@@ -84,7 +84,7 @@ describe("finding a membership", () => {
     const managerId = await fixtures.user();
     const { organization } = await fixtures.organizationWithManager(managerId);
     const invitedId = await fixtures.user("Sam", "Chen");
-    await fixtures.member(organization.id, invitedId, "Educator", "invited");
+    await fixtures.member(organization.id, invitedId, "Contributor", "invited");
     const strangerId = await fixtures.user("Priya", "Nair");
 
     const manager = await findMembershipByUser(db, organization.id, managerId);
@@ -92,7 +92,7 @@ describe("finding a membership", () => {
     const stranger = await findMembershipByUser(db, organization.id, strangerId);
 
     expect([manager?.roleName, manager?.status]).toEqual(["Manager", "active"]);
-    expect([invited?.roleName, invited?.status]).toEqual(["Educator", "invited"]);
+    expect([invited?.roleName, invited?.status]).toEqual(["Contributor", "invited"]);
     expect(stranger).toBeUndefined();
   });
 
@@ -216,7 +216,7 @@ describe("membership counts", () => {
     const managerId = await fixtures.user();
     const { organization, managerMembership } = await fixtures.organizationWithManager(managerId);
     await fixtures.member(organization.id, await fixtures.user("A", "One"), "Viewer");
-    await fixtures.member(organization.id, await fixtures.user("B", "Two"), "Educator", "invited");
+    await fixtures.member(organization.id, await fixtures.user("B", "Two"), "Manager", "invited");
     await fixtures.member(organization.id, await fixtures.user("C", "Three"), "Manager", "removed");
     const secondManager = await fixtures.member(
       organization.id,

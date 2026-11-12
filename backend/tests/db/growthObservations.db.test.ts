@@ -173,22 +173,22 @@ async function personalSetup() {
   return { ownerId, bed, planting: tomato };
 }
 
-// An educational organization with one person in each role these rules care about.
+// An organization with one person in each role these rules care about. The garden is hidden from
+// Contributors, so noAccess is a member who can't see it.
 async function organizationSetup() {
   const manager = await fixtures.user("Maya", "Lopez");
-  const { organization } = await fixtures.organizationWithManager(manager, {
-    organizationType: "educational",
-  });
+  const { organization } = await fixtures.organizationWithManager(manager);
   const viewer = await fixtures.user("Sam", "Chen");
   const contributor = await fixtures.user("Priya", "Nair");
-  const student = await fixtures.user("Stu", "Dent");
+  const noAccess = await fixtures.user("Stu", "Dent");
   const removed = await fixtures.user("Rae", "Gone");
   const outsider = await fixtures.user("Sue", "Stranger");
   await fixtures.member(organization.id, viewer, "Viewer");
-  await fixtures.member(organization.id, student, "Student");
+  await fixtures.member(organization.id, noAccess, "Contributor");
   await fixtures.member(organization.id, removed, "Viewer", "removed");
   const contributorMembership = await fixtures.member(organization.id, contributor, "Viewer");
   const garden = await fixtures.organizationGarden(organization.id, manager);
+  await fixtures.hideGardenFromRole(garden.id, "Contributor");
   const contributorRole = await findBuiltInRole(db, "Contributor");
   if (!contributorRole) throw new Error("Built-in role Contributor is missing");
   await setGardenPermission(db, organization.id, {
@@ -218,7 +218,7 @@ async function organizationSetup() {
   });
   const bed = await addBed(manager, garden.id, { name: "Bed A" });
   const tomato = await addPlanting(bed.id, manager);
-  return { manager, viewer, contributor, student, removed, outsider, observer, planting: tomato };
+  return { manager, viewer, contributor, noAccess, removed, outsider, observer, planting: tomato };
 }
 
 describe("recording an observation", () => {
@@ -392,7 +392,7 @@ describe("who can record an observation", () => {
 
   it.each([
     ["viewer", 403],
-    ["student", 404],
+    ["noAccess", 404],
     ["removed", 404],
     ["outsider", 404],
   ] as const)(
@@ -477,7 +477,7 @@ describe("listing a planting's observations", () => {
     await recordAs(people.manager, people.planting.id);
 
     expect((await listAs(people.viewer, people.planting.id)).body.items).toHaveLength(1);
-    expect((await listAs(people.student, people.planting.id)).status).toBe(404);
+    expect((await listAs(people.noAccess, people.planting.id)).status).toBe(404);
     expect((await listAs(people.outsider, people.planting.id)).status).toBe(404);
   });
 });

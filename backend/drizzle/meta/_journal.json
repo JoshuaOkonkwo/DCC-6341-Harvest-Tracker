@@ -162,6 +162,13 @@
       "when": 1794421305827,
       "tag": "0022_add-observation-photos",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794517190905,
+      "tag": "0023_one-set-of-roles",
+      "breakpoints": true
     }
   ]
 }

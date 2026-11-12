@@ -87,7 +87,7 @@ export async function lookUpOrganizationInvite(userId: string, typedToken: strin
       organizationName: invite.organizationName,
       organizationType: invite.organizationType,
       roleName: invite.roleName,
-      // A Student's role can't see gardens: they reach them through classrooms.
+      // Every built-in role can view gardens, but the app shouldn't promise gardens a role can't see.
       roleCanViewGardens: (await getRoleCapabilityKeys(db, invite.roleId)).includes("view"),
       alreadyMember,
     };
@@ -126,18 +126,13 @@ export async function createOrganizationInvite(
   input: { resourceRoleId: string; expiresIn?: InviteExpiry; maxUses?: number },
 ) {
   return inTransaction(async (tx) => {
-    const { organization, caller } = await requireCapabilityAndLock(tx, {
+    const { caller } = await requireCapabilityAndLock(tx, {
       organizationId,
       userId,
       capability: "manage_members",
       denied: MANAGE_MEMBERS_DENIED,
     });
-    const role = await requireAssignableRole(
-      tx,
-      organization.organizationType,
-      input.resourceRoleId,
-      caller,
-    );
+    const role = await requireAssignableRole(tx, input.resourceRoleId, caller);
 
     const lifetime = LIFETIME_MS[input.expiresIn ?? "7d"];
     return createInvite(tx, {

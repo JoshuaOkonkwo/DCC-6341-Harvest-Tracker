@@ -105,7 +105,7 @@ export async function deleteGarden(userId: string, gardenId: string) {
 
 // The gardens the user can see, newest first. Narrowed to one organization, the caller must be an
 // active member of it: everyone else is told it doesn't exist, so private organizations aren't
-// revealed. A member whose role can't view gardens (a Student) gets an empty list.
+// revealed. Gardens their role can't see there, such as through a "no access" override, are left out.
 export async function listGardens(userId: string, page: GardenPage) {
   return inTransaction(async (tx) => {
     if (page.organizationId) {

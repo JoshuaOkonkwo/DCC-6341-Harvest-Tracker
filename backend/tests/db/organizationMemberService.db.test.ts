@@ -25,17 +25,15 @@ afterEach(() => fixtures.cleanup());
 
 async function organizationWithPeople() {
   const managerId = await fixtures.user("Maya", "Lopez");
-  const { organization, managerMembership } = await fixtures.organizationWithManager(managerId, {
-    organizationType: "educational",
-  });
+  const { organization, managerMembership } = await fixtures.organizationWithManager(managerId);
   const people = {
-    educator: await fixtures.user("Edna", "Park"),
+    secondManager: await fixtures.user("Edna", "Park"),
     member: await fixtures.user("Sam", "Chen"),
     invited: await fixtures.user("Ira", "Invited"),
     removed: await fixtures.user("Rex", "Removed"),
     stranger: await fixtures.user("Sue", "Stranger"),
   };
-  await fixtures.member(organization.id, people.educator, "Educator");
+  await fixtures.member(organization.id, people.secondManager, "Manager");
   await fixtures.member(organization.id, people.member, "Viewer");
   await fixtures.member(organization.id, people.invited, "Viewer", "invited");
   await fixtures.member(organization.id, people.removed, "Viewer", "removed");
@@ -44,14 +42,17 @@ async function organizationWithPeople() {
 
 describe("listOrganizationMembers", () => {
   it("lets anyone with manage_members see everyone but removed members", async () => {
-    const { organization, managerId, educator, member, invited } = await organizationWithPeople();
+    const { organization, managerId, secondManager, member, invited } =
+      await organizationWithPeople();
 
     const asManager = await listOrganizationMembers(managerId, organization.id, { limit: 10 });
-    const asEducator = await listOrganizationMembers(educator, organization.id, { limit: 10 });
+    const asSecondManager = await listOrganizationMembers(secondManager, organization.id, {
+      limit: 10,
+    });
 
-    const expected = [managerId, educator, member, invited].sort();
+    const expected = [managerId, secondManager, member, invited].sort();
     expect(asManager.items.map((m) => m.userId).sort()).toEqual(expected);
-    expect(asEducator.items.map((m) => m.userId).sort()).toEqual(expected);
+    expect(asSecondManager.items.map((m) => m.userId).sort()).toEqual(expected);
   });
 
   it("refuses an active member without manage_members", async () => {
@@ -112,21 +113,16 @@ describe("changeMemberRole", () => {
     expect(updated.id).toBe(memberMembership.id);
   });
 
-  it("refuses roles that aren't available to this kind of organization", async () => {
-    const standard = await simpleOrganization("standard");
+  it("gives the same roles in an educational organization as in a standard one", async () => {
     const educational = await simpleOrganization("educational");
 
-    const educatorInStandard = await errorStatus(
-      changeMemberRole(standard.managerId, standard.memberMembership.id, await roleId("Educator")),
-    );
-    const educatorInEducational = await changeMemberRole(
+    const updated = await changeMemberRole(
       educational.managerId,
       educational.memberMembership.id,
-      await roleId("Educator"),
+      await roleId("Contributor"),
     );
 
-    expect(educatorInStandard).toBe(400);
-    expect(educatorInEducational.roleName).toBe("Educator");
+    expect(updated.roleName).toBe("Contributor");
   });
 
   it("refuses a role that doesn't exist", async () => {
