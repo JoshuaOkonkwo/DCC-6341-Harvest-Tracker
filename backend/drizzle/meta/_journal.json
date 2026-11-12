@@ -169,6 +169,13 @@
       "when": 1794517190905,
       "tag": "0023_one-set-of-roles",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794527264930,
+      "tag": "0024_create-classroom-tables",
+      "breakpoints": true
     }
   ]
 }
