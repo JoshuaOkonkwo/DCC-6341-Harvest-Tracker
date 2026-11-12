@@ -92,6 +92,7 @@ Acceptance Criteria
 • An authorized manager can change an organization member’s resource access permissions.
 • An authorized manager can assign each member a role: manager or member, and in educational organizations these are respectively named educator and student.
   Note (2026-11-10): the roles are now Manager, Contributor, and Viewer, or Educator, Student, and Viewer in educational organizations.
+  Note (2026-11-12): every organization now uses Manager, Contributor, and Viewer. Educator and Student are a person's place in a class (Feature 8), not organization roles.
 • An organization can have multiple managers, but the last manager cannot be removed or given a different role.
   Note (2026-11-10): overruled. Each organization has an owner, who can't be removed and must transfer ownership before leaving.
 • An authorized manager can alter the membership status of other users in the organization.

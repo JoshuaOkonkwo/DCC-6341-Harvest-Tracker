@@ -111,7 +111,7 @@ created_at
 updated_at
 ```
 
-`created_by_user_id` only records who created the organization; members are stored in `ORGANIZATION_MEMBERSHIP`. On creation, the creator becomes the owner (`owner_user_id`) and gets an `active` membership with the top role: Manager, or Educator in an educational organization.
+`created_by_user_id` only records who created the organization; members are stored in `ORGANIZATION_MEMBERSHIP`. On creation, the creator becomes the owner (`owner_user_id`) and gets an `active` membership with the top role, Manager.
 
 For existing organizations, migration `0017` keeps an active creator as owner. If the creator is no longer active, it selects the earliest active Manager or Educator by membership creation time, breaking ties by membership id. If there's no active Manager or Educator either, the creator stays owner, so every organization has one.
 
@@ -148,7 +148,7 @@ updated_at
 #### Constraints
 
 - `(organization_id, user_id)` is unique: one membership per user per organization.
-- The role must be a membership role (`is_membership_role`), and built-in or belonging to the same organization. `Educator` and `Student` are only allowed in educational organizations. These span tables, so they need a trigger or app-side check.
+- The role must be a membership role (`is_membership_role`), and built-in or belonging to the same organization. This spans tables, so it needs a trigger or app-side check.
 - `resource_role_id` uses `ON DELETE RESTRICT`, so a role cannot be deleted while members hold it.
 
 #### Relationships
@@ -276,23 +276,25 @@ Roles are **built-in** (seeded by the app, `organization_id` null) or **custom**
 
 ```text
 Rank  Role          Capabilities                                              Used in
-3     Manager       all garden capabilities, create_garden, manage_members,   standard
-                    manage_organization, manage_roles, manage_permissions
-3     Educator      Manager capabilities + manage_classrooms, create_activity, educational
-                    manage_classroom_files, review_submissions
-2     Contributor   view, create_bed, edit_bed, create_planting,              standard
+3     Manager       all garden capabilities, create_garden, manage_members,   every organization
+                    manage_organization, manage_roles, manage_permissions,
+                    manage_classrooms, teach_classes
+2     Contributor   view, create_bed, edit_bed, create_planting,              every organization
                     edit_planting, add_observation, add_milestone,
-                    add_harvest, upload_photo
-2     Student       submit_activity                                            educational
-1     Viewer        view                                                       both
+                    add_harvest, upload_photo, teach_classes
+1     Viewer        view                                                       every organization
 ```
 
 These are seed data, not schema, so they can change without a migration. Roles are fixed: organizations don't edit them. Viewer and Contributor are also the levels that can be given on a single garden.
 
-- A Student's own role grants no garden access. Students reach gardens only through their classrooms.
+- Every kind of organization uses the same three roles. Being educational only turns classes on. In a class, a person is an educator or a student (see [Classroom Membership](#19-classroom-membership)); that's their place in the class, not a role.
+- `manage_classrooms` creates and deletes classes, chooses their educators, and gives them gardens. `teach_classes` lets someone be a class's educator, and see every class.
+- `create_activity`, `manage_classroom_files`, `review_submissions`, and `submit_activity` aren't held by any role. The classroom stories that use them decide who gets them. The owner holds them, like every capability.
 - You can only change, remove, or set garden access for people and roles below your rank, and only give roles up to it. The owner is above every rank.
 
 > **Overruled (2026-11-10):** the Member role is gone (its members became Contributors in standard organizations and Viewers in educational ones), and Viewer and Contributor became roles a member can hold. Custom roles, which an organization would define itself, are no longer planned. The `organization_id` column stays in case that changes.
+
+> **Overruled (2026-11-12):** educational organizations used Educator (rank 3), Student (rank 2), and Viewer. Migration `0023` moved Educators to Manager and Students to Viewer, in memberships, invites, and garden role overrides (where a garden had both a Student and a Viewer override, the Viewer one stayed), and removed both roles.
 
 #### Relationships
 
@@ -324,7 +326,7 @@ view                    manage_members          create_activity
 edit_garden             manage_roles            manage_classroom_files
 create_bed              manage_permissions      review_submissions
 edit_bed                manage_classrooms       submit_activity
-create_planting         create_garden
+create_planting         create_garden           teach_classes
 edit_planting           manage_organization
 add_observation
 add_milestone
