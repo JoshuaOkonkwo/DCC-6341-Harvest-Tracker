@@ -30,7 +30,7 @@ A --- verb === B      1:N
 - **Cardinality** (`1:1`, `1:N`, `M:N`) is the maximum number of entities on each side.
 - **Participation:** `===` is total (every row on that side must participate), and `---` is partial.
 - An **associative entity** resolves an M:N relationship that stores its own data.
-- An **exclusive arc** means a row references exactly one of several possible parents through mutually exclusive nullable FKs. It is used by `GARDEN` (owner), `PHOTO` (parent record), and `CLASSROOM_RESOURCE` (shared resource).
+- An **exclusive arc** means a row references exactly one of several possible parents through mutually exclusive nullable FKs. It is used by `GARDEN` (owner) and `PHOTO` (parent record).
 
 Each relationship is listed once, in the section of the table that holds the foreign key.
 
@@ -45,7 +45,7 @@ PROFILE ─────────────┐                 ORGANIZATION 
   v                  v                   │                                         │
 GARDEN <──── ORGANIZATION_MEMBERSHIP ────┘ optionally owns                         ├──> CLASSROOM_MEMBERSHIP
   │                  │      └──────────────────────────────────────────────────────┘    (org member in a class)
-  │ contains         └── has role ──> RESOURCE_ROLE ──> CAPABILITY                  ├──> CLASSROOM_RESOURCE ──> GARDEN_BED / PLANTING
+  │ contains         └── has role ──> RESOURCE_ROLE ──> CAPABILITY                  ├──> CLASSROOM_GARDEN ──> GARDEN (grouping only)
   v                                                                                 ├──> CLASSROOM_ACTIVITY
 GARDEN_BED                                                                          │      ├──> ACTIVITY_REQUIREMENT
   │                                                                                 │      └──> ACTIVITY_ASSIGNMENT
@@ -193,7 +193,7 @@ created_at
 #### Behaviour
 
 - **Organization invite** (`classroom_id` null): accepting creates an `active` `ORGANIZATION_MEMBERSHIP` with `resource_role_id`.
-- **Classroom invite** (`classroom_id` set): adds a student to the class. The user must already have an `active` organization membership whose role has `submit_activity`. Accepting creates an `active` `CLASSROOM_MEMBERSHIP` with role `student`.
+- **Classroom invite** (`classroom_id` set): adds a student to the class. Only people who already have an `active` membership of the organization, with any role, can use it; it never joins anyone to the organization. Accepting creates a `CLASSROOM_MEMBERSHIP` with role `student`.
 - An invite is usable only while `revoked_at` is null, `expires_at` is null or in the future, and `use_count < max_uses` (when set). Anything else is rejected with an "expired or invalid invite" error. An organization invite also can't be used while the member limit is reached, which has its own error, because the code itself is fine.
 - Accepting never creates a duplicate membership; the unique constraints on both membership tables enforce this. Someone already active stays as they are and doesn't use up the invite. Someone who left or was removed gets their old membership back, with the invite's role.
 
@@ -202,9 +202,9 @@ created_at
 - `token` is random and unguessable, not derived from names or ids.
 - `resource_role_id` is required when `classroom_id` is null, and null when it is set. When set, it follows the same rules as a membership's role.
 - `classroom_id`, when set, must belong to `organization_id`.
-- Until classrooms exist, the table has no `classroom_id` column and `resource_role_id` is `NOT NULL`. The classroom migration adds the column, makes the role optional, and adds the check that ties the two together.
+- Classroom invites aren't built yet (Feature 8 Story 2), so the table has no `classroom_id` column and `resource_role_id` is `NOT NULL`. That story's migration adds the column, makes the role optional, and adds the check that ties the two together.
 - `token` is a 10-character code from an alphabet without `0`, `O`, `1`, and `I`, so it can be typed by hand. It is short enough to guess, so redeeming an invite must be rate limited.
-- The creator of an organization invite must be an active member whose role has `manage_members`. The creator of a classroom invite must be an educator of that classroom.
+- The creator of an organization invite must be an active member whose role has `manage_members`. The creator of a classroom invite must be an educator of that classroom, or a member whose role has `manage_classrooms`.
 
 #### Relationships
 
@@ -245,8 +245,8 @@ A new window reuses the row, so the table holds at most one row per account and 
 The model answers three separate questions:
 
 ```text
-WHO?                 ORGANIZATION_MEMBERSHIP (and CLASSROOM_MEMBERSHIP)
-WHERE?               GARDEN / GARDEN_BED / PLANTING, or a CLASSROOM_RESOURCE
+WHO?                 ORGANIZATION_MEMBERSHIP
+WHERE?               GARDEN (bed and planting overrides aren't built)
 WHAT CAN THEY DO?    RESOURCE_ROLE -> CAPABILITY
 ```
 
@@ -445,20 +445,18 @@ To decide which role a user has on a planting, bed, or garden:
 3. GARDEN_PERMISSION for the garden.
 3a. GARDEN_ROLE_OVERRIDE for the garden and the user's role
                                           -> that access role, or no access.
-4. The planting, or its bed, is a CLASSROOM_RESOURCE of an active classroom
-   where the user is an active student    -> the resource's role if set,
-                                             otherwise the classroom's student_role.
-5. The garden belongs to an organization
+4. The garden belongs to an organization
    the user actively belongs to           -> that membership's role.
-6. Otherwise deny.
+5. Otherwise deny.
 ```
 
 In every case, a garden marked `is_public` can also be viewed (only `view`) by anyone signed in. Public gardens are never listed for people without other access.
 
 The first step that matches wins, and the user then has that role's capabilities.
 
-- Step 4 covers only resources shared with the class: being a student does not open the organization's other gardens.
-- Educators need no classroom step, because their organization role already covers every organization garden (step 5).
+- Classes play no part: being in a class, or a class using a garden, never changes anyone's access. A student who should record in a class's garden needs a role, or an override, that allows it.
+
+> **Overruled (2026-11-12):** a step between 3a and 4 used to give a class's students access to the beds and plantings shared with it (`CLASSROOM_RESOURCE`, with a per-class `student_role`). Classes now only group people and gardens.
 
 ---
 
@@ -830,39 +828,39 @@ Classroom features sit on top of garden records. Students record real observatio
 
 ### 18. Classroom
 
-A single class, such as `Biology Period 2`, within one educational organization.
+A single class, such as `Biology Period 2`, within one educational organization. A class groups people (its educators and students) and the gardens it uses. It never gives anyone access to a garden: that still comes only from organization roles and garden overrides.
 
 ```text
 CLASSROOM
 --------------------------------
 id
 organization_id              -> ORGANIZATION
-student_role_id              -> RESOURCE_ROLE
 
 name
 section_label                optional, such as "Period 2"
+description                  optional
+color                        one of a fixed set of card colours, default green
 status                       active | archived
+archived_at                  optional, set exactly when status is archived
 
 created_by_user_id           -> PROFILE
 created_at
 updated_at
 ```
 
-`student_role_id` is the classroom's default access for students on its shared resources (typically `Contributor`). Each shared resource can override it (see [Classroom Resource](#20-classroom-resource)).
+- Ending a class archives it. An archived class keeps its members, gardens, activities, and submissions; students no longer see it. Deleting a class removes it and everything that belongs only to it (its memberships, its garden list, and later its activities and submissions). Garden records are never deleted with a class.
+- `color` is checked by the API against its list of colours, so a new colour needs no migration.
 
 #### Constraints
 
-- The organization must be `educational`.
+- The organization must be `educational`. This spans tables, so the API checks it.
 - The creator must be an active member whose role has `manage_classrooms`. The creator becomes the classroom's first educator.
-- `student_role_id` must be built-in or belong to the organization.
-- Classrooms are independent: one classroom's members, resources, activities, and files are not visible through another.
+- `status = archived` exactly when `archived_at` is set (a check constraint).
+- Classrooms are independent: one classroom's members, activities, and files are not visible through another.
 
 ```text
 ORGANIZATION --- has --- CLASSROOM
                1     N
-
-RESOURCE_ROLE --- default_for --- CLASSROOM
-                1             N
 ```
 
 ---
@@ -879,18 +877,18 @@ classroom_id                 -> CLASSROOM
 organization_membership_id   -> ORGANIZATION_MEMBERSHIP
 
 role                         educator | student
-status                       active | removed
-joined_at
 
 created_at
-updated_at
 ```
+
+- Removing someone from a class deletes the row. Removing someone from the organization, or their leaving, deletes all their classroom memberships, the same way their garden overrides are deleted.
+- Educator and student are places in a class, not organization roles. What an educator may do is decided by the API, from this row and the member's organization role.
 
 #### Constraints
 
-- `(classroom_id, organization_membership_id)` is unique: no duplicate class membership.
-- The organization membership must belong to the classroom's organization, and must be `active` for the classroom membership to grant anything.
-- An `educator` needs an organization role with `manage_classrooms`. A `student` needs one with `submit_activity`.
+- `(classroom_id, organization_membership_id)` is unique: no duplicate class membership, and nobody is both an educator and a student of one class.
+- The organization membership must belong to the classroom's organization, and must be `active` for the classroom membership to count.
+- An `educator` needs an organization role with `teach_classes` (Manager or Contributor). This is checked when they're added, and again on every request, so someone moved to Viewer stops acting as an educator at once. A `student` can hold any role.
 
 ```text
 CLASSROOM --- has === CLASSROOM_MEMBERSHIP
@@ -902,61 +900,51 @@ ORGANIZATION_MEMBERSHIP --- has === CLASSROOM_MEMBERSHIP
 
 ---
 
-### 20. Classroom Resource
+### 20. Classroom Garden
 
-Makes a garden bed or planting available to a classroom.
+A garden of the organization that a classroom uses. It's a grouping: it shows the class where its work happens, and changes nobody's access.
 
 ```text
-CLASSROOM_RESOURCE
+CLASSROOM_GARDEN
 --------------------------------
-id
 classroom_id                 -> CLASSROOM
-
-garden_bed_id                optional -> GARDEN_BED
-planting_id                  optional -> PLANTING
-
-resource_role_id             optional -> RESOURCE_ROLE (null = classroom's student_role)
+garden_id                    -> GARDEN
 
 added_by_user_id             -> PROFILE
 created_at
+
+primary key (classroom_id, garden_id)
 ```
 
 #### Constraints
 
-- Exactly one of `garden_bed_id` and `planting_id` is set. Which one is set tells you the kind of resource.
-- The same bed or planting is shared with a given classroom at most once.
-- The resource's garden must belong to the classroom's organization. Personal gardens cannot be shared with a class.
-- `added_by_user_id` must be an active educator of the classroom.
-- `resource_role_id`, when set, must be built-in or belong to the organization.
-
-Sharing grants the classroom's students access through step 4 of the [authorization rule](#authorization-rule). Sharing a bed covers every planting in it. No permission rows are created, so students joining or leaving the class need no extra bookkeeping.
+- The garden must belong to the classroom's organization. Personal gardens can't be used by a class.
+- `added_by_user_id` must be an active member whose role has `manage_classrooms`.
+- Classes use whole gardens, never single beds or plantings, because access is decided per garden.
 
 ```text
-CLASSROOM --- shares === CLASSROOM_RESOURCE
-            1        N
+CLASSROOM --- uses === CLASSROOM_GARDEN
+            1      N
 
-GARDEN_BED --- shared_via --- CLASSROOM_RESOURCE
-             1            N
-
-PLANTING --- shared_via --- CLASSROOM_RESOURCE
-           1            N
-
-RESOURCE_ROLE --- overrides_for --- CLASSROOM_RESOURCE
-                1               N
+GARDEN --- used_by --- CLASSROOM_GARDEN
+         1         N
 ```
+
+> **Overruled (2026-11-12):** this replaces `CLASSROOM_RESOURCE`, which shared single beds or plantings with a class and gave its students access to them, with a `student_role` on the classroom and an optional role per resource.
 
 ---
 
 ### 21. Classroom Activity
 
-An activity created by an educator, optionally about one shared bed or planting.
+An activity created by an educator, optionally about one bed or planting in one of the class's gardens. Its columns are settled when activities are built (Feature 8 Story 4).
 
 ```text
 CLASSROOM_ACTIVITY
 --------------------------------
 id
 classroom_id                 -> CLASSROOM
-classroom_resource_id        optional -> CLASSROOM_RESOURCE
+garden_bed_id                optional -> GARDEN_BED
+planting_id                  optional -> PLANTING
 
 title
 instructions
@@ -975,14 +963,14 @@ updated_at
 
 - `is_assigned_to_whole_class`: every active student in the class is assigned, including students who join later. Otherwise the educator picks students individually.
 - `allows_resubmission`: students may submit new versions until the activity is `closed`. Otherwise a student can resubmit only when an educator grants it (see [Activity Assignment](#23-activity-assignment)).
-- **Constraint:** `classroom_resource_id`, when set, belongs to the same classroom.
+- **Constraint:** at most one of `garden_bed_id` and `planting_id` is set, and it must be in one of the class's gardens.
 
 ```text
 CLASSROOM --- has === CLASSROOM_ACTIVITY
             1     N
 
-CLASSROOM_RESOURCE --- used_by --- CLASSROOM_ACTIVITY
-                     1         N
+GARDEN_BED / PLANTING --- referenced_by --- CLASSROOM_ACTIVITY
+                        1               N
 ```
 
 ---
@@ -1082,7 +1070,7 @@ updated_at
 #### Constraints
 
 - `(activity_assignment_id, version)` is unique.
-- `planting_id` is required when a version is created. The planting must be a classroom resource of the activity's classroom, or be in a bed that is.
+- `planting_id` is required when a version is created. The planting must be in one of the activity's classroom's gardens.
 
 ```text
 ACTIVITY_ASSIGNMENT --- has --- ACTIVITY_SUBMISSION
@@ -1180,12 +1168,12 @@ STORED_FILE --- backs === CLASSROOM_FILE
 
 ## Lifecycle and Deletion
 
-- Deleting a garden or bed requires confirmation and removes everything under it: beds, plantings, observations, measurements, milestones, harvests, photos, and any classroom sharing of those resources (`ON DELETE CASCADE`). The photos' files are removed from Storage by the application.
-- Classroom submissions survive the deletion of the garden records they used. `ACTIVITY_SUBMISSION.planting_id` and `CLASSROOM_ACTIVITY.classroom_resource_id` become null (`ON DELETE SET NULL`), and the deleted observations drop out of `SUBMISSION_OBSERVATION`. Submission status, timestamps, and `SUBMISSION_EVIDENCE` files are kept.
+- Deleting a garden or bed requires confirmation and removes everything under it: beds, plantings, observations, measurements, milestones, harvests, photos, and a deleted garden's place on any class (`ON DELETE CASCADE`). The photos' files are removed from Storage by the application.
+- Classroom submissions survive the deletion of the garden records they used. `ACTIVITY_SUBMISSION.planting_id` and `CLASSROOM_ACTIVITY`'s bed or planting become null (`ON DELETE SET NULL`), and the deleted observations drop out of `SUBMISSION_OBSERVATION`. Submission status, timestamps, and `SUBMISSION_EVIDENCE` files are kept.
 - A `completed` planting is read-only for students. Educators and managers can still edit it.
-- An `archived` classroom keeps its activities, submissions, and shared resources, but no longer grants access through step 4 of the authorization rule.
+- An `archived` classroom keeps its members, gardens, activities, and submissions. Students no longer see it.
 - Removing a membership (`status = removed`) keeps the user's past records; their `*_user_id` references remain.
-- Removing an organization membership also ends access through every classroom membership that points at it, because step 4 requires both to be active.
+- Removing an organization membership, or leaving, deletes every classroom membership that points at it.
 
 ---
 
