@@ -75,6 +75,17 @@ export function deletePlantingPhoto(photoId: string) {
 // Adding a photo takes three steps (see "File interface" in docs/api.md): ask the API where to
 // send the file, send it straight to Storage, then ask the API to attach it.
 export async function uploadPlantingPhoto(plantingId: string, photo: PickedPhoto) {
+  const storedFileId = await sendPhotoFile(plantingId, photo);
+
+  await apiRequest(`/plantings/${plantingId}/photos`, {
+    method: "POST",
+    body: { storedFileId },
+  });
+}
+
+// The first two steps: the file is stored for the planting but not attached to anything yet.
+// Returns its storedFileId, for attaching it to the planting or to one of its observations.
+export async function sendPhotoFile(plantingId: string, photo: PickedPhoto) {
   const { storedFileId, uploadUrl } = await apiRequest<{ storedFileId: string; uploadUrl: string }>(
     `/plantings/${plantingId}/photo-uploads`,
     {
@@ -82,13 +93,8 @@ export async function uploadPlantingPhoto(plantingId: string, photo: PickedPhoto
       body: { filename: photo.filename, mediaType: photo.mediaType, byteSize: photo.byteSize },
     },
   );
-
   await sendFile(uploadUrl, photo);
-
-  await apiRequest(`/plantings/${plantingId}/photos`, {
-    method: "POST",
-    body: { storedFileId },
-  });
+  return storedFileId;
 }
 
 async function sendFile(uploadUrl: string, photo: PickedPhoto) {

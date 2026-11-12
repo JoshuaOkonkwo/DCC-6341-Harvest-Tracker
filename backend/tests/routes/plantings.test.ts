@@ -1,6 +1,6 @@
 import express from "express";
 import request from "supertest";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { encodeCursor } from "../../src/lib/pagination.js";
 import { errorHandler } from "../../src/middleware/errorHandler.js";
 
@@ -436,5 +436,66 @@ describe("PATCH /garden-beds/:gardenBedId/planting-positions", () => {
       .send({ moves: [{ plantingId: PLANTING, gridRow: 1, gridColumn: 1 }] });
 
     expect(res.status).toBe(401);
+  });
+});
+
+describe("planting dates", () => {
+  // 9:45 PM on Nov 11 in Atlanta, when it's already Nov 12 in UTC and in the earliest time zone.
+  const NOW = new Date("2026-11-12T02:45:00.000Z");
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    services.createPlanting.mockResolvedValue({ id: PLANTING });
+    services.updatePlanting.mockResolvedValue({ id: PLANTING });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("accepts today somewhere on Earth, so nobody's today is refused", async () => {
+    const res = await request(makeApp("u1"))
+      .post(`/api/v1/garden-beds/${BED}/plantings`)
+      .send({ ...VALID, plantedAt: "2026-11-12T12:00:00.000Z" });
+
+    expect(res.status).toBe(201);
+  });
+
+  it("refuses a day that hasn't come anywhere yet", async () => {
+    const res = await request(makeApp("u1"))
+      .post(`/api/v1/garden-beds/${BED}/plantings`)
+      .send({ ...VALID, plantedAt: "2026-11-13T12:00:00.000Z" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain("plantedAt: Can't be in the future");
+    expect(services.createPlanting).not.toHaveBeenCalled();
+  });
+
+  it("refuses moving a planting's date into the future", async () => {
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/plantings/${PLANTING}`)
+      .send({ plantedAt: "2026-12-01T12:00:00.000Z" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain("plantedAt: Can't be in the future");
+    expect(services.updatePlanting).not.toHaveBeenCalled();
+  });
+
+  it("answers text that isn't a date with 400, not a server error", async () => {
+    const res = await request(makeApp("u1"))
+      .post(`/api/v1/garden-beds/${BED}/plantings`)
+      .send({ ...VALID, plantedAt: "not-a-date" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain("plantedAt");
+  });
+
+  it("still lets other changes through without a date", async () => {
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/plantings/${PLANTING}`)
+      .send({ cropName: "Basil" });
+
+    expect(res.status).toBe(200);
   });
 });

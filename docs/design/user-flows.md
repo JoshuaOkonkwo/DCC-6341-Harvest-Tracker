@@ -71,6 +71,7 @@ Gardens
 | Photo             | No       |
 
 - Missing required fields show inline errors and keep everything already entered.
+- The planting date can't be after today: a planting records what was planted.
 - Success shows a confirmation banner and returns to the bed with the new planting.
 - Deleting a garden or bed asks for confirmation first and removes everything inside it.
 - **Arranging a bed:** plantings wiggle (not under Reduce Motion) and are dragged after a short hold. Tapping a planting and then a cell does the same, and works with a screen reader. Moves wait for Save changes and are sent together, so a swap is one change. If the bed changed meanwhile, nothing is saved: the person is told and starts again from the bed as it is now. Edit details is hidden once something has moved, so leaving for the form never loses moves. Without `edit_planting`, Edit bed opens the details form directly.
@@ -81,12 +82,29 @@ Gardens
 ```text
 Planting detail
 ├── Record harvest     → date, quantity and unit, destination?, notes?, photo? → harvest added
-├── Add observation    → date/time, measurements?, notes?, photo?            → observation added
+├── Add observation    → date/time, measurements?, notes?, photos?           → observation added
 ├── Milestones         → add, mark reached, view upcoming / reached / missed
 └── Growth chart       → choose a metric and time range
 ```
 
 Fields marked `?` are optional. A planting can be harvested any number of times; each harvest is added to its history.
+
+**Add observation** form, opened from Add observation beside the planting's Observations (anyone with `add_observation`):
+
+| Field        | Required                                             |
+| ------------ | ---------------------------------------------------- |
+| Date, time   | Yes, and they start at now                           |
+| Measurements | No. Each has a metric, a value, and a unit, up to 20 |
+| Notes        | No                                                   |
+| Photos       | No, up to 10, and only for those with `upload_photo` |
+
+- An observation needs notes, a measurement, or a photo. A blank measurement row is ignored.
+- Common metrics (height, width, leaf count, stem width, flower count, fruit count) are one-tap rows with their unit filled in. Any other metric is typed.
+- The date and time can't be in the future or before the planting's day. Values are 0 or more, a `count` is a whole number, and a metric appears once.
+- A planting can't be dated after today, but one saved before that rule might be. It can't have observations until its day comes, so the form says so as it opens, rather than refusing each date.
+- Mistakes show next to their field and keep everything entered. Photos are sent first and the observation is saved with them in one request, so it's saved whole or not at all. Trying again doesn't send the photos again.
+- Success goes back to the planting, which says "Observation added." and lists its observations, most recently observed first, with their measurements, notes, and photos.
+- Milestones aren't part of the observation form yet. They are their own records (data-model.md, Milestone), with no API so far.
 
 ## 5. Organizations
 

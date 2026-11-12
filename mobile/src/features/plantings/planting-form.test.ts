@@ -61,6 +61,22 @@ describe("validatePlanting", () => {
     },
   );
 
+  describe("a date after today", () => {
+    const now = new Date(2026, 10, 11, 21, 45);
+
+    it("is refused, since a planting records what was planted", () => {
+      const checked = validatePlanting({ ...VALID, plantedOn: "2026-11-12" }, now);
+
+      expect("errors" in checked && checked.errors.plantedOn).toBe(
+        "Choose a date that isn't in the future.",
+      );
+    });
+
+    it("leaves today allowed, however late it is", () => {
+      expect(validatePlanting({ ...VALID, plantedOn: "2026-11-11" }, now)).toHaveProperty("values");
+    });
+  });
+
   it.each(["0", "0.0", "-1", "abc", "1.", ".5", "1,5", "1e3"])(
     "refuses %s as a quantity",
     (initialQuantity) => {

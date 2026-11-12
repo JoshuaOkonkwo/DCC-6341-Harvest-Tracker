@@ -1,4 +1,4 @@
-import { fromDateText } from "@/lib/date-text";
+import { fromDateText, toDateText } from "@/lib/date-text";
 
 import type { Planting } from "./types";
 
@@ -52,8 +52,9 @@ export function plantedOnFrom(plantedAt: string) {
 }
 
 // Checks what the database requires (see docs/data-model.md), written as words that say how to fix
-// each one. Lengths are counted after trimming.
-export function validatePlanting(input: PlantingFields): Validated {
+// each one. Lengths are counted after trimming. A planting records what was planted, so its date
+// can't be after today.
+export function validatePlanting(input: PlantingFields, now = new Date()): Validated {
   const cropName = input.cropName.trim();
   const variety = input.variety.trim();
   const plantedOn = input.plantedOn.trim();
@@ -74,6 +75,8 @@ export function validatePlanting(input: PlantingFields): Validated {
   if (plantedOn === "") errors.plantedOn = "Enter the date it was planted.";
   else if (!fromDateText(plantedOn)) {
     errors.plantedOn = "Enter a real date as YYYY-MM-DD, for example 2026-03-15.";
+  } else if (plantedOn > toDateText(now)) {
+    errors.plantedOn = "Choose a date that isn't in the future.";
   }
 
   if (initialQuantity === "") errors.initialQuantity = "Enter how much was planted.";
