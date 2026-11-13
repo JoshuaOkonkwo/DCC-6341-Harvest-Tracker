@@ -162,6 +162,13 @@
       "when": 1794421305827,
       "tag": "0022_add-observation-photos",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794603569874,
+      "tag": "0023_create-harvest-table",
+      "breakpoints": true
     }
   ]
 }
