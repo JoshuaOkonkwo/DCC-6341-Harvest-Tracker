@@ -1,6 +1,8 @@
 // The standard units for how much was planted, grouped as the form shows them. Anything else is a
 // custom unit, typed in the unit picker. Units are plain text (see docs/data-model.md).
-export const UNIT_GROUPS: { label: string; units: string[] }[] = [
+export type UnitGroup = { label: string; units: string[] };
+
+export const UNIT_GROUPS: UnitGroup[] = [
   { label: "Count", units: ["seeds", "plants"] },
   { label: "Length", units: ["row ft", "row m"] },
   { label: "Weight", units: ["g", "kg", "oz", "lb"] },
@@ -15,6 +17,8 @@ export function sameUnit(a: string, b: string) {
   return normalize(a) === normalize(b);
 }
 
-export function isStandardUnit(unit: string) {
-  return UNIT_GROUPS.some((group) => group.units.some((standard) => sameUnit(standard, unit)));
+// Whether the unit is one of the groups' chips. The groups are the planting units unless others are
+// given, such as a harvest's.
+export function isStandardUnit(unit: string, groups: UnitGroup[] = UNIT_GROUPS) {
+  return groups.some((group) => group.units.some((standard) => sameUnit(standard, unit)));
 }

@@ -13,29 +13,39 @@ import { useResource } from "@/hooks/use-resource";
 
 import { MAX_UNIT_LENGTH } from "./planting-form";
 import { getRecentUnits, rememberUnit } from "./recent-units";
-import { isStandardUnit, sameUnit, UNIT_GROUPS } from "./units";
+import { isStandardUnit, sameUnit, UNIT_GROUPS, type UnitGroup } from "./units";
 import { listUsedUnits, type UsedUnit } from "./units-api";
 
 type UnitFieldProps = {
-  // The bed the planting is in, to suggest units already used in its garden.
-  gardenBedId: string;
+  // The bed the planting is in, to suggest units already used on plantings in its garden. Left out
+  // where those units don't apply, such as a harvest's yield.
+  gardenBedId?: string;
   value: string;
   onChange: (unit: string) => void;
   error?: string;
+  // The standard units shown as chips. The planting units unless others are given.
+  groups?: UnitGroup[];
 };
 
-// The unit for how much was planted. The standard units are chips in labeled rows. Anything else
-// is chosen from "Other unit…", which lists units used on this phone and in this garden and lets a
-// new one be typed. A custom unit, once chosen, shows as its own chip that can be cleared.
-export function UnitField({ gardenBedId, value, onChange, error }: UnitFieldProps) {
+// A unit, such as for how much was planted. The standard units are chips in labeled rows. Anything
+// else is chosen from "Other unit…", which lists units used on this phone (and, given a bed, in its
+// garden) and lets a new one be typed. A custom unit, once chosen, shows as its own chip that can be
+// cleared.
+export function UnitField({
+  gardenBedId,
+  value,
+  onChange,
+  error,
+  groups = UNIT_GROUPS,
+}: UnitFieldProps) {
   const [picking, setPicking] = useState(false);
-  const custom = value.trim() !== "" && !isStandardUnit(value) ? value.trim() : undefined;
+  const custom = value.trim() !== "" && !isStandardUnit(value, groups) ? value.trim() : undefined;
 
   return (
     <View style={styles.field}>
       <Text style={styles.label}>Unit</Text>
       <View accessibilityRole="radiogroup" accessibilityLabel="Unit" style={styles.groups}>
-        {UNIT_GROUPS.map((group) => (
+        {groups.map((group) => (
           <View key={group.label} style={styles.group}>
             <Text style={styles.groupLabel}>{group.label}</Text>
             <View style={styles.chips}>
@@ -86,6 +96,7 @@ export function UnitField({ gardenBedId, value, onChange, error }: UnitFieldProp
       {picking ? (
         <UnitSheet
           gardenBedId={gardenBedId}
+          groups={groups}
           onPick={(unit) => {
             onChange(unit);
             void rememberUnit(unit);
@@ -99,17 +110,21 @@ export function UnitField({ gardenBedId, value, onChange, error }: UnitFieldProp
 }
 
 type UnitSheetProps = {
-  gardenBedId: string;
+  gardenBedId?: string;
+  groups: UnitGroup[];
   onPick: (unit: string) => void;
   onClose: () => void;
 };
 
 // Mounted only while open, so the units used in the garden are loaded the first time someone
 // actually looks for one.
-function UnitSheet({ gardenBedId, onPick, onClose }: UnitSheetProps) {
+function UnitSheet({ gardenBedId, groups, onPick, onClose }: UnitSheetProps) {
   const [search, setSearch] = useState("");
   const [recents, setRecents] = useState<string[]>([]);
-  const loadUsed = useCallback(() => listUsedUnits(gardenBedId), [gardenBedId]);
+  const loadUsed = useCallback(
+    () => (gardenBedId ? listUsedUnits(gardenBedId) : Promise.resolve(NO_USED_UNITS)),
+    [gardenBedId],
+  );
   const used = useResource(loadUsed);
 
   useEffect(() => {
@@ -125,7 +140,7 @@ function UnitSheet({ gardenBedId, onPick, onClose }: UnitSheetProps) {
   const typed = search.trim();
   // Standard units have their own chips, so only custom ones are listed here.
   const matches = (unit: string) =>
-    !isStandardUnit(unit) &&
+    !isStandardUnit(unit, groups) &&
     (typed === "" || unit.toLocaleLowerCase().includes(typed.toLocaleLowerCase()));
   const shownRecents = recents.filter(matches);
   const shownGarden = (used.data?.thisGarden ?? []).filter((item) => matches(item.unit));
@@ -183,6 +198,8 @@ function UnitSheet({ gardenBedId, onPick, onClose }: UnitSheetProps) {
     </Sheet>
   );
 }
+
+const NO_USED_UNITS = { thisGarden: [], elsewhere: [] };
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
