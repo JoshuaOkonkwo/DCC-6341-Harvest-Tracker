@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LinkCard } from "@/components/ui/link-card";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -23,6 +24,7 @@ import { Pill } from "@/components/ui/pill";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
+import { ClassesSection } from "@/features/classrooms/classes-section";
 import { listGardens } from "@/features/gardens/api";
 import { organizationFlashKey, useFlash } from "@/hooks/use-flash";
 import { usePagedResource } from "@/hooks/use-paged-resource";
@@ -56,6 +58,8 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
   const gardens = usePagedResource(loadGardens);
 
   const flash = useFlash(organizationFlashKey(organizationId));
+  // An educational organization's page has its gardens and its classes, one at a time.
+  const [tab, setTab] = useState<"gardens" | "classes">("gardens");
 
   const { reload: reloadOrganization } = organization;
   const { reload: reloadGardens } = gardens;
@@ -114,6 +118,7 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
   }
 
   const org = organization.data;
+  const educational = org.organizationType === "educational";
   const canManage = org.capabilities.includes("manage_members");
   const canCreateGardens = org.capabilities.includes("create_garden");
   const showDetails = () => router.push(`/organizations/${organizationId}/details`);
@@ -168,20 +173,43 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
             </LinkCard>
           ) : null}
 
-          <SectionHeader
-            title="Gardens"
-            action={
-              canCreateGardens && gardens.items && gardens.items.length > 0
-                ? { label: "New", accessibilityLabel: "Create garden", onPress: createGarden }
-                : undefined
-            }
-          />
-          <Gardens
-            gardens={gardens}
-            canCreate={canCreateGardens}
-            onCreate={createGarden}
-            onOpen={(gardenId) => router.push(`/gardens/${gardenId}`)}
-          />
+          {educational ? (
+            <View accessibilityRole="radiogroup" style={styles.tabs}>
+              <Chip
+                label="Gardens"
+                role="radio"
+                selected={tab === "gardens"}
+                onPress={() => setTab("gardens")}
+              />
+              <Chip
+                label="Classes"
+                role="radio"
+                selected={tab === "classes"}
+                onPress={() => setTab("classes")}
+              />
+            </View>
+          ) : null}
+
+          {educational && tab === "classes" ? (
+            <ClassesSection organizationId={organizationId} capabilities={org.capabilities} />
+          ) : (
+            <>
+              <SectionHeader
+                title="Gardens"
+                action={
+                  canCreateGardens && gardens.items && gardens.items.length > 0
+                    ? { label: "New", accessibilityLabel: "Create garden", onPress: createGarden }
+                    : undefined
+                }
+              />
+              <Gardens
+                gardens={gardens}
+                canCreate={canCreateGardens}
+                onCreate={createGarden}
+                onOpen={(gardenId) => router.push(`/gardens/${gardenId}`)}
+              />
+            </>
+          )}
         </View>
       </Animated.ScrollView>
 
@@ -300,6 +328,7 @@ const styles = StyleSheet.create({
   more: { color: Palette.actionGreen, fontSize: 14, fontWeight: "600" },
   nudgeTitle: { color: Palette.forest, fontSize: 14, fontWeight: "700" },
   nudgeText: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19 },
+  tabs: { flexDirection: "row", gap: 8, marginTop: 4 },
   empty: { gap: 12 },
   emptyText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   gardenName: { color: Palette.forest, fontSize: 16, fontWeight: "700" },

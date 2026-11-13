@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
+import * as classroomsApi from "@/features/classrooms/api";
 import * as gardensApi from "@/features/gardens/api";
 import type { Garden } from "@/features/gardens/types";
 import { takeFlash } from "@/hooks/use-flash";
@@ -12,6 +13,7 @@ import type { OrganizationView } from "./types";
 
 jest.mock("./api");
 jest.mock("@/features/gardens/api");
+jest.mock("@/features/classrooms/api");
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
@@ -329,5 +331,32 @@ describe("after joining", () => {
       await screen.findByText("There aren't any gardens here that you can see yet."),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Create garden" })).toBeNull();
+  });
+});
+
+describe("an educational organization's page", () => {
+  it("switches between its gardens and its classes", async () => {
+    listGardens.mockResolvedValue({ items: [], nextCursor: null });
+    jest.mocked(classroomsApi.listClassrooms).mockResolvedValue({ items: [], nextCursor: null });
+    getOrganization.mockResolvedValue(view({ organizationType: "educational" }));
+
+    await render(<OrganizationScreen organizationId="o-1" />);
+    await fireEvent.press(await screen.findByRole("radio", { name: "Classes" }));
+
+    expect(await screen.findByText("You're not in any classes yet.")).toBeTruthy();
+    expect(classroomsApi.listClassrooms).toHaveBeenCalledWith("o-1", {
+      scope: "mine",
+      cursor: undefined,
+    });
+  });
+
+  it("isn't offered to a standard organization", async () => {
+    listGardens.mockResolvedValue({ items: [], nextCursor: null });
+    getOrganization.mockResolvedValue(view());
+
+    await render(<OrganizationScreen organizationId="o-1" />);
+
+    await screen.findByText("Gardens");
+    expect(screen.queryByRole("radio", { name: "Classes" })).toBeNull();
   });
 });
