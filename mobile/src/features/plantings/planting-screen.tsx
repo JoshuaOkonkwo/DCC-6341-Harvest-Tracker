@@ -18,6 +18,8 @@ import { useAction } from "@/hooks/use-action";
 import { bedFlashKey, leaveFlash, plantingFlashKey, useFlash } from "@/hooks/use-flash";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
+import { canChangeHarvest } from "@/features/harvests/harvest-form";
+import { PlantingHarvests } from "@/features/harvests/planting-harvests";
 import { PlantingObservations } from "@/features/observations/planting-observations";
 
 import { AddPhoto } from "./add-photo";
@@ -26,9 +28,9 @@ import { formatPlantedOn, plantingTitle, quantityLabel } from "./format";
 import { PlantingPhotos } from "./planting-photos";
 
 // One planting, for everyone who can see it: what was planted, when and how much, its notes, its
-// observations, and its photos. Editing and deleting it take edit_planting, adding an observation
-// takes add_observation, and adding a photo takes upload_photo; each is left out for people without
-// it. The API refuses them anyway.
+// harvests, its observations, and its photos. Editing and deleting it take edit_planting, recording
+// a harvest takes add_harvest (and changing one, edit_planting or having recorded it), adding an observation takes add_observation, and adding a photo takes
+// upload_photo; each is left out for people without it. The API refuses them anyway.
 export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const router = useRouter();
   const { session } = useAuth();
@@ -62,6 +64,7 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const canEdit = shown.capabilities.includes("edit_planting");
   const canAddPhotos = shown.capabilities.includes("upload_photo");
   const canAddObservations = shown.capabilities.includes("add_observation");
+  const canAddHarvests = shown.capabilities.includes("add_harvest");
   const userId = session?.user.id;
 
   // Back to the bed, which says the planting is gone. A planting opened without its bed underneath
@@ -142,7 +145,7 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
       {confirmingDelete ? (
         <Card>
           <ConfirmPanel
-            question={`Delete ${plantingTitle(shown)}? This also deletes its photos, and it can't be undone.`}
+            question={`Delete ${plantingTitle(shown)}? This also deletes its harvests, observations, and photos, and it can't be undone.`}
             confirmLabel="Yes, delete"
             confirmAccessibilityLabel={`Yes, delete ${shown.cropName}`}
             cancelAccessibilityLabel={`Cancel deleting ${shown.cropName}`}
@@ -153,6 +156,24 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
           {deleting.error ? <ErrorNote message={deleting.error} /> : null}
         </Card>
       ) : null}
+
+      <SectionHeader
+        title="Harvests"
+        action={
+          canAddHarvests
+            ? {
+                label: "Record harvest",
+                accessibilityLabel: "Record harvest",
+                onPress: () => router.push(`/plantings/${plantingId}/harvests/new`),
+              }
+            : undefined
+        }
+      />
+      <PlantingHarvests
+        plantingId={plantingId}
+        canChange={(harvest) => canChangeHarvest(harvest, shown.capabilities, userId)}
+        onEdit={(harvest) => router.push(`/harvests/${harvest.id}/edit`)}
+      />
 
       <SectionHeader
         title="Observations"
