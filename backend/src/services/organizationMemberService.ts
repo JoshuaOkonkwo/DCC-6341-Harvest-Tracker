@@ -1,5 +1,6 @@
 import { httpError } from "../lib/httpError.js";
 import { inTransaction, type Executor } from "../repositories/executor.js";
+import { deleteClassroomMembershipsForMember } from "../repositories/classroomRepository.js";
 import { deleteGardenPermissionsForMembership } from "../repositories/gardenPermissionRepository.js";
 import {
   countMembershipsTowardLimit,
@@ -205,6 +206,8 @@ export async function transferOwnership(
 
 async function endMembership(tx: Executor, organizationId: string, membershipId: string) {
   await updateMembershipStatus(tx, organizationId, membershipId, "removed");
-  // Otherwise an old exception would come back if the member is reinstated or joins again.
+  // Otherwise an old exception would come back if the member is reinstated or joins again. Their
+  // classes go too, so coming back doesn't put them back in a class.
   await deleteGardenPermissionsForMembership(tx, membershipId);
+  await deleteClassroomMembershipsForMember(tx, membershipId);
 }

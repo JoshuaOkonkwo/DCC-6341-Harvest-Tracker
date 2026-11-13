@@ -13,3 +13,19 @@ export const gridSizeField = z.int().min(1).max(MAX_GRID_SIZE);
 // A row or column of the grid, counted from 1. Whether it fits the garden's grid is checked against
 // the garden, not here.
 export const gridPositionField = z.int().min(1);
+
+// A class's card colour. The app keeps the same list (mobile/src/features/classrooms/colors.ts).
+export const CLASSROOM_COLORS = [
+  "green",
+  "teal",
+  "blue",
+  "indigo",
+  "plum",
+  "rose",
+  "amber",
+  "slate",
+] as const;
+export const classroomColorField = z.enum(CLASSROOM_COLORS);
+
+// A class's section, such as "Period 2".
+export const sectionLabelField = z.string().trim().min(1).max(50);
