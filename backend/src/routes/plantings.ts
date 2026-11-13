@@ -1,7 +1,13 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
-import { gridPositionField, nameField } from "../lib/fieldRules.js";
+import {
+  gridPositionField,
+  nameField,
+  pastDayField,
+  positiveAmountField,
+  unitField,
+} from "../lib/fieldRules.js";
 import { pageOf, parseBody, parseId, parsePage } from "../lib/requestInput.js";
 import { requireSomeField } from "../lib/validation.js";
 import {
@@ -22,32 +28,10 @@ import {
 const emptyAsNull = (value: string) => (value === "" ? null : value);
 const variety = z.string().trim().max(100).transform(emptyAsNull);
 const notes = z.string().trim().max(2000).transform(emptyAsNull);
-// The earliest time zone (UTC+14) is the first to reach each new day.
-const EARLIEST_OFFSET_MS = 14 * 60 * 60 * 1000;
-
-// Today somewhere on Earth, as "YYYY-MM-DD": the day in the earliest time zone.
-function latestToday() {
-  return new Date(Date.now() + EARLIEST_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-// A date-time with a time zone, such as "2026-03-15T12:00:00.000Z". The day is what matters (the app
-// sends noon UTC), and it can't be after today, since a planting records what was planted. Today is
-// counted in the earliest time zone, so nobody's today is refused. Zod runs this check even when the
-// text failed the date-time check, so text that isn't a date is left to that check's error.
-function notAfterToday(value: string) {
-  const time = Date.parse(value);
-  return Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) <= latestToday();
-}
-
-const plantedAt = z.iso.datetime({ offset: true }).refine(notAfterToday, "Can't be in the future");
-// Kept as text so the amount is stored exactly, such as "6" or "2.5".
-const initialQuantity = z
-  .string()
-  .trim()
-  .max(20)
-  .regex(/^\d+(\.\d+)?$/, "Must be a number such as 6 or 2.5")
-  .refine((value) => Number(value) > 0, "Must be greater than 0");
-const initialQuantityUnit = z.string().trim().min(1).max(50);
+// A planting records what was planted, so its day can't be after today.
+const plantedAt = pastDayField;
+const initialQuantity = positiveAmountField;
+const initialQuantityUnit = unitField;
 
 const createPlantingBody = z.strictObject({
   cropName: nameField,
