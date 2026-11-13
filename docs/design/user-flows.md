@@ -89,6 +89,22 @@ Planting detail
 
 Fields marked `?` are optional. A planting can be harvested any number of times; each harvest is added to its history.
 
+**Record harvest** form, opened from Record harvest beside the planting's Harvests (anyone with `add_harvest`, including on a finished planting):
+
+| Field           | Required                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| Date harvested  | Yes, and it starts at today                                                                      |
+| Amount and unit | Yes. Units are weight (g, kg, oz, lb) or count (items, bunches, heads) chips, or any other typed |
+| Where it went   | No. Free text, with one-tap suggestions: Cafeteria, Taken home, Donated, Sold, Composted         |
+| Notes           | No                                                                                               |
+| Photos          | No, up to 10, and only for those with `upload_photo`                                             |
+
+- The date can't be in the future or before the planting's day. The amount is a number greater than 0.
+- Mistakes show next to their field and keep everything entered. Photos are sent first and the harvest is saved with them in one request, so it's saved whole or not at all. Trying again doesn't send the photos again.
+- Success goes back to the planting, which says "Harvest recorded." and lists its harvests, most recently harvested first, with their amount, where they went, notes, and photos.
+- Each harvest in the list has **Edit** and **Delete** for anyone with `edit_planting`, and for whoever recorded it while they still have `add_harvest`. Edit opens the same form filled in, with Save changes; only what changed is sent, and it says "Changes saved." Its photos are listed below the form, each deletable after a confirmation (by `edit_planting`, or whoever added it). Photos can't be added to a harvest once it's recorded.
+- Delete asks for confirmation inside the harvest's card, then removes it and its photos and says "Harvest deleted."
+
 **Add observation** form, opened from Add observation beside the planting's Observations (anyone with `add_observation`):
 
 | Field        | Required                                             |

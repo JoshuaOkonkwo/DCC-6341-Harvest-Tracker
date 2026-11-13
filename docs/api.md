@@ -53,7 +53,7 @@ Expected route groups:
 - `/organization-members` and `/organization-invites` — one membership or invite by id
 - `/classrooms` — classrooms, activities, and submissions
 - `/gardens` and `/garden-beds` — gardens, beds, plantings, observations, milestones, harvests, and who can access a garden
-- `/plantings`, `/photos`, and `/observations` — one planting, photo, or observation by id, and a planting's photos and observations
+- `/plantings`, `/photos`, `/observations`, and `/harvests` — one planting, photo, observation, or harvest by id, and a planting's photos, observations, and harvests
 - `/files` — signed file transfers
 - `/reports` — imports and exports
 
@@ -325,7 +325,7 @@ A planting is one crop or batch in one bed. Access comes from the bed's garden, 
 | `GET /api/v1/plantings/:plantingId` | One planting | `view` |
 | `PATCH /api/v1/plantings/:plantingId` | Changes a planting, moves it, or finishes or reopens it | `edit_planting` |
 | `PATCH /api/v1/garden-beds/:gardenBedId/planting-positions` | Body `{ "moves": [...], "expectedPositions": [...] }` moves several plantings at once, up to 169. Both arrays contain `{ "plantingId", "gridRow", "gridColumn" }`. Returns the bed's unfinished plantings | `edit_planting` |
-| `DELETE /api/v1/plantings/:plantingId` | Deletes a planting, its photos, and their files (`204`) | `edit_planting` |
+| `DELETE /api/v1/plantings/:plantingId` | Deletes a planting, its observations, harvests, photos, and their files (`204`) | `edit_planting` |
 | `GET /api/v1/garden-beds/:gardenBedId/units` | Units already used for planting quantities, to suggest | `view` |
 
 Add a planting with a body like this (unknown fields are rejected):
@@ -448,7 +448,7 @@ An observation needs notes, a measurement, or a photo.
 
 To include photos, upload each file first with steps 1 and 2 of [Planting photos](#planting-photos) (`POST /plantings/:plantingId/photo-uploads`, then `PUT` the file), then send their `storedFileId`s here instead of step 3. A file can be attached once, to the planting or to one observation.
 
-An observation comes back as `id`, `plantingId`, `observedAt`, `notes`, `recordedByUserId`, `createdAt`, `updatedAt`, `measurements`, each `{ "id", "metricName", "value", "unit" }` in metric name order, and `photos`, each `{ "id", "caption", "createdAt", "mediaType", "uploadedByUserId", "url" }`, oldest first. `url` is a view link that lasts 15 minutes, or `null` if Storage can't find the file. Recording one answers with the same shape. The list is `{ "items": [...], "nextCursor": "..." | null }` with `?limit=` (1 to 100, default 20) and `?cursor=`.
+An observation comes back as `id`, `plantingId`, `observedAt`, `notes`, `recordedByUserId`, `createdAt`, `updatedAt`, `measurements`, each `{ "id", "metricName", "value", "unit" }` in metric name order, and `photos`, each `{ "id", "caption", "createdAt", "mediaType", "uploadedByUserId", "url" }`, oldest first. `url` is a view link that lasts 15 minutes, or `null` if Storage can't find the file. Recording or changing one answers with the same shape. The list is `{ "items": [...], "nextCursor": "..." | null }` with `?limit=` (1 to 100, default 20) and `?cursor=`.
 
 Rules these endpoints enforce:
 
@@ -459,6 +459,61 @@ Rules these endpoints enforce:
 - An observation's photos don't appear in `GET /plantings/:plantingId/photos`. `DELETE /photos/:photoId` deletes them, with the same rule as planting photos. Deleting the planting, bed or garden removes their files.
 
 Other responses: `400` for an invalid body, query, cursor, or id, with a message naming each invalid field (for example `measurements.0.value`), and `401` for a missing or invalid access token.
+
+### Harvests
+
+A harvest is one harvesting event for a planting: the day, how much was collected, and optionally where it went, notes, and photos. A planting can be harvested any number of times, and a harvest doesn't end it. Access comes from the planting's garden.
+
+| Endpoint | What it does | Needs |
+| --- | --- | --- |
+| `POST /api/v1/plantings/:plantingId/harvests` | Records a harvest with its photos together (`201`), with the caller as `recordedByUserId` | `add_harvest`, and `upload_photo` to include photos |
+| `GET /api/v1/plantings/:plantingId/harvests` | Lists the planting's harvests, most recently harvested first | `view` |
+| `GET /api/v1/harvests/:harvestId` | One harvest | `view` |
+| `PATCH /api/v1/harvests/:harvestId` | Changes a harvest's date, amount, unit, destination, or notes | `edit_planting`, or having recorded it while holding `add_harvest` |
+| `DELETE /api/v1/harvests/:harvestId` | Deletes a harvest, its photos, and their files (`204`) | The same |
+
+There is no capability of its own for changing a harvest. It follows the rule for photos: anyone who can edit plantings can fix any harvest, and whoever recorded one can fix their own while they can still record harvests.
+
+Record one with a body like this (unknown fields are rejected):
+
+```json
+{
+  "harvestedAt": "2026-06-10T12:00:00.000Z",
+  "yieldQuantity": "3",
+  "yieldUnit": "lb",
+  "destination": "Cafeteria",
+  "notes": "First pick",
+  "photos": [{ "storedFileId": "3f1c…", "caption": "Full basket" }]
+}
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `harvestedAt` | yes | An ISO 8601 date-time with a time zone offset. Its day is the harvest's date: the app sends noon UTC, as for `plantedAt`. Not after today in the earliest time zone (UTC+14), and not before the planting's day |
+| `yieldQuantity` | yes | A string holding a number greater than 0, such as `"3"` or `"2.5"`, up to 20 characters, stored exactly |
+| `yieldUnit` | yes | 1 to 50 characters, whitespace trimmed. Standard and custom units are both allowed; see [Units](data-model.md#units) |
+| `destination` | no | Where the harvest went, such as `"Cafeteria"` or `"Donated"`. Free text, up to 100 characters. Empty is stored as none. The app offers common ones as suggestions |
+| `notes` | no | Up to 2000 characters. Empty is stored as none |
+| `photos` | no | Up to 10. Defaults to none. The same shape and rules as an observation's `photos` |
+
+To include photos, upload each file first with steps 1 and 2 of [Planting photos](#planting-photos), then send their `storedFileId`s here. A file can be attached once, to the planting, to one observation, or to one harvest.
+
+`PATCH` sends only the fields to change, and at least one: `harvestedAt`, `yieldQuantity`, `yieldUnit`, `destination`, and `notes`, with the same rules as when recording. `destination: null` and `notes: null` clear them. It can't change `photos`, the planting, or who recorded it: delete a photo with `DELETE /photos/:photoId`, and record a new harvest to add one.
+
+A harvest comes back as `id`, `plantingId`, `harvestedAt`, `yieldQuantity`, `yieldUnit`, `destination`, `notes`, `recordedByUserId`, `createdAt`, `updatedAt`, and `photos`, each `{ "id", "caption", "createdAt", "mediaType", "uploadedByUserId", "url" }`, oldest first. `url` is a view link that lasts 15 minutes, or `null` if Storage can't find the file. Recording or changing one answers with the same shape. The list is `{ "items": [...], "nextCursor": "..." | null }` with `?limit=` (1 to 100, default 20) and `?cursor=`.
+
+Rules these endpoints enforce:
+
+- A caller who can't see the planting or harvest gets `404`, the same as for one that doesn't exist. A caller who can see it but lacks `add_harvest`, or `upload_photo` when sending photos, gets `403`. Access is checked first, so the other rules reveal nothing about a hidden planting.
+- A finished (`completed`) planting can still be harvested, since the last pick is often recorded after the crop is marked finished.
+- Photos follow the same rules as an observation's photos: only the person who started an upload can attach it, and only on the planting it was started for (anyone else gets `404`); a file that hasn't arrived, or is already attached, gets `409`; a file that doesn't match its declared size or type gets `400` and is removed.
+- The harvest and its photos are saved together or not at all.
+- A caller who can see a harvest but may not change it gets `403` for `PATCH` and `DELETE`. Someone who recorded a harvest and then lost `add_harvest` (a role change or garden override) can no longer change it, unless they have `edit_planting`.
+- A changed date must still be on or after the planting's day. A change that breaks any rule changes nothing.
+- Deleting a harvest removes its photos and their Storage files. If Storage fails, the harvest is kept and the delete can be retried. The planting and its other harvests aren't touched.
+- A harvest's photos don't appear in `GET /plantings/:plantingId/photos`. `DELETE /photos/:photoId` deletes them, with the same rule as planting photos. Deleting the planting, bed or garden removes the harvests and their files.
+
+Other responses: `400` for an invalid body, query, cursor, or id, with a message naming each invalid field (for example `yieldQuantity`), and `401` for a missing or invalid access token.
 
 ### Members, invites, and garden access
 

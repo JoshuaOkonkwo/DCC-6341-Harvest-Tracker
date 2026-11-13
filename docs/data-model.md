@@ -748,7 +748,17 @@ created_at
 updated_at
 ```
 
-A harvest records only the amount collected. One-time crops (carrots) work the same way as repeat crops: record each harvest, then mark the planting `completed`.
+A harvest records only the amount collected. One-time crops (carrots) work the same way as repeat crops: record each harvest, then mark the planting `completed`. A `completed` planting can still be harvested, so the last pick can be recorded after it is marked finished.
+
+- `harvested_at` is a calendar day, stored at noon UTC like `PLANTING.planted_at`. It can't be after today or before the planting's day; the API checks this.
+- `destination` is free text, such as "Cafeteria" or "Donated". The app offers common destinations as suggestions.
+- `yield_quantity` and `yield_unit` follow [Units](#units): the value is stored exactly, and any unit is allowed.
+
+The database enforces these rules:
+
+- `yield_quantity` is greater than 0.
+- `yield_unit` is not empty or only whitespace.
+- Deleting the planting deletes its harvests.
 
 ```text
 PLANTING --- produces === HARVEST
@@ -800,9 +810,9 @@ created_at
 
 **Constraint:** exactly one of `planting_id`, `growth_observation_id`, and `harvest_id` is set. The uploader is `STORED_FILE.uploaded_by_user_id`.
 
-`planting_id` and `growth_observation_id` exist so far, and the database enforces that exactly one of them is set. `harvest_id` arrives with the harvest table, and joins the constraint then. Deleting the observation deletes its photos.
+The database enforces that exactly one of the three is set. Deleting the observation or harvest deletes its photos.
 
-A stored file with no photo pointing at it is a pending upload. A photo's file is stored at `plantings/<planting_id>/<random id>.<extension>`, so a pending file can still be traced to its planting. An observation's photo is stored under its observation's planting the same way, so deleting a planting, bed or garden finds every file to remove.
+A stored file with no photo pointing at it is a pending upload. A photo's file is stored at `plantings/<planting_id>/<random id>.<extension>`, so a pending file can still be traced to its planting. An observation's or harvest's photo is stored under its planting the same way, so deleting a planting, bed or garden finds every file to remove.
 
 ```text
 STORED_FILE --- backs === PHOTO
