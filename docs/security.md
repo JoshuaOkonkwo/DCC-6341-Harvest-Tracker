@@ -34,7 +34,11 @@ Access to organization gardens is decided by roles and capabilities, defined in 
 
 ### Classrooms
 
-Students reach garden resources only through resources explicitly shared with their classroom. Being a student never opens the organization's other gardens.
+A class groups people and gardens; it never gives anyone access to a garden. Access still comes only from organization roles and garden overrides, so a student who should record in a class's garden needs a role or an override that allows it.
+
+- A class's students, and later their work, are visible only to the class's educators and to Managers. Other teachers can see a class's details, educators, and gardens, but not its students.
+- An educator acts as one only while their organization role can teach, checked on every request.
+- Leaving or being removed from an organization takes a person out of all its classes.
 
 ### Hiding private resources
 

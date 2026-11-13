@@ -51,7 +51,7 @@ Expected route groups:
 - `/me` — the authenticated user's profile and dashboard
 - `/organizations` — organizations, and their members and invites
 - `/organization-members` and `/organization-invites` — one membership or invite by id
-- `/classrooms` — classrooms, activities, and submissions
+- `/classrooms` and `/classroom-members` — classes, their members and gardens, and later their activities and submissions
 - `/gardens` and `/garden-beds` — gardens, beds, plantings, observations, milestones, harvests, and who can access a garden
 - `/plantings`, `/photos`, and `/observations` — one planting, photo, or observation by id, and a planting's photos and observations
 - `/files` — signed file transfers
@@ -560,6 +560,70 @@ harvesttracker-d6ht://invites/<token>
 - Someone signed out is asked to sign in first, then brought back to the invite.
 
 Other responses: `400` for an invalid body or query (the message names each invalid field), an invalid id (a short message), or an invalid cursor. `401` for a missing or invalid access token. `404` for an unknown membership, invite, or garden, and for callers who aren't active members of the organization that owns it: they get the same message either way. `409` for the conflicts above.
+
+### Classrooms
+
+Classes in an educational organization. A class groups people (its **educators** and **students**) and the organization's gardens it uses. It never changes anyone's access to a garden: that still comes from organization roles and garden overrides (see [Members, invites, and garden access](#members-invites-and-garden-access)). Every endpoint requires authentication.
+
+Who can do what:
+
+- **Managers** (`manage_classrooms`, and the owner) create and delete classes, choose their educators, and choose their gardens. They can also do everything an educator can, in every class.
+- **A class's educators** edit it, archive it or bring it back, and add and remove its students. An educator acts as one only while their organization role has `teach_classes` (Manager or Contributor), so moving a teacher to Viewer takes effect on their next request.
+- **People who can teach** (`teach_classes`) can see every class: its details, educators, and gardens, but not its students.
+- **Students** see their own active classes, with their educators and gardens, and nothing else.
+- Anyone else, including a Viewer in no class, is told a class doesn't exist (`404` "Classroom not found."), the same as for one that doesn't.
+
+| Endpoint | What it does | Who |
+| --- | --- | --- |
+| `POST /api/v1/organizations/:organizationId/classrooms` | Creates a class (`201`). The caller becomes its first educator. `409` in a standard organization | Managers |
+| `GET /api/v1/organizations/:organizationId/classrooms?scope=` | Lists classes, oldest first, in pages. `mine` (the default): active classes the caller is in. `all`: every active class. `archived`: every archived class | `mine`: any member. `all` and `archived`: `teach_classes`, otherwise `403` |
+| `GET /api/v1/classrooms/:classroomId` | One class, with `actions` | Anyone who can see it |
+| `PATCH /api/v1/classrooms/:classroomId` | Changes any of `name`, `sectionLabel`, `description`, `color`, `status` (`active` or `archived`). At least one; `null` clears the section or description | Its educators, Managers |
+| `DELETE /api/v1/classrooms/:classroomId` | Deletes the class, its memberships, and its garden list (`204`). Garden records stay | Managers |
+| `GET /api/v1/classrooms/:classroomId/members?role=` | The class's `educator`s or `student`s, oldest first, in pages: `{ id, organizationMembershipId, userId, firstName, lastName, role }` | Educators: anyone who can see the class. Students: its educators and Managers |
+| `GET /api/v1/classrooms/:classroomId/candidates?role=` | Active members of the organization who aren't in the class, for choosing people to add: `{ organizationMembershipId, userId, firstName, lastName, roleName }`. For `educator`, only those who can teach | Whoever may add that role |
+| `POST /api/v1/classrooms/:classroomId/members` | Body `{ "role", "organizationMembershipIds": [...] }` (1 to 100) adds people (`201`, `{ "added": n }`). People already in the class are skipped | Students: its educators, Managers. Educators: Managers |
+| `DELETE /api/v1/classroom-members/:classroomMembershipId` | Takes the person out of the class (`204`) | A student: its educators, Managers. An educator: Managers |
+| `GET /api/v1/classrooms/:classroomId/gardens` | The class's gardens that the caller can view, by name, in one page: `{ id, name, description }`. Its educators and Managers also get `studentsWhoCantRecord`: how many of its students can't add observations there | Anyone who can see the class |
+| `POST /api/v1/classrooms/:classroomId/gardens` | Body `{ "gardenIds": [...] }` (1 to 100) adds gardens of the class's organization (`204`). Gardens already on the class are skipped | Managers |
+| `DELETE /api/v1/classrooms/:classroomId/gardens/:gardenId` | Takes the garden off the class (`204`) | Managers |
+
+A class looks like this. `myRole` is the caller's place in it (`educator`, `student`, or `null`), and `actions` lists what the caller may do (`edit`, `archive`, `delete`, `view_students`, `manage_students`, `manage_educators`, `manage_gardens`). The list endpoint returns the same, without `actions`.
+
+```json
+{
+  "id": "…",
+  "organizationId": "…",
+  "name": "Biology",
+  "sectionLabel": "Period 2",
+  "description": null,
+  "color": "green",
+  "status": "active",
+  "archivedAt": null,
+  "createdAt": "…",
+  "updatedAt": "…",
+  "educators": [{ "userId": "…", "firstName": "Maya", "lastName": "Lopez" }],
+  "studentCount": 24,
+  "myRole": "educator",
+  "actions": ["edit", "archive", "view_students", "manage_students"]
+}
+```
+
+| Field | Rule |
+| --- | --- |
+| `name` | Required on create, 1 to 100 characters |
+| `sectionLabel` | Optional, 1 to 50 characters, such as "Period 2" |
+| `description` | Optional, up to 500 characters |
+| `color` | One of `green`, `teal`, `blue`, `indigo`, `plum`, `rose`, `amber`, `slate`. Defaults to `green` |
+
+Rules these endpoints enforce:
+
+- Only active members of the class's organization can be added, otherwise `404` "Member not found.". Educators must be able to teach, otherwise `400`.
+- Only the organization's own gardens can be added, otherwise `404` "Garden not found.". That includes personal gardens.
+- Adding members locks the organization, so nobody is added to a class while being removed from it.
+- Removing someone from the organization, or their leaving, takes them out of all its classes. Coming back doesn't put them back.
+- Students don't see archived classes. Archiving keeps a class's members and gardens.
+- Classroom invites (Feature 8 Story 2) aren't built yet. In Story 1, educators add existing members directly.
 
 ## Authentication and authorization
 
