@@ -8,6 +8,7 @@ import { requireAuth } from "./middleware/requireAuth.js";
 import gardenBedsRouter from "./routes/gardenBeds.js";
 import gardensRouter from "./routes/gardens.js";
 import growthObservationsRouter from "./routes/growthObservations.js";
+import harvestsRouter from "./routes/harvests.js";
 import healthRouter from "./routes/health.js";
 import meRouter from "./routes/me.js";
 import organizationAccessRouter from "./routes/organizationAccess.js";
@@ -35,6 +36,7 @@ app.use("/api/v1/garden-beds", gardenBedsRouter);
 app.use("/api/v1", photosRouter);
 app.use("/api/v1", plantingsRouter);
 app.use("/api/v1", growthObservationsRouter);
+app.use("/api/v1", harvestsRouter);
 
 app.use(notFound);
 app.use(errorHandler);
