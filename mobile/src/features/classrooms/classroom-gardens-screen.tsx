@@ -85,6 +85,7 @@ export function ClassroomGardensScreen({ classroomId }: { classroomId: string })
         <GardenRow
           key={garden.id}
           classroomId={classroomId}
+          organizationId={classroom.data.organizationId}
           garden={garden}
           canManage={canManage}
           onChanged={gardens.reload}
@@ -96,11 +97,13 @@ export function ClassroomGardensScreen({ classroomId }: { classroomId: string })
 
 function GardenRow({
   classroomId,
+  organizationId,
   garden,
   canManage,
   onChanged,
 }: {
   classroomId: string;
+  organizationId: string;
   garden: ClassroomGarden;
   canManage: boolean;
   onChanged: () => void;
@@ -154,7 +157,9 @@ function GardenRow({
             <Pressable
               accessibilityRole="link"
               hitSlop={8}
-              onPress={() => router.push(`/gardens/${garden.id}/access`)}
+              onPress={() =>
+                router.push(`/gardens/${garden.id}/access?organizationId=${organizationId}`)
+              }
             >
               <Text style={styles.warningLink}>Change who can access it</Text>
             </Pressable>
