@@ -53,7 +53,7 @@ Expected route groups:
 - `/organization-members` and `/organization-invites` — one membership or invite by id
 - `/classrooms` and `/classroom-members` — classes, their members and gardens, and later their activities and submissions
 - `/gardens` and `/garden-beds` — gardens, beds, plantings, observations, milestones, harvests, and who can access a garden
-- `/plantings`, `/photos`, and `/observations` — one planting, photo, or observation by id, and a planting's photos and observations
+- `/plantings`, `/photos`, `/observations`, and `/milestones` — one planting, photo, observation, or milestone by id, and a planting's photos, observations, and milestones
 - `/files` — signed file transfers
 - `/reports` — imports and exports
 
@@ -334,6 +334,8 @@ Add a planting with a body like this (unknown fields are rejected):
 {
   "cropName": "Tomato",
   "variety": "Roma",
+  "cropCategory": "fruiting",
+  "plantingMethod": "transplant",
   "plantedAt": "2026-03-15T12:00:00.000Z",
   "initialQuantity": "6",
   "initialQuantityUnit": "plants",
@@ -347,13 +349,20 @@ Add a planting with a body like this (unknown fields are rejected):
 | --- | --- | --- |
 | `cropName` | yes | 1 to 100 characters, whitespace trimmed |
 | `variety` | no | Up to 100 characters. Empty is stored as none |
+| `cropCategory` | yes | `leafy_green`, `fruiting`, or `root`. Decides which growth stages apply; see [Milestones](#milestones) |
+| `plantingMethod` | yes | `seed` or `transplant`. A transplant can't be marked `sprouted` |
 | `plantedAt` | yes | An ISO 8601 date-time with a time zone offset, such as `Z`. Its day can't be after today in the earliest time zone (UTC+14), so nobody's today is refused. The app refuses days after the person's own today |
 | `initialQuantity` | yes | A string holding a number greater than 0, such as `"6"` or `"2.5"`, up to 20 characters. It's a string so the amount is stored exactly |
 | `initialQuantityUnit` | yes | 1 to 50 characters, whitespace trimmed. Any unit is allowed; see [Units](data-model.md#units) |
 | `notes` | no | Up to 2000 characters. Empty is stored as none |
 | `gridRow`, `gridColumn` | yes | The planting's cell in the bed's grid, counted from 1 |
 
-`PATCH` takes the same fields, sends only the ones to change and at least one. `variety: null` and `notes: null` clear them. `gridRow` and `gridColumn` are given together, to move the planting. `status: "completed"` finishes it and `status: "active"` reopens it. Repeating the current status succeeds without changing its timestamps.
+`PATCH` takes the same fields, sends only the ones to change and at least one. `variety: null` and `notes: null` clear them. `gridRow` and `gridColumn` are given together, to move the planting. `status: "completed"` finishes it and `status: "active"` reopens it. Repeating the current status succeeds without changing its timestamps. Finishing a planting reaches its `crop_completed` stage, and reopening removes it.
+
+Stages limit some changes, each refused with `409` and nothing saved:
+
+- A `cropCategory` or `plantingMethod` that doesn't allow a stage the planting has reached, such as `root` while it has `flowering`, or `transplant` while it has `sprouted`. The message names the stages to unmark first.
+- A `plantedAt` on a later day than a stage marked by hand.
 
 For bulk moves, `expectedPositions` must contain every unfinished planting and its original cell, from before arranging began. The API compares that snapshot under locks before writing any moves. A planting added, finished, deleted, or moved since then gives `409` and saves nothing; the client reloads and starts again.
 
@@ -363,7 +372,7 @@ Cells:
 - A cell must be inside the bed's grid (`400` "That spot is outside the bed's 3 by 4 grid.") and not hold another unfinished planting (`409` "That spot already has a planting."). If two callers ask for the same empty cell at once, one succeeds and the other gets `409`.
 - Moving several at once checks only the result: every cell inside the grid, and no two unfinished plantings sharing one. So plantings can swap or go round in a circle. If anything doesn't fit, nothing changes: `400` for a cell outside the grid, and `409` for a shared cell, or a planting that has finished or isn't in this bed (the screen is out of date).
 
-A planting comes back as all its fields, including `status`, `endedAt`, and the expected harvest and yield, which no endpoint sets yet. `initialQuantity` is a string. A single planting, and the answer to adding or changing one, also includes `capabilities`, the caller's capabilities on its garden, as beds do. A list doesn't repeat them.
+A planting comes back as all its fields, including `status`, `endedAt`, and the expected harvest and yield, which no endpoint sets yet. `initialQuantity` is a string. It includes `cropCategory` and `plantingMethod`. A single planting, and the answer to adding or changing one, also includes `capabilities`, the caller's capabilities on its garden, as beds do. A list doesn't repeat them.
 
 The units endpoint answers like this:
 
@@ -459,6 +468,61 @@ Rules these endpoints enforce:
 - An observation's photos don't appear in `GET /plantings/:plantingId/photos`. `DELETE /photos/:photoId` deletes them, with the same rule as planting photos. Deleting the planting, bed or garden removes their files.
 
 Other responses: `400` for an invalid body, query, cursor, or id, with a message naming each invalid field (for example `measurements.0.value`), and `401` for a missing or invalid access token.
+
+### Milestones
+
+A milestone is a growth stage a planting has reached, from `planted` through `crop_completed`. The stages, which crop categories they apply to, and which are reached automatically are in [data-model.md](data-model.md#14-milestone). Access comes from the planting's garden.
+
+| Endpoint | What it does | Needs |
+| --- | --- | --- |
+| `GET /api/v1/plantings/:plantingId/milestones` | The stages that apply to the planting, in order, each with its milestone if reached, and the one to celebrate | `view` |
+| `POST /api/v1/plantings/:plantingId/milestones` | Marks a stage reached (`201`), with the caller as `recordedByUserId` | `add_milestone` |
+| `DELETE /api/v1/milestones/:milestoneId` | Unmarks a stage marked by hand, and every later stage marked by hand (`204`) | `add_milestone` |
+| `POST /api/v1/plantings/:plantingId/milestone-views` | Records that the caller has seen all the planting's milestones (`204`). Repeating it changes nothing | `view` |
+
+Mark a stage with a body like this (unknown fields are rejected):
+
+```json
+{ "stage": "true_leaves", "reachedAt": "2026-04-02T15:00:00.000Z" }
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `stage` | yes | `sprouted`, `true_leaves`, `growing`, `flowering`, or `fruiting`: the stages marked by hand |
+| `reachedAt` | yes | An ISO 8601 date-time with a time zone offset. Not in the future (5 minutes are allowed for a phone's clock), not before the planting's date, and between the dates of the stages around it that the planting has reached |
+
+The list answers like this:
+
+```json
+{
+  "stages": [
+    {
+      "stage": "planted",
+      "markedByHand": false,
+      "milestone": { "id": "…", "stage": "planted", "reachedAt": "…", "recordedByUserId": "…", "createdAt": "…" }
+    },
+    { "stage": "sprouted", "markedByHand": true, "milestone": null }
+  ],
+  "celebrate": { "id": "…", "stage": "true_leaves", "reachedAt": "…", "recordedByUserId": "…", "createdAt": "…" }
+}
+```
+
+- `stages` holds only the stages that apply to the planting's category and method, in stage order. `milestone` is `null` for a stage not reached.
+- `celebrate` is the latest milestone, in stage order, the caller hasn't seen, or `null`. The app shows its message, then calls `milestone-views` so it doesn't show again. Reading the list doesn't record a view by itself.
+- Marking a stage also marks the stages leading up to it that the planting hasn't reached and that apply to it, with the same `reachedAt`, all in one transaction. It answers with the stage's own milestone, and records all of them as seen by the caller, who sees the stage's message straight away. Everyone else is celebrated on the stage marked, the latest.
+
+Rules these endpoints enforce:
+
+- A caller who can't see the planting or milestone gets `404`, the same as for one that doesn't exist. A caller who can see it but lacks `add_milestone` gets `403`. Access is checked first, so the other rules reveal nothing about a hidden planting.
+- A stage that doesn't apply to the planting gets `400` (for example "Flowering doesn't apply to root crops." or "A transplant doesn't sprout."), and so does a stage reached automatically ("First harvest is reached by recording a harvest.").
+- A stage already reached gets `409`. If two callers mark the same stage at once, one succeeds and the other gets `409`.
+- A `reachedAt` in the future or before the planting's date gets `400`, as for observations. So does one before the stage before it that the planting reached (or after the one after it), naming that stage: "Invalid milestone details: reachedAt: Can't be before True leaves (reached 2026-04-02)". Nothing is saved, including the stages leading up to it. The planting's day counts as starting in the earliest time zone (UTC+14), so a stage marked on the morning of the planting day is accepted.
+- Unmarking a stage reached automatically gets `409`, such as "Planted is reached when the planting is added. It can't be unmarked." Unmarking deletes the milestone, every later milestone marked by hand, and who has seen them. Stages reached automatically, such as `crop_completed`, stay.
+- Completed plantings keep their milestones and can still have them marked and unmarked.
+- Finishing a planting reaches `crop_completed`, dated its `endedAt` and recorded by whoever finished it, and reopening it removes the stage. Adding a planting reaches `planted`, which moves with its `plantedAt`.
+- **Not yet:** `first_harvest` and `continued_harvest` are listed but never reached, because harvests aren't built. Once they are, recording a harvest will reach `first_harvest`, and the second one `continued_harvest` where it applies, in the same transaction, and deleting harvests will remove them again.
+
+Other responses: `400` for an invalid body or id, and `401` for a missing or invalid access token.
 
 ### Members, invites, and garden access
 

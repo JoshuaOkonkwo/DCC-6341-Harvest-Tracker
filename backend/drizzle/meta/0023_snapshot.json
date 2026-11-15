@@ -1,5 +1,5 @@
 {
-  "id": "46b75488-604b-4545-ad28-0223263dcaf6",
+  "id": "6b2160bd-b2d5-4ff3-a758-4dffad79b25f",
   "prevId": "1bf93247-61b2-4029-90d3-260e87238c42",
   "version": "7",
   "dialect": "postgresql",
@@ -46,16 +46,16 @@
         "profile_id_users_id_fk": {
           "name": "profile_id_users_id_fk",
           "tableFrom": "profile",
+          "tableTo": "users",
+          "schemaTo": "auth",
           "columnsFrom": [
             "id"
           ],
-          "tableTo": "users",
-          "schemaTo": "auth",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -139,28 +139,28 @@
         "organization_owner_user_id_profile_id_fk": {
           "name": "organization_owner_user_id_profile_id_fk",
           "tableFrom": "organization",
+          "tableTo": "profile",
           "columnsFrom": [
             "owner_user_id"
           ],
-          "tableTo": "profile",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "organization_created_by_user_id_profile_id_fk": {
           "name": "organization_created_by_user_id_profile_id_fk",
           "tableFrom": "organization",
+          "tableTo": "profile",
           "columnsFrom": [
             "created_by_user_id"
           ],
-          "tableTo": "profile",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -236,52 +236,52 @@
         "organization_membership_organization_id_organization_id_fk": {
           "name": "organization_membership_organization_id_organization_id_fk",
           "tableFrom": "organization_membership",
+          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
-          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "organization_membership_user_id_profile_id_fk": {
           "name": "organization_membership_user_id_profile_id_fk",
           "tableFrom": "organization_membership",
+          "tableTo": "profile",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "profile",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "organization_membership_resource_role_id_resource_role_id_fk": {
           "name": "organization_membership_resource_role_id_resource_role_id_fk",
           "tableFrom": "organization_membership",
+          "tableTo": "resource_role",
           "columnsFrom": [
             "resource_role_id"
           ],
-          "tableTo": "resource_role",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "organization_membership_organizationId_userId_unique": {
           "name": "organization_membership_organizationId_userId_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "organization_id",
             "user_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -364,38 +364,38 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"resource_role\".\"organization_id\" is null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "resource_role_organization_id_organization_id_fk": {
           "name": "resource_role_organization_id_organization_id_fk",
           "tableFrom": "resource_role",
+          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
-          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "resource_role_created_by_user_id_profile_id_fk": {
           "name": "resource_role_created_by_user_id_profile_id_fk",
           "tableFrom": "resource_role",
+          "tableTo": "profile",
           "columnsFrom": [
             "created_by_user_id"
           ],
-          "tableTo": "profile",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -479,9 +479,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "garden_organization_id_idx": {
           "name": "garden_organization_id_idx",
@@ -494,50 +494,50 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "garden_owner_user_id_profile_id_fk": {
           "name": "garden_owner_user_id_profile_id_fk",
           "tableFrom": "garden",
+          "tableTo": "profile",
           "columnsFrom": [
             "owner_user_id"
           ],
-          "tableTo": "profile",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "garden_organization_id_organization_id_fk": {
           "name": "garden_organization_id_organization_id_fk",
           "tableFrom": "garden",
+          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
-          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "garden_created_by_user_id_profile_id_fk": {
           "name": "garden_created_by_user_id_profile_id_fk",
           "tableFrom": "garden",
+          "tableTo": "profile",
           "columnsFrom": [
             "created_by_user_id"
           ],
-          "tableTo": "profile",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -634,47 +634,47 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "garden_bed_garden_id_garden_id_fk": {
           "name": "garden_bed_garden_id_garden_id_fk",
           "tableFrom": "garden_bed",
+          "tableTo": "garden",
           "columnsFrom": [
             "garden_id"
           ],
-          "tableTo": "garden",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "garden_bed_created_by_user_id_profile_id_fk": {
           "name": "garden_bed_created_by_user_id_profile_id_fk",
           "tableFrom": "garden_bed",
+          "tableTo": "profile",
           "columnsFrom": [
             "created_by_user_id"
           ],
-          "tableTo": "profile",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "garden_bed_qrIdentifier_unique": {
           "name": "garden_bed_qrIdentifier_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "qr_identifier"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -714,6 +714,22 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "crop_category": {
+          "name": "crop_category",
+          "type": "crop_category",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'fruiting'"
+        },
+        "planting_method": {
+          "name": "planting_method",
+          "type": "planting_method",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'seed'"
         },
         "planted_at": {
           "name": "planted_at",
@@ -816,9 +832,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "planting_grid_position_unique": {
           "name": "planting_grid_position_unique",
@@ -843,38 +859,38 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"planting\".\"status\" <> 'completed'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "planting_garden_bed_id_garden_bed_id_fk": {
           "name": "planting_garden_bed_id_garden_bed_id_fk",
           "tableFrom": "planting",
+          "tableTo": "garden_bed",
           "columnsFrom": [
             "garden_bed_id"
           ],
-          "tableTo": "garden_bed",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "planting_created_by_user_id_profile_id_fk": {
           "name": "planting_created_by_user_id_profile_id_fk",
           "tableFrom": "planting",
+          "tableTo": "profile",
           "columnsFrom": [
             "created_by_user_id"
           ],
-          "tableTo": "profile",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -968,37 +984,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "growth_observation_planting_id_planting_id_fk": {
           "name": "growth_observation_planting_id_planting_id_fk",
           "tableFrom": "growth_observation",
+          "tableTo": "planting",
           "columnsFrom": [
             "planting_id"
           ],
-          "tableTo": "planting",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "growth_observation_recorded_by_user_id_profile_id_fk": {
           "name": "growth_observation_recorded_by_user_id_profile_id_fk",
           "tableFrom": "growth_observation",
+          "tableTo": "profile",
           "columnsFrom": [
             "recorded_by_user_id"
           ],
-          "tableTo": "profile",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1062,24 +1078,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "observation_measurement_growth_observation_id_fk": {
           "name": "observation_measurement_growth_observation_id_fk",
           "tableFrom": "observation_measurement",
+          "tableTo": "growth_observation",
           "columnsFrom": [
             "growth_observation_id"
           ],
-          "tableTo": "growth_observation",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1099,6 +1115,177 @@
           "value": "btrim(\"observation_measurement\".\"unit\") <> ''"
         }
       },
+      "isRLSEnabled": true
+    },
+    "public.milestone": {
+      "name": "milestone",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "planting_id": {
+          "name": "planting_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stage": {
+          "name": "stage",
+          "type": "growth_stage",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reached_at": {
+          "name": "reached_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_by_user_id": {
+          "name": "recorded_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "milestone_planting_id_planting_id_fk": {
+          "name": "milestone_planting_id_planting_id_fk",
+          "tableFrom": "milestone",
+          "tableTo": "planting",
+          "columnsFrom": [
+            "planting_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "milestone_recorded_by_user_id_profile_id_fk": {
+          "name": "milestone_recorded_by_user_id_profile_id_fk",
+          "tableFrom": "milestone",
+          "tableTo": "profile",
+          "columnsFrom": [
+            "recorded_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "milestone_planting_id_stage_unique": {
+          "name": "milestone_planting_id_stage_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "planting_id",
+            "stage"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.milestone_view": {
+      "name": "milestone_view",
+      "schema": "",
+      "columns": {
+        "milestone_id": {
+          "name": "milestone_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seen_at": {
+          "name": "seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "milestone_view_user_id_idx": {
+          "name": "milestone_view_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "milestone_view_milestone_id_milestone_id_fk": {
+          "name": "milestone_view_milestone_id_milestone_id_fk",
+          "tableFrom": "milestone_view",
+          "tableTo": "milestone",
+          "columnsFrom": [
+            "milestone_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "milestone_view_user_id_profile_id_fk": {
+          "name": "milestone_view_user_id_profile_id_fk",
+          "tableFrom": "milestone_view",
+          "tableTo": "profile",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "milestone_view_milestone_id_user_id_pk": {
+          "name": "milestone_view_milestone_id_user_id_pk",
+          "columns": [
+            "milestone_id",
+            "user_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": true
     },
     "public.stored_file": {
@@ -1167,26 +1354,26 @@
         "stored_file_uploaded_by_user_id_profile_id_fk": {
           "name": "stored_file_uploaded_by_user_id_profile_id_fk",
           "tableFrom": "stored_file",
+          "tableTo": "profile",
           "columnsFrom": [
             "uploaded_by_user_id"
           ],
-          "tableTo": "profile",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "stored_file_bucket_object_key_unique": {
           "name": "stored_file_bucket_object_key_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "storage_bucket",
             "storage_object_key"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1253,9 +1440,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "photo_growth_observation_id_idx": {
           "name": "photo_growth_observation_id_idx",
@@ -1268,60 +1455,60 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "photo_stored_file_id_stored_file_id_fk": {
           "name": "photo_stored_file_id_stored_file_id_fk",
           "tableFrom": "photo",
+          "tableTo": "stored_file",
           "columnsFrom": [
             "stored_file_id"
           ],
-          "tableTo": "stored_file",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "photo_planting_id_planting_id_fk": {
           "name": "photo_planting_id_planting_id_fk",
           "tableFrom": "photo",
+          "tableTo": "planting",
           "columnsFrom": [
             "planting_id"
           ],
-          "tableTo": "planting",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "photo_growth_observation_id_growth_observation_id_fk": {
           "name": "photo_growth_observation_id_growth_observation_id_fk",
           "tableFrom": "photo",
+          "tableTo": "growth_observation",
           "columnsFrom": [
             "growth_observation_id"
           ],
-          "tableTo": "growth_observation",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "photo_storedFileId_unique": {
           "name": "photo_storedFileId_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "stored_file_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1363,10 +1550,10 @@
       "uniqueConstraints": {
         "capability_key_unique": {
           "name": "capability_key_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "key"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1395,28 +1582,28 @@
         "role_capability_resource_role_id_resource_role_id_fk": {
           "name": "role_capability_resource_role_id_resource_role_id_fk",
           "tableFrom": "role_capability",
+          "tableTo": "resource_role",
           "columnsFrom": [
             "resource_role_id"
           ],
-          "tableTo": "resource_role",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "role_capability_capability_id_capability_id_fk": {
           "name": "role_capability_capability_id_capability_id_fk",
           "tableFrom": "role_capability",
+          "tableTo": "capability",
           "columnsFrom": [
             "capability_id"
           ],
-          "tableTo": "capability",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1475,50 +1662,50 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "garden_permission_organization_membership_id_organization_membership_id_fk": {
           "name": "garden_permission_organization_membership_id_organization_membership_id_fk",
           "tableFrom": "garden_permission",
+          "tableTo": "organization_membership",
           "columnsFrom": [
             "organization_membership_id"
           ],
-          "tableTo": "organization_membership",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "garden_permission_garden_id_garden_id_fk": {
           "name": "garden_permission_garden_id_garden_id_fk",
           "tableFrom": "garden_permission",
+          "tableTo": "garden",
           "columnsFrom": [
             "garden_id"
           ],
-          "tableTo": "garden",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "garden_permission_resource_role_id_resource_role_id_fk": {
           "name": "garden_permission_resource_role_id_resource_role_id_fk",
           "tableFrom": "garden_permission",
+          "tableTo": "resource_role",
           "columnsFrom": [
             "resource_role_id"
           ],
-          "tableTo": "resource_role",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1570,41 +1757,41 @@
         "garden_role_override_garden_id_garden_id_fk": {
           "name": "garden_role_override_garden_id_garden_id_fk",
           "tableFrom": "garden_role_override",
+          "tableTo": "garden",
           "columnsFrom": [
             "garden_id"
           ],
-          "tableTo": "garden",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "garden_role_override_resource_role_id_resource_role_id_fk": {
           "name": "garden_role_override_resource_role_id_resource_role_id_fk",
           "tableFrom": "garden_role_override",
+          "tableTo": "resource_role",
           "columnsFrom": [
             "resource_role_id"
           ],
-          "tableTo": "resource_role",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "garden_role_override_access_role_id_resource_role_id_fk": {
           "name": "garden_role_override_access_role_id_resource_role_id_fk",
           "tableFrom": "garden_role_override",
+          "tableTo": "resource_role",
           "columnsFrom": [
             "access_role_id"
           ],
-          "tableTo": "resource_role",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1701,60 +1888,60 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "organization_invite_organization_id_organization_id_fk": {
           "name": "organization_invite_organization_id_organization_id_fk",
           "tableFrom": "organization_invite",
+          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
-          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "organization_invite_resource_role_id_resource_role_id_fk": {
           "name": "organization_invite_resource_role_id_resource_role_id_fk",
           "tableFrom": "organization_invite",
+          "tableTo": "resource_role",
           "columnsFrom": [
             "resource_role_id"
           ],
-          "tableTo": "resource_role",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "organization_invite_created_by_user_id_profile_id_fk": {
           "name": "organization_invite_created_by_user_id_profile_id_fk",
           "tableFrom": "organization_invite",
+          "tableTo": "profile",
           "columnsFrom": [
             "created_by_user_id"
           ],
-          "tableTo": "profile",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "organization_invite_token_unique": {
           "name": "organization_invite_token_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "token"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1796,15 +1983,15 @@
         "rate_limit_counter_user_id_profile_id_fk": {
           "name": "rate_limit_counter_user_id_profile_id_fk",
           "tableFrom": "rate_limit_counter",
+          "tableTo": "profile",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "profile",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1840,6 +2027,23 @@
         "educational"
       ]
     },
+    "public.crop_category": {
+      "name": "crop_category",
+      "schema": "public",
+      "values": [
+        "leafy_green",
+        "fruiting",
+        "root"
+      ]
+    },
+    "public.planting_method": {
+      "name": "planting_method",
+      "schema": "public",
+      "values": [
+        "seed",
+        "transplant"
+      ]
+    },
     "public.planting_status": {
       "name": "planting_status",
       "schema": "public",
@@ -1848,13 +2052,28 @@
         "active",
         "completed"
       ]
+    },
+    "public.growth_stage": {
+      "name": "growth_stage",
+      "schema": "public",
+      "values": [
+        "planted",
+        "sprouted",
+        "true_leaves",
+        "growing",
+        "flowering",
+        "fruiting",
+        "first_harvest",
+        "continued_harvest",
+        "crop_completed"
+      ]
     }
   },
   "schemas": {},
-  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
+  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

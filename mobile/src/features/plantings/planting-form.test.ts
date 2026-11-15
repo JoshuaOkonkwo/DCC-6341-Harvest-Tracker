@@ -9,6 +9,8 @@ import {
 const VALID: PlantingFields = {
   cropName: "Tomato",
   variety: "Roma",
+  cropCategory: "fruiting" as const,
+  plantingMethod: "seed" as const,
   plantedOn: "2026-03-15",
   initialQuantity: "2.5",
   initialQuantityUnit: "kg",
@@ -26,6 +28,8 @@ describe("validatePlanting", () => {
       values: {
         cropName: "Tomato",
         variety: "Roma",
+        cropCategory: "fruiting" as const,
+        plantingMethod: "seed" as const,
         plantedAt: "2026-03-15T12:00:00.000Z",
         initialQuantity: "2.5",
         initialQuantityUnit: "kg",
@@ -98,6 +102,13 @@ describe("validatePlanting", () => {
     expect(errorsFor(overrides)).toHaveProperty(field);
   });
 
+  it("needs a crop type and how it was started", () => {
+    expect(errorsFor({ cropCategory: undefined, plantingMethod: undefined })).toEqual({
+      cropCategory: "Choose the crop type.",
+      plantingMethod: "Choose whether it started as a seed or a transplant.",
+    });
+  });
+
   it("reports every problem at once", () => {
     expect(Object.keys(errorsFor({ cropName: "", plantedOn: "", initialQuantity: "" }))).toEqual([
       "cropName",
@@ -117,6 +128,8 @@ describe("plantingChangesFrom", () => {
   const current = {
     cropName: "Tomato",
     variety: "Roma",
+    cropCategory: "fruiting" as const,
+    plantingMethod: "seed" as const,
     plantedAt: "2026-03-15T12:00:00.000Z",
     initialQuantity: "2.5",
     initialQuantityUnit: "kg",
@@ -125,6 +138,8 @@ describe("plantingChangesFrom", () => {
   const same = {
     cropName: "Tomato",
     variety: "Roma",
+    cropCategory: "fruiting" as const,
+    plantingMethod: "seed" as const,
     plantedAt: plantedAtFrom("2026-03-15"),
     initialQuantity: "2.5",
     initialQuantityUnit: "kg",
@@ -147,6 +162,16 @@ describe("plantingChangesFrom", () => {
         plantedAt: plantedAtFrom("2026-04-01"),
       }),
     ).toEqual({ cropName: "Pepper", plantedAt: "2026-04-01T12:00:00.000Z" });
+  });
+
+  it("sends a new crop type or way it was started", () => {
+    expect(
+      plantingChangesFrom(current, {
+        ...same,
+        cropCategory: "leafy_green",
+        plantingMethod: "transplant",
+      }),
+    ).toEqual({ cropCategory: "leafy_green", plantingMethod: "transplant" });
   });
 
   it("clears an emptied optional field with null", () => {

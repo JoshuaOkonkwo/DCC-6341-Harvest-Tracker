@@ -177,21 +177,21 @@ Acceptance Criteria
 Important dependencies: Plantings
 
 User Story 2
-As a grower, I want to track milestones for my plant growth so I can know when they reach important stages of development
+As a grower, I want to track my plants’ growth stages so I can recognize and celebrate their progress from planting through harvest.
 Component / Concern Task Description Dependencies
-Frontend / UI Include milestone creation and logging in the Planting creation and editing interfaces, specifying measurements that would be desired by a given date; allow milestones to be manually marked as reached. Planting creation interface
-Backend / Business Logic Automatically evaluate growth observations against applicable milestone conditions and update milestone. Mark milestones missed when their date passes, and support for manual milestone logging. This story’s schema, Growth observations logic
-Database / Data Store planting milestones, expected/actual completion information, and the state of a milestone. Planting schema
-Security / Privacy Verify that the current user has permission to modify the selected planting. Authentication, organization management
-Testing / Verification Verify automatic milestone recognition, milestones that have not yet been reached, and manual milestone logging All tasks in this story
+Frontend / UI Add the crop type (leafy green, fruiting, or root) and how it was started (seed or transplant) to the planting creation and editing interfaces. Show a timeline of the growth stages that apply on the planting screen, let authorized users mark a stage reached on a date or unmark one marked by mistake, and show a congratulation message when a stage is reached. Planting UI
+Backend / Business Logic Determine which growth stages apply to a planting from its crop type and how it was started. Mark the stages leading up to a stage along with it, keep stage dates in order, and unmark later stages along with an unmarked one. Reach Planted and Crop Completed from the planting, and First Harvest and Continued Harvest from harvest records. Track which milestones each user has seen. This story’s schema, Planting logic
+Database / Data Add the crop type and how it was started to plantings. Store reached milestones with their stage, date, and who recorded them, and which users have seen each milestone. Planting schema
+Security / Privacy Verify that only users with permission to add milestones on the planting’s garden can mark or unmark stages, and that anyone who can view the planting can see its stages. Authentication, organization management
+Testing / Verification Test which stages apply to each crop type and method, marking stages and the stages leading up to them, date order, unmarking, automatically reached stages, congratulations, and unauthorized changes. All tasks in this story
 
 Acceptance Criteria
-• A user can create a planting with milestones or add milestones to existing plantings
-• A planting can have multiple milestones.
-• A user can see which milestones are upcoming, reached, or missed reached when viewing a planting.
-• Milestones are automatically evaluated against new logs and marked as reached or missed appropriately.
-• Milestones can be manually marked as reached.
-Important dependencies: Planting growth observations
+• A planting shows the growth stages that apply to its crop type and how it was started.
+• Authorized users can mark a stage reached on a date, and the stages before it are marked with it.
+• Stages marked by mistake can be unmarked.
+• Planted, Crop Completed, and the harvest stages are reached automatically.
+• Users see a congratulation message the first time they view a planting after a stage is reached.
+Important dependencies: Plantings, Harvest records
 
 User Story 3
 As a grower, I want to visualize a planting’s growth over time against specific measurement metrics so that I can easily understand its progress.

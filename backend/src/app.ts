@@ -11,6 +11,7 @@ import gardensRouter from "./routes/gardens.js";
 import growthObservationsRouter from "./routes/growthObservations.js";
 import healthRouter from "./routes/health.js";
 import meRouter from "./routes/me.js";
+import milestonesRouter from "./routes/milestones.js";
 import organizationAccessRouter from "./routes/organizationAccess.js";
 import organizationsRouter from "./routes/organizations.js";
 import photosRouter from "./routes/photos.js";
@@ -37,6 +38,7 @@ app.use("/api/v1/garden-beds", gardenBedsRouter);
 app.use("/api/v1", photosRouter);
 app.use("/api/v1", plantingsRouter);
 app.use("/api/v1", growthObservationsRouter);
+app.use("/api/v1", milestonesRouter);
 
 app.use(notFound);
 app.use(errorHandler);

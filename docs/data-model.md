@@ -53,7 +53,7 @@ GARDEN_BED                                                                      
   v                                                                                 └──> CLASSROOM_FILE
 PLANTING
   ├──> GROWTH_OBSERVATION ──> OBSERVATION_MEASUREMENT
-  ├──> MILESTONE
+  ├──> MILESTONE ──> MILESTONE_VIEW
   ├──> HARVEST
   └──> PHOTO (also on observations and harvests) ──> STORED_FILE
 ```
@@ -294,7 +294,7 @@ These are seed data, not schema, so they can change without a migration. Roles a
 
 > **Overruled (2026-11-10):** the Member role is gone (its members became Contributors in standard organizations and Viewers in educational ones), and Viewer and Contributor became roles a member can hold. Custom roles, which an organization would define itself, are no longer planned. The `organization_id` column stays in case that changes.
 
-> **Overruled (2026-11-12):** educational organizations used Educator (rank 3), Student (rank 2), and Viewer. Migration `0023` moved Educators to Manager and Students to Viewer, in memberships, invites, and garden role overrides (where a garden had both a Student and a Viewer override, the Viewer one stayed), and removed both roles.
+> **Overruled (2026-11-12):** educational organizations used Educator (rank 3), Student (rank 2), and Viewer. Migration `0025` moved Educators to Manager and Students to Viewer, in memberships, invites, and garden role overrides (where a garden had both a Student and a Viewer override, the Viewer one stayed), and removed both roles.
 
 #### Relationships
 
@@ -378,7 +378,7 @@ created_at                         created_at                         created_at
 PK (membership, garden_id)         PK (membership, garden_bed_id)     PK (membership, planting_id)
 ```
 
-`organization_membership_id` references `ORGANIZATION_MEMBERSHIP`, and `resource_role_id` references `RESOURCE_ROLE`. Any built-in or same-organization role can be assigned, including the Viewer and Contributor presets. On `GARDEN_PERMISSION`, `resource_role_id` can be null, meaning no access to that garden (migration `0025`). Giving the same membership a different role on the same resource replaces the row.
+`organization_membership_id` references `ORGANIZATION_MEMBERSHIP`, and `resource_role_id` references `RESOURCE_ROLE`. Any built-in or same-organization role can be assigned, including the Viewer and Contributor presets. On `GARDEN_PERMISSION`, `resource_role_id` can be null, meaning no access to that garden (migration `0027`). Giving the same membership a different role on the same resource replaces the row.
 
 #### Relationships
 
@@ -564,6 +564,8 @@ garden_bed_id                -> GARDEN_BED
 
 crop_name
 variety                      optional
+crop_category                leafy_green | fruiting | root
+planting_method              seed | transplant
 
 planted_at
 
@@ -589,7 +591,7 @@ updated_at
 
 `grid_row` and `grid_column` are the planting's cell in its bed's grid, counted from 1. Only unfinished plantings hold a cell: two that aren't `completed` can't share one in a bed (a partial unique index), while a completed planting keeps its cell as history and frees it for the next crop. A cell must also fall inside the bed's grid; the database can't compare across tables, so the API checks it when a planting is added, moved, or reopened, and when the bed is resized. Plantings made before the cell existed were placed by migration `0020`, in the order they were made.
 
-`status` tracks the lifecycle independently of harvests. It starts as `active` unless another status is given. The API never sets `planned`: a planting records what was planted, so its date can't be in the future (see docs/api.md, Plantings). The enum value stays because removing one from a Postgres enum is a migration of its own. A planting stays `active` through any number of harvests; the user sets it to `completed`, with `ended_at`, when it is finished.
+`status` tracks the lifecycle independently of harvests, and setting it to `completed` reaches the `crop_completed` stage. It starts as `active` unless another status is given. The API never sets `planned`: a planting records what was planted, so its date can't be in the future (see docs/api.md, Plantings). The enum value stays because removing one from a Postgres enum is a migration of its own. A planting stays `active` through any number of harvests; the user sets it to `completed`, with `ended_at`, when it is finished.
 
 The database enforces these rules:
 
@@ -598,6 +600,14 @@ The database enforces these rules:
 - `expected_yield_quantity` and `expected_yield_unit` are set together or both empty, and the quantity is greater than 0.
 
 A planting has one `variety`. Two varieties in the same bed are two plantings, which also keeps their harvests separate.
+
+`crop_category` and `planting_method` are chosen by the user when the planting is added, and decide which growth stages apply to it (see [Milestone](#14-milestone)). The category is picked, never guessed from `crop_name`, which is free text:
+
+- `leafy_green`: collards, kale, lettuce, spinach. Often harvested repeatedly without removing the plant.
+- `fruiting`: tomatoes, cucumbers, peppers, squash. Flower, fruit, and are harvested repeatedly.
+- `root`: carrots, radishes, beets, turnips. Harvested once, which ends the plant.
+
+`planting_method` is `seed` for a sown seed and `transplant` for an established seedling. The API requires both. Plantings made before they existed were given `fruiting` and `seed` by migration `0023`, which offer every stage, so nothing is hidden; they can be edited. Those values stay as the columns' defaults.
 
 ```text
 GARDEN_BED --- contains === PLANTING
@@ -673,15 +683,17 @@ The database enforces these rules:
 
 #### Units
 
-`metric_name` and `unit` are plain text, not enums, so custom metrics and units are allowed. A standard list of common metrics and units lives in the UI as suggestions. The same applies to `PLANTING.initial_quantity_unit`, `MILESTONE.target_unit`, and `ACTIVITY_REQUIREMENT.expected_unit`.
+`metric_name` and `unit` are plain text, not enums, so custom metrics and units are allowed. A standard list of common metrics and units lives in the UI as suggestions. The same applies to `PLANTING.initial_quantity_unit` and `ACTIVITY_REQUIREMENT.expected_unit`.
 
-Values are stored exactly as recorded and never rewritten. When charts, yield comparisons, and milestone checks combine values, standard units of the same kind are converted to a common unit at read time (e.g. mm and cm, g and kg, oz and lb). Custom units are only combined with the identical unit; values in incompatible units are rejected with an error rather than mixed.
+Values are stored exactly as recorded and never rewritten. When charts and yield comparisons combine values, standard units of the same kind are converted to a common unit at read time (e.g. mm and cm, g and kg, oz and lb). Custom units are only combined with the identical unit; values in incompatible units are rejected with an error rather than mixed.
 
 ---
 
 ### 14. Milestone
 
-A target or developmental stage for a planting, such as `Reach 30 cm`, `First flower`, or `Ready for harvest`.
+A growth stage a planting has reached, so students can recognize and celebrate its progress from planting through harvest. The stages are fixed, and each is reached at most once per planting.
+
+> **Overruled (2026-11-14):** milestones were user-defined targets (`Reach 30 cm`), reached automatically when an observation met them or missed when a target date passed. At the client's request they are now a fixed list of growth stages that people mark themselves, by observing the plant. Custom and measurable milestones are gone.
 
 ```text
 MILESTONE
@@ -689,31 +701,78 @@ MILESTONE
 id
 planting_id                  -> PLANTING
 
-name
-description                  optional
+stage                        planted | sprouted | true_leaves | growing | flowering |
+                             fruiting | first_harvest | continued_harvest | crop_completed
+reached_at
 
-metric_name                  optional
-target_value                 optional
-target_unit                  optional
-
-target_date                  optional
-
-status                       pending | reached | missed
-reached_at                   optional
-is_manually_completed
-
-created_by_user_id           -> PROFILE
+recorded_by_user_id          -> PROFILE
 created_at
-updated_at
 ```
 
-- `pending`: not yet reached. `reached`: reached, and `reached_at` is set. `missed`: `target_date` passed without being reached.
-- **Measurable milestone** (`metric_name`, `target_value`, and `target_unit` set, e.g. `height ≥ 30 cm`): a new observation that meets the target moves it to `reached` automatically.
-- **Manual milestone** (no target, e.g. `First flower`): the user marks it reached, and `is_manually_completed = true`.
+#### Stages
+
+In order, with the crop categories each applies to:
 
 ```text
-PLANTING --- has === MILESTONE
-           1     N
+Stage               leafy_green  fruiting  root   Reached
+planted             yes          yes       yes    automatically, when the planting is added
+sprouted            yes          yes       yes    by hand; seeds only, not transplants
+true_leaves         yes          yes       yes    by hand
+growing             yes          yes       yes    by hand
+flowering                        yes              by hand
+fruiting                         yes              by hand
+first_harvest       yes          yes       yes    automatically, with the first harvest
+continued_harvest   yes          yes              automatically, with the second harvest
+crop_completed      yes          yes       yes    automatically, when the planting is completed
+```
+
+- **By hand:** anyone with `add_milestone` marks the stage when they see it. Nothing is worked out from dates or measurements: noticing the stage is part of the lesson.
+- **No gaps:** a plant can't reach a stage without the ones before it, so marking a stage also marks the stages leading up to it that the planting hasn't reached, on the same date and by the same person. Stages that don't apply are left out, so a transplant marked `true_leaves` goes from `planted` straight to `true_leaves`.
+- **Unmarking** a stage marked by mistake deletes it and every later stage marked by hand, which keeps there being no gaps. Stages reached automatically stay.
+- **Order:** a stage's `reached_at` is no earlier than the stage before it that the planting reached, and no later than the one after it.
+- **Automatic stages follow their records** and can't be marked or unmarked by hand. `planted` is dated `planted_at` and moves with it. `crop_completed` is dated `ended_at`, and reopening the planting removes it. Completing a planting is never refused because of stage order.
+- **Harvest stages aren't reached yet**, because harvests aren't built. When they are, `first_harvest` and `continued_harvest` will be dated by the first and second harvests, go away if harvests are deleted until there are fewer, and never refuse a harvest because of stage order.
+- `recorded_by_user_id` is who marked the stage, or whose action reached it automatically (who added the planting, recorded the harvest, or completed it).
+- Changing a planting's `crop_category` or `planting_method` is refused while it has a stage the new values don't allow (for example `flowering` on a change to `root`). Those stages are unmarked first.
+
+The congratulatory message for each stage lives in the app, not the database.
+
+The database enforces these rules:
+
+- A planting has each `stage` at most once (unique on `planting_id`, `stage`).
+- Deleting the planting deletes its milestones.
+
+Stage applicability and order involve the planting and its other milestones, so the API checks them.
+
+```text
+PLANTING --- reaches === MILESTONE
+           1         N
+```
+
+Every planting added through the API has at least `planted`. Migration `0024` gave existing plantings `planted`, dated `planted_at`, and completed ones `crop_completed`, dated `ended_at`, both credited to whoever added the planting.
+
+#### Milestone View
+
+Records that a person has seen a milestone's congratulatory message, so it pops up once for each person who can view the planting.
+
+```text
+MILESTONE_VIEW
+--------------------------------
+milestone_id                 -> MILESTONE
+user_id                      -> PROFILE
+seen_at
+
+primary key (milestone_id, user_id)
+```
+
+- When someone opens a planting with milestones they haven't seen, the app shows the message for the latest one and records all of them as seen. Someone who first opens a planting late in the season gets one message, not a stack of them.
+- The person who marks a stage sees its message right away, and it is recorded as seen for them.
+- Unmarking a stage deletes its views. Marking it again is a new milestone, so it pops up again.
+- Milestones the migration added have no views, so they pop up like any other. Plantings that existed then were test data.
+
+```text
+MILESTONE --- seen by --- MILESTONE_VIEW
+            1         N
 ```
 
 ---
@@ -749,6 +808,8 @@ updated_at
 ```
 
 A harvest records only the amount collected. One-time crops (carrots) work the same way as repeat crops: record each harvest, then mark the planting `completed`.
+
+A planting's first harvest reaches its `first_harvest` stage, and its second reaches `continued_harvest` where that stage applies (see [Milestone](#14-milestone)). The milestone and the harvest are saved together.
 
 ```text
 PLANTING --- produces === HARVEST

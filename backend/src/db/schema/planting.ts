@@ -15,6 +15,9 @@ import { gardenBed } from "./garden.js";
 import { profile } from "./profile.js";
 
 export const plantingStatus = pgEnum("planting_status", ["planned", "active", "completed"]);
+// Which growth stages apply to a planting (see milestone.ts and docs/data-model.md, Milestone).
+export const cropCategory = pgEnum("crop_category", ["leafy_green", "fruiting", "root"]);
+export const plantingMethod = pgEnum("planting_method", ["seed", "transplant"]);
 
 // A crop or batch planted in a bed. Deleting the bed removes its plantings.
 export const planting = pgTable(
@@ -26,6 +29,10 @@ export const planting = pgTable(
       .references(() => gardenBed.id, { onDelete: "cascade" }),
     cropName: text().notNull(),
     variety: text(),
+    // The API always sets these. The defaults filled in plantings made before they existed, with the
+    // values that offer every growth stage, and stay so older inserts keep working.
+    cropCategory: cropCategory().notNull().default("fruiting"),
+    plantingMethod: plantingMethod().notNull().default("seed"),
     plantedAt: timestamp({ withTimezone: true }).notNull(),
     initialQuantity: numeric().notNull(),
     initialQuantityUnit: text().notNull(),
