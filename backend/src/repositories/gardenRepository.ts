@@ -12,10 +12,10 @@ import type { Executor } from "./executor.js";
 import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
 
 // The role a member acts as on a garden, most specific first: their own override for it, then the
-// override for their role on it (whose role is null for no access), then their role across the
-// organization. Used in queries that join all three tables.
+// default for their role on it, then their role across the organization. Either override's role
+// can be null, for no access. Used in queries that join all three tables.
 const heldRoleId = sql<string | null>`case
-  when ${gardenPermission.resourceRoleId} is not null then ${gardenPermission.resourceRoleId}
+  when ${gardenPermission.gardenId} is not null then ${gardenPermission.resourceRoleId}
   when ${gardenRoleOverride.gardenId} is not null then ${gardenRoleOverride.accessRoleId}
   else ${organizationMembership.resourceRoleId}
 end`;

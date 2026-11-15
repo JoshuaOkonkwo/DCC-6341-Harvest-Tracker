@@ -25,7 +25,7 @@ Access to organization gardens is decided by roles and capabilities, defined in 
 - Each membership has one fixed role (Manager, Contributor, or Viewer, in every kind of organization), and each role is a preset of capabilities (`view`, `add_harvest`, `manage_members`, …). Users choose roles rather than toggling individual actions, keeping permissions simple to configure.
 - Each organization has an **owner** with every capability, who can't be removed and must transfer ownership before leaving.
 - Roles have ranks. You can only change, remove, or set access for people and roles below your rank, and only give roles up to it.
-- On one garden, a member's own override comes first, then an override for their role (which can also mean no access), then their role. Bed and planting overrides aren't built.
+- On one garden, a member's own override comes first, then their role's default access there, then their role. Either override can mean no access. Bed and planting overrides aren't built.
 - The full precedence is the [authorization rule](data-model.md#authorization-rule).
 - Only roles with `manage_members` can see and change memberships, roles, and invites. Organization settings such as the member limit take `manage_organization`, and creating gardens takes `create_garden`. Only roles with `manage_permissions` can see and change which gardens a member can access. `manage_roles` is kept for custom roles, which don't exist yet.
 - Editing or deleting a garden itself takes `edit_garden`, following the same rule, so an override can change it. Deleting a garden also deletes everything under it, including the stored photo files, so it asks for confirmation in the app. (Overruled 2026-11-10: this used to go by role name and ignore overrides.)

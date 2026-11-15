@@ -488,7 +488,7 @@ Collections return `{ "items": [...], "nextCursor": "..." | null }` and take `?l
 | `DELETE /api/v1/organizations/:organizationId/membership` | The caller leaves the organization (`204`) and their garden overrides are deleted | An `active` member who isn't the owner |
 | `POST /api/v1/organizations/:organizationId/transfer-ownership` | Body `{ "membershipId" }` makes that active member the owner, and gives them the top role. The old owner keeps their role | The owner |
 | `GET /api/v1/gardens/:gardenId/permissions` | Lists the overrides on an organization garden | `manage_permissions` |
-| `PUT /api/v1/gardens/:gardenId/permissions/:membershipId` | Body `{ "roleId" }` gives the member that role on this garden, replacing any earlier override | `manage_permissions` |
+| `PUT /api/v1/gardens/:gardenId/permissions/:membershipId` | Body `{ "roleId" }` gives the member that role on this garden, or `null` for no access, replacing any earlier override | `manage_permissions` |
 | `DELETE /api/v1/gardens/:gardenId/permissions/:membershipId` | Removes the override (`204`) | `manage_permissions` |
 | `GET /api/v1/gardens/:gardenId/role-access` | What each role gets on this garden: `{ roleId, roleName, override, canChange }`, where `override` is null for the role's usual access, or `{ accessRoleId, accessRoleName }` with null ids for no access. One page | `manage_permissions` |
 | `PUT /api/v1/gardens/:gardenId/role-access/:roleId` | Body `{ "accessRoleId" }` makes everyone holding the role act as Viewer or Contributor on this garden, or `null` for no access | `manage_permissions` |
@@ -511,10 +511,10 @@ The response includes a 10-character `token` that can be shared as a link or typ
 Rules these endpoints enforce:
 
 - Changing the owner, or yourself, is a `403`, and so is changing someone at or above your rank or giving a role above it.
-- Roles for a membership or invite must be Manager, Contributor, or Viewer, otherwise `400`. A garden override for a person, or for a role, can only be Viewer or Contributor.
+- Roles for a membership or invite must be Manager, Contributor, or Viewer, otherwise `400`. A garden override for a person, or for a role, can only be Viewer, Contributor, or `null` for no access.
 - Reinstating a removed member is a `409` if the member limit is reached (invited and active members both count), or if the member isn't removed.
 - A garden override only applies to an organization garden and an active member of that organization. Personal gardens, and gardens that don't exist, are `404`.
-- On one garden, a person's own override comes first, then their role's, then their role. The owner always has everything.
+- On one garden, a person's own override comes first, then their role's default there, then their role. The owner always has everything. The app calls a role override the role's **default access** on that garden, because it applies to everyone holding the role, including people who join later, unless they have their own override.
 - Membership changes and garden overrides lock the organization for the duration of the request, so two changes can't race each other.
 
 Role changes, removals, reinstatements, and joining all return the membership as `{ id, organizationId, userId, status, roleId, roleName }`.

@@ -176,6 +176,13 @@
       "when": 1794527264930,
       "tag": "0024_create-classroom-tables",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794715105886,
+      "tag": "0025_allow-no-access-for-one-person",
+      "breakpoints": true
     }
   ]
 }

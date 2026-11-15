@@ -81,15 +81,16 @@ async function requireMemberBelow(
   return target;
 }
 
+// Gives one member their own access on this garden. roleId null means no access at all.
 export async function setGardenOverride(
   userId: string,
   gardenId: string,
   membershipId: string,
-  roleId: string,
+  roleId: string | null,
 ) {
   return changeGardenAccess(userId, gardenId, async ({ tx, organizationId, caller }) => {
     await requireMemberBelow(tx, organizationId, membershipId, caller);
-    await requireAccessLevel(tx, roleId, caller);
+    if (roleId) await requireAccessLevel(tx, roleId, caller);
 
     const written = await setGardenPermission(tx, organizationId, {
       organizationMembershipId: membershipId,

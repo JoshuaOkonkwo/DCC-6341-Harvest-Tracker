@@ -285,7 +285,7 @@ Rank  Role          Capabilities                                              Us
 1     Viewer        view                                                       every organization
 ```
 
-These are seed data, not schema, so they can change without a migration. Roles are fixed: organizations don't edit them. Viewer and Contributor are also the levels that can be given on a single garden.
+These are seed data, not schema, so they can change without a migration. Roles are fixed: organizations don't edit them. Viewer and Contributor are also the levels that can be given on a single garden, along with no access.
 
 - Every kind of organization uses the same three roles. Being educational only turns classes on. In a class, a person is an educator or a student (see [Classroom Membership](#19-classroom-membership)); that's their place in the class, not a role.
 - `manage_classrooms` creates and deletes classes, chooses their educators, and gives them gardens. `teach_classes` lets someone be a class's educator, and see every class.
@@ -378,7 +378,7 @@ created_at                         created_at                         created_at
 PK (membership, garden_id)         PK (membership, garden_bed_id)     PK (membership, planting_id)
 ```
 
-`organization_membership_id` references `ORGANIZATION_MEMBERSHIP`, and `resource_role_id` references `RESOURCE_ROLE`. Any built-in or same-organization role can be assigned, including the Viewer and Contributor presets. Permission rows are never updated: giving the same membership a different role on the same resource replaces the row.
+`organization_membership_id` references `ORGANIZATION_MEMBERSHIP`, and `resource_role_id` references `RESOURCE_ROLE`. Any built-in or same-organization role can be assigned, including the Viewer and Contributor presets. On `GARDEN_PERMISSION`, `resource_role_id` can be null, meaning no access to that garden (migration `0025`). Giving the same membership a different role on the same resource replaces the row.
 
 #### Relationships
 
@@ -418,7 +418,7 @@ Garden A                    Contributor
 
 #### Garden Role Override
 
-Gives everyone holding a role different access on one garden.
+Gives everyone holding a role different access on one garden. The app calls it the role's **default access** on that garden: it covers everyone with the role, including people who join later, unless they have their own `GARDEN_PERMISSION`.
 
 ```text
 GARDEN_ROLE_OVERRIDE
@@ -442,7 +442,7 @@ To decide which role a user has on a planting, bed, or garden:
    organization the user owns             -> full control.
 1. PLANTING_PERMISSION for the planting.  (not built)
 2. BED_PERMISSION for the bed.            (not built)
-3. GARDEN_PERMISSION for the garden.
+3. GARDEN_PERMISSION for the garden     -> that role, or no access.
 3a. GARDEN_ROLE_OVERRIDE for the garden and the user's role
                                           -> that access role, or no access.
 4. The garden belongs to an organization

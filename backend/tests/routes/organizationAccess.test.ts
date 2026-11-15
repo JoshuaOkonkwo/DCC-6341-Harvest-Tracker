@@ -328,6 +328,17 @@ describe("garden permissions", () => {
     expect(services.setGardenOverride).toHaveBeenCalledWith("u1", GARDEN, MEMBERSHIP, ROLE);
   });
 
+  it("PUT takes a null role, for no access", async () => {
+    services.setGardenOverride.mockResolvedValue({ membershipId: MEMBERSHIP, roleName: null });
+
+    const res = await request(makeApp("u1"))
+      .put(`/api/v1/gardens/${GARDEN}/permissions/${MEMBERSHIP}`)
+      .send({ roleId: null });
+
+    expect(res.status).toBe(200);
+    expect(services.setGardenOverride).toHaveBeenCalledWith("u1", GARDEN, MEMBERSHIP, null);
+  });
+
   it.each([
     ["no role", {}],
     ["a role id that isn't a uuid", { roleId: "Viewer" }],
