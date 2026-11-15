@@ -22,15 +22,23 @@ export function nextCell(bedId: string) {
 
 type PlantingInput = Parameters<typeof createPlantingService>[2];
 
-// The planting service, with a cell given to any planting that a test doesn't place itself.
+type Optional = "gridRow" | "gridColumn" | "cropCategory" | "plantingMethod";
+
+// The planting service, with a cell given to any planting that a test doesn't place itself. A test
+// that doesn't care about growth stages gets a fruiting crop from seed, which has every stage.
 export function createPlanting(
   userId: string,
   bedId: string,
-  input: Omit<PlantingInput, "gridRow" | "gridColumn"> & { gridRow?: number; gridColumn?: number },
+  input: Omit<PlantingInput, Optional> & Partial<Pick<PlantingInput, Optional>>,
 ) {
   const cell =
     input.gridRow !== undefined && input.gridColumn !== undefined
       ? { gridRow: input.gridRow, gridColumn: input.gridColumn }
       : nextCell(bedId);
-  return createPlantingService(userId, bedId, { ...input, ...cell });
+  return createPlantingService(userId, bedId, {
+    cropCategory: "fruiting",
+    plantingMethod: "seed",
+    ...input,
+    ...cell,
+  });
 }

@@ -1,4 +1,5 @@
 import { httpError } from "../lib/httpError.js";
+import { dayOf, isInFuture, startOfPlantingDay } from "../lib/plantingDay.js";
 import { inTransaction, type Executor } from "../repositories/executor.js";
 import {
   findObservationWithGarden,
@@ -33,33 +34,14 @@ export type ObservationInput = {
 
 const OBSERVATION_NOT_FOUND = "Observation not found.";
 
-// How far ahead of the server's clock an observation may be, for a phone whose clock runs fast.
-const CLOCK_SKEW_MS = 5 * 60 * 1000;
-
-// The earliest time zone is 14 hours ahead of UTC.
-const EARLIEST_OFFSET_MS = 14 * 60 * 60 * 1000;
-
-// A planting's date is a calendar day (the app stores it at noon UTC), so an observation made that
-// morning can come before plantedAt. The earliest moment that is still the planting day somewhere is
-// midnight at the start of that UTC day in the earliest time zone.
-function startOfPlantingDay(plantedAt: Date) {
-  const midnightUtc = Date.UTC(
-    plantedAt.getUTCFullYear(),
-    plantedAt.getUTCMonth(),
-    plantedAt.getUTCDate(),
-  );
-  return midnightUtc - EARLIEST_OFFSET_MS;
-}
-
 function requireObservedInRange(observedAt: Date, plantedAt: Date) {
-  if (observedAt.getTime() > Date.now() + CLOCK_SKEW_MS) {
+  if (isInFuture(observedAt)) {
     throw httpError(400, "Invalid observation details: observedAt: Can't be in the future");
   }
   if (observedAt.getTime() < startOfPlantingDay(plantedAt)) {
-    const plantedOn = plantedAt.toISOString().slice(0, 10);
     throw httpError(
       400,
-      `Invalid observation details: observedAt: Can't be before the planting date (${plantedOn})`,
+      `Invalid observation details: observedAt: Can't be before the planting date (${dayOf(plantedAt)})`,
     );
   }
 }

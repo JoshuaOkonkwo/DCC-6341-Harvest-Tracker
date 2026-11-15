@@ -18,17 +18,20 @@ import { useAction } from "@/hooks/use-action";
 import { bedFlashKey, leaveFlash, plantingFlashKey, useFlash } from "@/hooks/use-flash";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
+import { GrowthStages } from "@/features/milestones/growth-stages";
 import { PlantingObservations } from "@/features/observations/planting-observations";
 
 import { AddPhoto } from "./add-photo";
 import { deletePlanting, getPlanting, updatePlanting } from "./api";
+import { cropCategoryLabel, plantingMethodLabel } from "./crop-types";
 import { formatPlantedOn, plantingTitle, quantityLabel } from "./format";
 import { PlantingPhotos } from "./planting-photos";
 
 // One planting, for everyone who can see it: what was planted, when and how much, its notes, its
-// observations, and its photos. Editing and deleting it take edit_planting, adding an observation
-// takes add_observation, and adding a photo takes upload_photo; each is left out for people without
-// it. The API refuses them anyway.
+// growth stages, its observations, and its photos. Editing and deleting it take edit_planting,
+// marking a growth stage takes add_milestone, adding an observation takes add_observation, and
+// adding a photo takes upload_photo; each is left out for people without it. The API refuses them
+// anyway.
 export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const router = useRouter();
   const { session } = useAuth();
@@ -62,6 +65,7 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const canEdit = shown.capabilities.includes("edit_planting");
   const canAddPhotos = shown.capabilities.includes("upload_photo");
   const canAddObservations = shown.capabilities.includes("add_observation");
+  const canMarkStages = shown.capabilities.includes("add_milestone");
   const userId = session?.user.id;
 
   // Back to the bed, which says the planting is gone. A planting opened without its bed underneath
@@ -88,6 +92,8 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
         </Text>
         <FactList>
           <Fact label="Planted" value={formatPlantedOn(shown.plantedAt)} />
+          <Fact label="Crop type" value={cropCategoryLabel(shown.cropCategory)} />
+          <Fact label="Started from" value={plantingMethodLabel(shown.plantingMethod)} />
           <Fact label="Quantity" value={quantityLabel(shown)} />
           <Fact label="Spot" value={`Row ${shown.gridRow}, column ${shown.gridColumn}`} />
           <Fact label="Status" value={shown.status === "completed" ? "Finished" : "Growing"} />
@@ -153,6 +159,14 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
           {deleting.error ? <ErrorNote message={deleting.error} /> : null}
         </Card>
       ) : null}
+
+      <SectionHeader title="Growth stages" />
+      {/* Its stages follow the planting's date, type, and status, so they reload when those change. */}
+      <GrowthStages
+        key={`${shown.plantedAt}-${shown.cropCategory}-${shown.plantingMethod}-${shown.status}`}
+        plantingId={plantingId}
+        canMark={canMarkStages}
+      />
 
       <SectionHeader
         title="Observations"

@@ -62,6 +62,8 @@ function planting(overrides: Partial<PlantingDetail> = {}): PlantingDetail {
     gardenBedId: "b-1",
     cropName: "Tomato",
     variety: "Roma",
+    cropCategory: "fruiting" as const,
+    plantingMethod: "seed" as const,
     plantedAt: "2026-03-15T12:00:00.000Z",
     initialQuantity: "6",
     initialQuantityUnit: "plants",
@@ -93,6 +95,8 @@ function savedPhoto(overrides: Partial<PlantingPhoto> = {}): PlantingPhoto {
 
 async function fillRequired() {
   await fireEvent.changeText(screen.getByLabelText("Crop"), " Tomato ");
+  await fireEvent.press(screen.getByRole("radio", { name: "Fruiting crops" }));
+  await fireEvent.press(screen.getByRole("radio", { name: "Seed" }));
   await fireEvent.changeText(screen.getByLabelText("Date planted"), "2026-03-15");
   await fireEvent.changeText(screen.getByLabelText("Quantity"), "6");
   await fireEvent.press(screen.getByRole("radio", { name: "plants" }));
@@ -131,6 +135,8 @@ describe("NewPlantingScreen", () => {
     expect(createPlanting).toHaveBeenCalledWith("b-1", {
       cropName: "Tomato",
       variety: "Roma",
+      cropCategory: "fruiting",
+      plantingMethod: "seed",
       plantedAt: "2026-03-15T12:00:00.000Z",
       initialQuantity: "6",
       initialQuantityUnit: "plants",

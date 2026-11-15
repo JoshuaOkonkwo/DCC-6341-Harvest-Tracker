@@ -1,3 +1,4 @@
+import type { CropCategory, PlantingMethod } from "../lib/growthStages.js";
 import { httpError } from "../lib/httpError.js";
 import { PHOTO_BUCKET, plantingFolder, removePhotoFiles } from "../lib/photoStorage.js";
 import { inTransaction, type Executor } from "../repositories/executor.js";
@@ -23,6 +24,7 @@ import {
 } from "../repositories/storedFileRepository.js";
 import { requireGardenCapability } from "./gardenAccess.js";
 import { requireBedCapability } from "./gardenBedService.js";
+import { followPlantingChange, reachPlanted, requireStagesAllow } from "./plantingStages.js";
 
 export type PlantingPage = { limit: number; after?: PageCursor };
 
@@ -31,6 +33,8 @@ export type PlantingPage = { limit: number; after?: PageCursor };
 export type PlantingInput = {
   cropName: string;
   variety?: string | null;
+  cropCategory: CropCategory;
+  plantingMethod: PlantingMethod;
   plantedAt: string;
   initialQuantity: string;
   initialQuantityUnit: string;
@@ -39,7 +43,8 @@ export type PlantingInput = {
   gridColumn: number;
 };
 
-// status "completed" finishes the planting, which frees its cell; "active" reopens it.
+// status "completed" finishes the planting, which frees its cell; "active" reopens it. A crop
+// category or planting method that rules out a stage the planting reached is refused.
 export type PlantingUpdate = Partial<PlantingInput> & { status?: "active" | "completed" };
 
 const PLANTING_NOT_FOUND = "Planting not found.";
@@ -128,7 +133,7 @@ export async function listPlantings(userId: string, bedId: string, page: Plantin
   });
 }
 
-// The person who adds it is recorded with it.
+// The person who adds it is recorded with it. It has reached the planted stage.
 export async function createPlanting(userId: string, bedId: string, input: PlantingInput) {
   return inTransaction(async (tx) => {
     const { capabilities } = await requireBedCapability(tx, {
@@ -146,6 +151,7 @@ export async function createPlanting(userId: string, bedId: string, input: Plant
         createdByUserId: userId,
       }),
     );
+    await reachPlanted(tx, created, userId);
     return { ...created, capabilities };
   });
 }
@@ -172,6 +178,7 @@ export async function updatePlanting(userId: string, plantingId: string, update:
     });
     const changes = withStatusFields(toChanges(update), planting);
     if (Object.keys(changes).length === 0) return { ...planting, capabilities };
+    await requireStagesAllow(tx, planting, changes);
     const unfinished = (changes.status ?? planting.status) !== "completed";
     const moving = update.gridRow !== undefined;
     if (moving && !unfinished) {
@@ -191,6 +198,9 @@ export async function updatePlanting(userId: string, plantingId: string, update:
     }
     const updated = await orCellTaken(patchPlanting(tx, plantingId, changes));
     if (!updated) throw httpError(404, PLANTING_NOT_FOUND);
+    // Its stages follow it: planted moves with its date, and finishing or reopening it reaches or
+    // removes crop_completed.
+    await followPlantingChange(tx, updated, changes, userId);
     return { ...updated, capabilities };
   });
 }
