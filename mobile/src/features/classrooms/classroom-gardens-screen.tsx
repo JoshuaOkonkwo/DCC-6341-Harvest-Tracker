@@ -60,6 +60,7 @@ export function ClassroomGardensScreen({ classroomId }: { classroomId: string })
   }
 
   const canManage = classroom.data.actions.includes("manage_gardens");
+  const { organizationId } = classroom.data;
   const items = gardens.data.items;
 
   return (
@@ -85,7 +86,7 @@ export function ClassroomGardensScreen({ classroomId }: { classroomId: string })
         <GardenRow
           key={garden.id}
           classroomId={classroomId}
-          organizationId={classroom.data.organizationId}
+          organizationId={organizationId}
           garden={garden}
           canManage={canManage}
           onChanged={gardens.reload}
