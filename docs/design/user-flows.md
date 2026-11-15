@@ -155,7 +155,7 @@ The messages for Sprouted, True leaves, and First harvest are the client's own.
 Organizations
 ├── My organization → organization detail (Gardens | Classes, for educational organizations)
 ├── Public organization → Join
-├── Join with code or link → confirm → organization detail
+├── Join with code or link → confirm → organization detail (or, with a class code, the class page)
 └── Create organization
     ├── Incomplete form → inline errors
     └── Created → "You're the owner of this organization." → Continue → organization detail
@@ -165,7 +165,7 @@ Organizations
 - The creation form sets the name, description, whether it's educational, and an optional member limit.
 - Managers can view members, change roles and garden access, create and revoke invites, and remove members, but only for people below them. The owner can do all of this to anyone, and can make another member the owner. The owner can't leave until they do. (Overruled 2026-11-10: this was "the last manager can't leave or be demoted".)
 - Invalid or expired invites, and full organizations, show a clear error.
-- Opening an invite never joins by itself: the person sees the organization and their role, then chooses Join or Not now.
+- Opening an invite never joins by itself: the person sees the organization and their role, then chooses Join or Not now. A class code shows the class, its organization and educators, and that they'll join as a student.
 - Someone already in the organization goes straight to it, with "You're already a member of …".
 - People who can invite get an invite button in the organization page's top bar, next to ⋯ (the organization's details, members, invites, settings, and leaving). While they're the only member, the page also shows a card inviting them to invite people.
 - The owner sees Leave greyed out, with the reason: they must make someone else the owner first.
@@ -189,6 +189,7 @@ An educational organization's page has two chips under its name: **Gardens** and
 ```text
 Organization → Classes
 ├── My classes (everyone)  |  All classes, Archived (people who can teach)
+├── Join a class with a code (under My classes) → Join with code → confirm → class page
 ├── + New (Managers) → name, section?, description?, card colour → class created → class page
 └── Class → class page (header in the class's colour: name, section, description, educators)
     ├── Gardens → open a garden
@@ -199,6 +200,7 @@ Organization → Classes
     │   ├── Add students (educators, Managers) → tick members → added
     │   ├── Add educators (Managers) → tick Managers or Contributors → added
     │   └── Remove → confirm → removed
+    ├── Invite students (educators, Managers) → expiry, uses allowed → code to share | Share | Revoke → confirm
     └── Class settings (educators, Managers)
         ├── Edit → saved
         ├── Archive → confirm → students stop seeing it  |  Bring the class back
@@ -207,6 +209,7 @@ Organization → Classes
 
 - Students see only their own active classes. Teachers who don't teach a class can open it and see its details, educators, and gardens, but not its students.
 - A garden on a class gives its students no access. When some can't record observations there, the class's educators and Managers are told, and Managers can go straight to the garden's access page.
+- A class code only works for members of the class's organization. Someone outside it is told to join the organization first; an archived class's codes say so, and work again once it's brought back.
 - Later stories add rows to the class page (activities, files), not tabs.
 
 > **Overruled (2026-11-12):** this used to be "Classroom Mode", a switch on Profile that replaced the tabs with Home | Classrooms | Gardens | Profile, with Overview | Assignments | Resources | People tabs on each classroom. Classes now live on their organization's page.
@@ -232,6 +235,9 @@ Organization → Classes
 | Leave organization  | Left                      | Success banner                         |
 | Open link           | Signed out                | Says what signing in is for            |
 | Delete garden/bed   | Requested                 | Destructive confirmation               |
+| Join class          | Not in the organization   | Clear error naming the organization    |
+| Join class          | Class archived            | Clear error                            |
+| Join class          | Joined                    | Success banner on the class page       |
 | Create class        | Missing name              | Inline field error                     |
 | Archive class       | Requested                 | Confirmation                           |
 | Delete class        | Requested                 | Destructive confirmation               |
