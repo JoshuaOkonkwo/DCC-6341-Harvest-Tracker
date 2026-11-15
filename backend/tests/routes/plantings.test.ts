@@ -22,6 +22,8 @@ const BED = "66666666-6666-4666-8666-666666666666";
 const PLANTING = "55555555-5555-4555-8555-555555555555";
 const VALID = {
   cropName: "Tomato",
+  cropCategory: "fruiting",
+  plantingMethod: "transplant",
   plantedAt: "2026-03-15T12:00:00.000Z",
   initialQuantity: "6",
   initialQuantityUnit: "plants",
@@ -168,6 +170,8 @@ describe("POST /garden-beds/:gardenBedId/plantings", () => {
       .send({
         cropName: "a".repeat(100),
         variety: "b".repeat(100),
+        cropCategory: "root",
+        plantingMethod: "seed",
         plantedAt: VALID.plantedAt,
         initialQuantity: "1".repeat(20),
         initialQuantityUnit: "c".repeat(50),
@@ -184,6 +188,10 @@ describe("POST /garden-beds/:gardenBedId/plantings", () => {
     ["a blank crop", { cropName: "   " }, "cropName"],
     ["a crop over 100 characters", { cropName: "a".repeat(101) }, "cropName"],
     ["a variety over 100 characters", { variety: "a".repeat(101) }, "variety"],
+    ["a missing crop category", { cropCategory: undefined }, "cropCategory"],
+    ["an unknown crop category", { cropCategory: "herb" }, "cropCategory"],
+    ["a missing planting method", { plantingMethod: undefined }, "plantingMethod"],
+    ["an unknown planting method", { plantingMethod: "cutting" }, "plantingMethod"],
     ["a missing date", { plantedAt: undefined }, "plantedAt"],
     ["a date without a time", { plantedAt: "2026-03-15" }, "plantedAt"],
     ["a date-time without an offset", { plantedAt: "2026-03-15T12:00:00" }, "plantedAt"],
@@ -271,6 +279,20 @@ describe("PATCH /plantings/:plantingId", () => {
     });
   });
 
+  it("changes the crop category and planting method", async () => {
+    services.updatePlanting.mockResolvedValue({});
+
+    const res = await request(makeApp("u1"))
+      .patch(`/api/v1/plantings/${PLANTING}`)
+      .send({ cropCategory: "leafy_green", plantingMethod: "seed" });
+
+    expect(res.status).toBe(200);
+    expect(services.updatePlanting).toHaveBeenCalledWith("u1", PLANTING, {
+      cropCategory: "leafy_green",
+      plantingMethod: "seed",
+    });
+  });
+
   it("clears variety and notes with null or an empty string", async () => {
     services.updatePlanting.mockResolvedValue({});
 
@@ -289,6 +311,8 @@ describe("PATCH /plantings/:plantingId", () => {
     ["a null crop", { cropName: null }],
     ["a null quantity", { initialQuantity: null }],
     ["a bad date", { plantedAt: "March 15" }],
+    ["a null crop category", { cropCategory: null }],
+    ["an unknown planting method", { plantingMethod: "cutting" }],
     ["an unknown field", { gardenBedId: BED }],
   ])("rejects %s", async (_label, body) => {
     const res = await request(makeApp("u1")).patch(`/api/v1/plantings/${PLANTING}`).send(body);

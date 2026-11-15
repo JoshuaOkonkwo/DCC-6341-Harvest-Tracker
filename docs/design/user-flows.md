@@ -64,6 +64,8 @@ Gardens
 | Field             | Required |
 | ----------------- | -------- |
 | Crop name         | Yes      |
+| Crop type         | Yes      |
+| Started from      | Yes      |
 | Planting date     | Yes      |
 | Quantity and unit | Yes      |
 | Variety           | No       |
@@ -71,6 +73,7 @@ Gardens
 | Photo             | No       |
 
 - Missing required fields show inline errors and keep everything already entered.
+- **Crop type** is Leafy greens, Fruiting crops, or Root crops, each with examples (kale, lettuce · tomatoes, peppers · carrots, beets). **Started from** is Seed or Transplant. Together they decide which growth stages the planting has.
 - The planting date can't be after today: a planting records what was planted.
 - Success shows a confirmation banner and returns to the bed with the new planting.
 - Deleting a garden or bed asks for confirmation first and removes everything inside it.
@@ -83,7 +86,7 @@ Gardens
 Planting detail
 ├── Record harvest     → date, quantity and unit, destination?, notes?, photo? → harvest added
 ├── Add observation    → date/time, measurements?, notes?, photos?           → observation added
-├── Milestones         → add, mark reached, view upcoming / reached / missed
+├── Growth stages      → see the stages reached and to come, mark or unmark one
 └── Growth chart       → choose a metric and time range
 ```
 
@@ -104,7 +107,28 @@ Fields marked `?` are optional. A planting can be harvested any number of times;
 - A planting can't be dated after today, but one saved before that rule might be. It can't have observations until its day comes, so the form says so as it opens, rather than refusing each date.
 - Mistakes show next to their field and keep everything entered. Photos are sent first and the observation is saved with them in one request, so it's saved whole or not at all. Trying again doesn't send the photos again.
 - Success goes back to the planting, which says "Observation added." and lists its observations, most recently observed first, with their measurements, notes, and photos.
-- Milestones aren't part of the observation form yet. They are their own records (data-model.md, Milestone), with no API so far.
+- Growth stages aren't part of the observation form. They are marked on their own (below).
+
+**Growth stages** (milestones), shown on the planting as a timeline from Planted to Crop completed:
+
+- Only the stages that fit the planting's crop type and how it was started are shown. Reached ones have their date; the rest are still to come.
+- Anyone with `add_milestone` taps a stage to come to mark it reached, with a date that starts at today. The stages before it that weren't marked yet are marked with it, on the same date, so a plant never skips a stage; only the stage marked pops up. The educator or student decides when a stage is reached by looking at the plant; the app never decides from dates or measurements.
+- Tapping a reached stage marked by hand offers Unmark, for mistakes. It also unmarks the later stages marked by hand, and the question names them all ("Unmark True leaves and Growing?"). Planted, First harvest, Continued harvest, and Crop completed follow the planting and its harvests, so they can't be marked or unmarked by hand, and say why. Until harvests are built, the two harvest stages stay "to come".
+- **Celebration:** when someone opens a planting that reached a stage since they last looked, a short message pops up once, for the latest stage. The person who marks a stage sees it straight away. Everyone who can view the planting gets it, including Viewers and students.
+
+| Stage             | Message                                                      |
+| ----------------- | ------------------------------------------------------------ |
+| Planted           | Your garden journey begins! Your plant is in the ground.     |
+| Sprouted          | It's growing! Your first sprout has emerged!                 |
+| True leaves       | Look at those leaves! Your plant is growing stronger!        |
+| Growing           | Your plant is settling in and growing strong!                |
+| Flowering         | Flowers are blooming! Fruit may be on the way.               |
+| Fruiting          | Fruit is forming! Keep up the great care.                    |
+| First harvest     | You did it! Your hard work has produced a harvest!           |
+| Continued harvest | Another harvest! Your plant keeps on giving.                 |
+| Crop completed    | What a season! You grew this plant from start to finish.     |
+
+The messages for Sprouted, True leaves, and First harvest are the client's own.
 
 ## 5. Organizations
 

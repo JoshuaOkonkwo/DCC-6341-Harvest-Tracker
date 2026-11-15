@@ -25,6 +25,8 @@ const MISSING_ID = "00000000-0000-4000-8000-000000000000";
 const PLANTED_AT = "2026-03-15T12:00:00.000Z";
 const VALID = {
   cropName: "Tomato",
+  cropCategory: "fruiting",
+  plantingMethod: "seed",
   plantedAt: PLANTED_AT,
   initialQuantity: "6",
   initialQuantityUnit: "plants",
@@ -177,6 +179,8 @@ describe("creating a planting", () => {
       variety: null,
       notes: null,
       initialQuantityUnit: "plants",
+      cropCategory: "fruiting",
+      plantingMethod: "seed",
       status: "active",
     });
     expect(Number(row.initialQuantity)).toBe(6);
@@ -233,6 +237,8 @@ describe("creating a planting", () => {
     const res = await createAs(ownerId, bed.id, {
       cropName: "c".repeat(100),
       variety: "v".repeat(100),
+      cropCategory: "leafy_green",
+      plantingMethod: "transplant",
       plantedAt: PLANTED_AT,
       initialQuantity: "1".repeat(20),
       initialQuantityUnit: "u".repeat(50),
@@ -262,18 +268,22 @@ describe("creating a planting", () => {
     expect(await plantingsIn(bed.id)).toHaveLength(2);
   });
 
-  it.each(["cropName", "plantedAt", "initialQuantity", "initialQuantityUnit"] as const)(
-    "requires %s",
-    async (field) => {
-      const { ownerId, bed } = await personalSetup();
-      const { [field]: _left, ...body } = VALID;
+  it.each([
+    "cropName",
+    "cropCategory",
+    "plantingMethod",
+    "plantedAt",
+    "initialQuantity",
+    "initialQuantityUnit",
+  ] as const)("requires %s", async (field) => {
+    const { ownerId, bed } = await personalSetup();
+    const { [field]: _left, ...body } = VALID;
 
-      const res = await createAs(ownerId, bed.id, body);
+    const res = await createAs(ownerId, bed.id, body);
 
-      expect(res.status).toBe(400);
-      expect(await plantingsIn(bed.id)).toHaveLength(0);
-    },
-  );
+    expect(res.status).toBe(400);
+    expect(await plantingsIn(bed.id)).toHaveLength(0);
+  });
 
   it.each([
     ["an empty crop", { cropName: "" }],

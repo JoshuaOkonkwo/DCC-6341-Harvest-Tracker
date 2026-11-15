@@ -83,6 +83,8 @@ export function EditPlantingScreen({ plantingId, photoFailed }: EditPlantingScre
           initial={{
             cropName: planting.cropName,
             variety: planting.variety ?? "",
+            cropCategory: planting.cropCategory,
+            plantingMethod: planting.plantingMethod,
             plantedOn: plantedOnFrom(planting.plantedAt),
             initialQuantity: planting.initialQuantity,
             initialQuantityUnit: planting.initialQuantityUnit,

@@ -48,10 +48,15 @@ const initialQuantity = z
   .regex(/^\d+(\.\d+)?$/, "Must be a number such as 6 or 2.5")
   .refine((value) => Number(value) > 0, "Must be greater than 0");
 const initialQuantityUnit = z.string().trim().min(1).max(50);
+// Which growth stages apply to the planting (docs/data-model.md, Milestone).
+const cropCategory = z.enum(["leafy_green", "fruiting", "root"]);
+const plantingMethod = z.enum(["seed", "transplant"]);
 
 const createPlantingBody = z.strictObject({
   cropName: nameField,
   variety: variety.optional(),
+  cropCategory,
+  plantingMethod,
   plantedAt,
   initialQuantity,
   initialQuantityUnit,
@@ -68,6 +73,8 @@ const updatePlantingBody = requireSomeField(
     .strictObject({
       cropName: nameField.optional(),
       variety: variety.nullable().optional(),
+      cropCategory: cropCategory.optional(),
+      plantingMethod: plantingMethod.optional(),
       plantedAt: plantedAt.optional(),
       initialQuantity: initialQuantity.optional(),
       initialQuantityUnit: initialQuantityUnit.optional(),
