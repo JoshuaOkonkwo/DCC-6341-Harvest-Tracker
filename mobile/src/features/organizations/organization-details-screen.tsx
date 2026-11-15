@@ -118,9 +118,12 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
 
       {leaving.error ? <ErrorNote message={leaving.error} /> : null}
       {org.isOwner ? (
-        <Text style={styles.note}>
-          {"You're the owner. To leave, first make another member the owner from Members."}
-        </Text>
+        <View style={styles.ownerLeave}>
+          <Button label="Leave organization" variant="destructive" disabled onPress={() => {}} />
+          <Text style={styles.ownerNote}>
+            {"You're the owner. To leave, first make another member the owner from Members."}
+          </Text>
+        </View>
       ) : confirmingLeave ? (
         <ConfirmPanel
           question={`Leave ${org.name}? You'll lose access to its gardens. Your records stay, and you can come back with an invite.`}
@@ -157,4 +160,6 @@ const styles = StyleSheet.create({
   },
   heading: { color: Palette.forest, fontSize: 16, fontWeight: "700", marginTop: 8 },
   note: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
+  ownerLeave: { gap: 8 },
+  ownerNote: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19, textAlign: "center" },
 });

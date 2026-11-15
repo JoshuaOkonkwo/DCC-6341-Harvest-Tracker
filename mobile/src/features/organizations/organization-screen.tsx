@@ -1,3 +1,4 @@
+import { Ionicons } from "@react-native-vector-icons/ionicons";
 import { StatusBar } from "expo-status-bar";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
@@ -15,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LinkCard } from "@/components/ui/link-card";
@@ -122,6 +124,7 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
   const canManage = org.capabilities.includes("manage_members");
   const canCreateGardens = org.capabilities.includes("create_garden");
   const showDetails = () => router.push(`/organizations/${organizationId}/details`);
+  const invite = () => router.push(`/organizations/${organizationId}/invites`);
   const createGarden = () => router.push(`/gardens/new?organizationId=${organizationId}`);
 
   return (
@@ -162,15 +165,16 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
           ) : null}
 
           {canManage && org.memberCount === 1 ? (
-            <LinkCard
-              label="Invite people"
-              onPress={() => router.push(`/organizations/${organizationId}/invites`)}
-            >
-              <Text style={styles.nudgeTitle}>{"You're the only member so far"}</Text>
+            <Card testID="invite-nudge">
+              <View style={styles.nudgeHeading}>
+                <Ionicons name="people-outline" size={24} color={Palette.actionGreen} />
+                <Text style={styles.nudgeTitle}>{"You're the only member so far"}</Text>
+              </View>
               <Text style={styles.nudgeText}>
                 Invite people to share these gardens. You choose what each of them can do.
               </Text>
-            </LinkCard>
+              <Button label="Invite people" icon="person-add-outline" onPress={invite} />
+            </Card>
           ) : null}
 
           {educational ? (
@@ -218,6 +222,7 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
         progress={progress}
         onBack={back}
         onDetails={showDetails}
+        onInvite={canManage ? invite : undefined}
       />
     </View>
   );
@@ -326,6 +331,7 @@ const styles = StyleSheet.create({
   description: { gap: 2, marginTop: 4 },
   descriptionText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   more: { color: Palette.actionGreen, fontSize: 14, fontWeight: "600" },
+  nudgeHeading: { flexDirection: "row", alignItems: "center", gap: 10 },
   nudgeTitle: { color: Palette.forest, fontSize: 14, fontWeight: "700" },
   nudgeText: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19 },
   tabs: { flexDirection: "row", gap: 8, marginTop: 4 },

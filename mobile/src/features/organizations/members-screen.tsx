@@ -26,6 +26,7 @@ export function MembersScreen({ organizationId }: { organizationId: string }) {
     <Screen>
       <Button
         label="Invite people"
+        icon="person-add-outline"
         onPress={() => router.push(`/organizations/${organizationId}/invites`)}
       />
       <OptionPicker

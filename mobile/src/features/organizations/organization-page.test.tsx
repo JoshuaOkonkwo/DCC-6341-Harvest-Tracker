@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 
 import * as classroomsApi from "@/features/classrooms/api";
 import * as gardensApi from "@/features/gardens/api";
@@ -147,16 +147,30 @@ describe("OrganizationScreen", () => {
     getOrganization.mockResolvedValue(view({ memberCount: 1 }));
     await render(<OrganizationScreen organizationId="o-1" />);
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Invite people" }));
+    const nudge = await screen.findByTestId("invite-nudge");
+    await fireEvent.press(within(nudge).getByRole("button", { name: "Invite people" }));
 
     expect(mockPush).toHaveBeenCalledWith("/organizations/o-1/invites");
+  });
+
+  it("offers an invite shortcut in the top bar to people who can invite, and no one else", async () => {
+    getOrganization.mockResolvedValueOnce(view({ memberCount: 3 }));
+    const { unmount } = await render(<OrganizationScreen organizationId="o-1" />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Invite people" }));
+    expect(mockPush).toHaveBeenCalledWith("/organizations/o-1/invites");
+    await unmount();
+
+    getOrganization.mockResolvedValueOnce(view({ ...member, memberCount: 3 }));
+    await render(<OrganizationScreen organizationId="o-1" />);
+    await screen.findByText("You: Member");
+    expect(screen.queryByRole("button", { name: "Invite people" })).toBeNull();
   });
 
   it("doesn't nudge once there are other members, or for people who can't invite", async () => {
     getOrganization.mockResolvedValueOnce(view({ memberCount: 3 }));
     const { unmount } = await render(<OrganizationScreen organizationId="o-1" />);
     await screen.findByText("You: Manager");
-    expect(screen.queryByRole("button", { name: "Invite people" })).toBeNull();
+    expect(screen.queryByText("You're the only member so far")).toBeNull();
     await unmount();
 
     getOrganization.mockResolvedValueOnce(view({ ...member, memberCount: 1 }));
@@ -293,6 +307,15 @@ describe("leaving an organization", () => {
     expect(leaveOrganization).toHaveBeenCalledWith("o-1");
     expect(mockDismissTo).toHaveBeenCalledWith("/organizations");
     expect(takeFlash("organizations")).toBe("You've left Maple Community Garden Club.");
+  });
+
+  it("shows the owner Leave greyed out, with why", async () => {
+    getOrganization.mockResolvedValue(view({ isOwner: true }));
+
+    await render(<OrganizationDetailsScreen organizationId="o-1" />);
+
+    expect(await screen.findByRole("button", { name: "Leave organization" })).toBeDisabled();
+    expect(screen.getByText(/You're the owner\. To leave, first make another member/)).toBeTruthy();
   });
 
   it("explains why a last manager can't leave, and stays on the page", async () => {

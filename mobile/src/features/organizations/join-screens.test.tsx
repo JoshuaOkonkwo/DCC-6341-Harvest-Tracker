@@ -140,6 +140,7 @@ describe("InviteScreen", () => {
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/organizations/o-1"));
     expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
     expect(redeem).not.toHaveBeenCalled();
+    expect(takeFlash("organization:o-1")).toBe("You're already a member of Garden Club.");
   });
 
   it("can say no", async () => {
