@@ -75,6 +75,9 @@ Gardens
 - Success shows a confirmation banner and returns to the bed with the new planting.
 - Deleting a garden or bed asks for confirmation first and removes everything inside it.
 - **Arranging a bed:** plantings wiggle (not under Reduce Motion) and are dragged after a short hold. Tapping a planting and then a cell does the same, and works with a screen reader. Moves wait for Save changes and are sent together, so a swap is one change. If the bed changed meanwhile, nothing is saved: the person is told and starts again from the bed as it is now. Edit details is hidden once something has moved, so leaving for the form never loses moves. Without `edit_planting`, Edit bed opens the details form directly.
+- A garden or bed the person can see but not change says **View only**, and to ask a Manager.
+- A garden, bed, or planting that comes back as not found (deleted, or access taken away while it was open) says so and offers Go back, not Try again.
+- On a garden's access page, each role has a **default access** there (what everyone with the role gets, including people who join later), and a person can be given their own access: Contributor, Viewer, or No access. A person's own access always comes first.
 - Scanning a bed's printed QR code, in the app or with the phone's own camera, opens that bed. A code that isn't a bed label, and a bed that doesn't exist or that the person can't see, each show a message and let them scan again. Scanning never gives access the person doesn't already have.
 
 ## 4. Planting detail
@@ -123,7 +126,9 @@ Organizations
 - Managers can view members, change roles and garden access, create and revoke invites, and remove members, but only for people below them. The owner can do all of this to anyone, and can make another member the owner. The owner can't leave until they do. (Overruled 2026-11-10: this was "the last manager can't leave or be demoted".)
 - Invalid or expired invites, and full organizations, show a clear error.
 - Opening an invite never joins by itself: the person sees the organization and their role, then chooses Join or Not now.
-- Someone already in the organization goes straight to it.
+- Someone already in the organization goes straight to it, with "You're already a member of …".
+- People who can invite get an invite button in the organization page's top bar, next to ⋯ (the organization's details, members, invites, settings, and leaving). While they're the only member, the page also shows a card inviting them to invite people.
+- The owner sees Leave greyed out, with the reason: they must make someone else the owner first.
 - Anyone can leave from the organization's details page, after a confirmation, and can come back with an invite.
 
 ## 6. Profile and sign out
@@ -183,7 +188,7 @@ Organization → Classes
 | Join organization   | Too many wrong codes      | Asked to wait a minute                 |
 | Join organization   | Joined                    | Success banner                         |
 | Leave organization  | Requested                 | Destructive confirmation               |
-| Leave organization  | The owner                 | Explains why, and stays                |
+| Leave organization  | The owner                 | Leave greyed out, with why             |
 | Leave organization  | Left                      | Success banner                         |
 | Open link           | Signed out                | Says what signing in is for            |
 | Delete garden/bed   | Requested                 | Destructive confirmation               |
