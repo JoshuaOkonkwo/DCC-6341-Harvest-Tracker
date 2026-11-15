@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, getTableColumns, gt, inArray, ne, or, sql } from "drizzle-orm";
 import { gardenBed, planting } from "../db/schema/index.js";
+import type { CropCategory, PlantingMethod } from "../lib/growthStages.js";
 import type { Executor } from "./executor.js";
 import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
 
@@ -7,6 +8,8 @@ export type NewPlanting = {
   gardenBedId: string;
   cropName: string;
   variety?: string | null;
+  cropCategory: CropCategory;
+  plantingMethod: PlantingMethod;
   plantedAt: Date;
   initialQuantity: string;
   initialQuantityUnit: string;

@@ -47,3 +47,19 @@ export const positiveAmountField = z
 
 // A unit for an amount. Any unit is allowed (see "Units" in docs/data-model.md).
 export const unitField = z.string().trim().min(1).max(50);
+
+// A class's card colour. The app keeps the same list (mobile/src/features/classrooms/colors.ts).
+export const CLASSROOM_COLORS = [
+  "green",
+  "teal",
+  "blue",
+  "indigo",
+  "plum",
+  "rose",
+  "amber",
+  "slate",
+] as const;
+export const classroomColorField = z.enum(CLASSROOM_COLORS);
+
+// A class's section, such as "Period 2".
+export const sectionLabelField = z.string().trim().min(1).max(50);

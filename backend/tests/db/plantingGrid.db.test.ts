@@ -21,6 +21,8 @@ afterEach(() => fixtures.cleanup());
 
 const TOMATO = {
   cropName: "Tomato",
+  cropCategory: "fruiting" as const,
+  plantingMethod: "seed" as const,
   plantedAt: "2026-03-15T12:00:00.000Z",
   initialQuantity: "6",
   initialQuantityUnit: "plants",

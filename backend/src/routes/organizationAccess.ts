@@ -46,7 +46,8 @@ const createInviteBody = z.strictObject({
 // secret. Spaces and dashes are removed later, so a typed code doesn't need to be neat.
 const inviteCodeBody = z.strictObject({ token: z.string().trim().min(1).max(64) });
 
-const gardenOverrideBody = z.strictObject({ roleId: z.uuid() });
+// null takes all access to the garden away from that member.
+const gardenOverrideBody = z.strictObject({ roleId: z.uuid().nullable() });
 
 // null takes away all access to the garden for that role.
 const roleAccessBody = z.strictObject({ accessRoleId: z.uuid().nullable() });

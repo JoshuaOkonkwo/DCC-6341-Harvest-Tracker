@@ -166,8 +166,43 @@
     {
       "idx": 23,
       "version": "7",
-      "when": 1794603569874,
-      "tag": "0023_create-harvest-table",
+      "when": 1794696830393,
+      "tag": "0023_add-growth-stage-milestones",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794696844440,
+      "tag": "0024_backfill-growth-stages",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794716276631,
+      "tag": "0025_one-set-of-roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794716277988,
+      "tag": "0026_create-classroom-tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1794716279354,
+      "tag": "0027_allow-no-access-for-one-person",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1794750660100,
+      "tag": "0028_create-harvest-table",
       "breakpoints": true
     }
   ]

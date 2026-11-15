@@ -50,12 +50,10 @@ async function roleId(name: string) {
 async function setup(organizationType: "standard" | "educational" = "standard") {
   const ownerId = await fixtures.user("Maya", "Lopez");
   const { organization } = await fixtures.organizationWithManager(ownerId, { organizationType });
-  const top = organizationType === "standard" ? "Manager" : "Educator";
-  const middle = organizationType === "standard" ? "Contributor" : "Student";
   const managerId = await fixtures.user("Priya", "Nair");
-  const manager = await fixtures.member(organization.id, managerId, top);
+  const manager = await fixtures.member(organization.id, managerId, "Manager");
   const contributorId = await fixtures.user("Lee", "Park");
-  const contributor = await fixtures.member(organization.id, contributorId, middle);
+  const contributor = await fixtures.member(organization.id, contributorId, "Contributor");
   const viewerId = await fixtures.user("Sam", "Chen");
   const viewer = await fixtures.member(organization.id, viewerId, "Viewer");
   const garden = await fixtures.organizationGarden(organization.id, ownerId);
@@ -152,10 +150,10 @@ describe("owners", () => {
     expect(asManager.capabilities).not.toContain("submit_activity");
   });
 
-  it("makes an educational organization's creator an Educator", async () => {
+  it("makes an educational organization's creator a Manager, like any other", async () => {
     const { organization, ownerId } = await setup("educational");
 
-    expect((await getOrganization(ownerId, organization.id)).role.name).toBe("Educator");
+    expect((await getOrganization(ownerId, organization.id)).role.name).toBe("Manager");
   });
 
   it("marks the owner in the member list and says who the caller may change", async () => {
@@ -414,7 +412,7 @@ describe("public gardens", () => {
 });
 
 describe("becoming educational", () => {
-  it("moves Managers to Educator and Contributors to Student, and keeps Viewers", async () => {
+  it("keeps everyone's role and every garden's access", async () => {
     const { organization, ownerId, managerId, contributorId, viewerId, garden } = await setup();
     await setGardenRoleAccess(
       ownerId,
@@ -427,12 +425,14 @@ describe("becoming educational", () => {
 
     const roleOf = async (userId: string) =>
       (await findMembershipByUser(db, organization.id, userId))?.roleName;
-    expect(await roleOf(ownerId)).toBe("Educator");
-    expect(await roleOf(managerId)).toBe("Educator");
-    expect(await roleOf(contributorId)).toBe("Student");
+    expect(await roleOf(ownerId)).toBe("Manager");
+    expect(await roleOf(managerId)).toBe("Manager");
+    expect(await roleOf(contributorId)).toBe("Contributor");
     expect(await roleOf(viewerId)).toBe("Viewer");
     const access = await listGardenRoleAccess(ownerId, garden.id);
-    expect(access.find((a) => a.roleName === "Student")?.override?.accessRoleName).toBe("Viewer");
+    expect(access.find((a) => a.roleName === "Contributor")?.override?.accessRoleName).toBe(
+      "Viewer",
+    );
   });
 
   it("won't go back to standard", async () => {

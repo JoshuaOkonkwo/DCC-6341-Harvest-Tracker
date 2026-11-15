@@ -140,6 +140,7 @@ describe("InviteScreen", () => {
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/organizations/o-1"));
     expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
     expect(redeem).not.toHaveBeenCalled();
+    expect(takeFlash("organization:o-1")).toBe("You're already a member of Garden Club.");
   });
 
   it("can say no", async () => {
@@ -152,14 +153,14 @@ describe("InviteScreen", () => {
     expect(redeem).not.toHaveBeenCalled();
   });
 
-  it("explains that students won't see gardens yet", async () => {
-    lookUp.mockResolvedValue(
-      lookup({ roleName: "Student", organizationType: "educational", roleCanViewGardens: false }),
-    );
+  it("says so when the role can't see the organization's gardens", async () => {
+    lookUp.mockResolvedValue(lookup({ roleCanViewGardens: false }));
 
     await render(<InviteScreen token="ABC" />);
 
-    expect(await screen.findByText(/Students reach gardens through their classrooms/)).toBeTruthy();
+    expect(
+      await screen.findByText("This role doesn't include seeing the organization's gardens."),
+    ).toBeTruthy();
   });
 
   it.each([

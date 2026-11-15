@@ -6,7 +6,8 @@ export function listGardenOverrides(gardenId: string) {
   return apiRequest<Page<GardenOverride>>(`/gardens/${gardenId}/permissions`);
 }
 
-export function setGardenOverride(gardenId: string, membershipId: string, roleId: string) {
+// A null role takes the garden away from the member.
+export function setGardenOverride(gardenId: string, membershipId: string, roleId: string | null) {
   return apiRequest<GardenOverride>(`/gardens/${gardenId}/permissions/${membershipId}`, {
     method: "PUT",
     body: { roleId },

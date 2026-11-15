@@ -1,9 +1,15 @@
+// Which growth stages apply to a planting (see crop-types.ts and docs/data-model.md, Milestone).
+export type CropCategory = "leafy_green" | "fruiting" | "root";
+export type PlantingMethod = "seed" | "transplant";
+
 // A crop or batch planted in a bed. Quantities are text because the server keeps them exact.
 export type Planting = {
   id: string;
   gardenBedId: string;
   cropName: string;
   variety: string | null;
+  cropCategory: CropCategory;
+  plantingMethod: PlantingMethod;
   plantedAt: string;
   initialQuantity: string;
   initialQuantityUnit: string;

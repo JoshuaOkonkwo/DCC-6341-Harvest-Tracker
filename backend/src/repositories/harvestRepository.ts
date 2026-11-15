@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns } from "drizzle-orm";
 import { gardenBed, harvest, photo, planting, storedFile } from "../db/schema/index.js";
 import type { Executor } from "./executor.js";
 import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
@@ -31,7 +31,7 @@ export async function findHarvestWithGarden(executor: Executor, harvestId: strin
     .select({
       harvest: getTableColumns(harvest),
       gardenId: gardenBed.gardenId,
-      plantedAt: planting.plantedAt,
+      planting: { plantedAt: planting.plantedAt },
     })
     .from(harvest)
     .innerJoin(planting, eq(harvest.plantingId, planting.id))
@@ -93,4 +93,15 @@ export async function removeHarvest(executor: Executor, harvestId: string) {
     .where(eq(harvest.id, harvestId))
     .returning({ id: harvest.id });
   return removed.length > 0;
+}
+
+// The planting's earliest harvests, in the order they were harvested (ties by when they were
+// recorded), for the harvest stages.
+export async function listEarliestHarvests(executor: Executor, plantingId: string, limit: number) {
+  return executor
+    .select({ harvestedAt: harvest.harvestedAt, recordedByUserId: harvest.recordedByUserId })
+    .from(harvest)
+    .where(eq(harvest.plantingId, plantingId))
+    .orderBy(asc(harvest.harvestedAt), asc(harvest.createdAt), asc(harvest.id))
+    .limit(limit);
 }

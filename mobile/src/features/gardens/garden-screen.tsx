@@ -19,6 +19,7 @@ import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
 
+import { isNotFound, isViewOnly, NotFoundScreen, ViewOnlyNote } from "./access-notes";
 import { deleteGarden, getGarden, listGardenBeds, updateGarden } from "./api";
 import { gardenChangesFrom, ownerLabel } from "./garden-form";
 import { NameDescriptionForm, type FormValues } from "./name-description-form";
@@ -55,6 +56,9 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
   useRefreshOnFocus(refresh);
 
   const current = saved ?? garden.data;
+
+  const gone = [garden.error, beds.error].find(isNotFound);
+  if (gone) return <NotFoundScreen message={gone.message} />;
 
   if (garden.error && !current) {
     return (
@@ -128,6 +132,7 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
             <Pill label={ownerLabel(current)} />
             {current.isPublic ? <Pill label="Public" tone="quiet" /> : null}
           </View>
+          {isViewOnly(current.capabilities) ? <ViewOnlyNote /> : null}
           {organizationId && canManageAccess ? (
             <Button
               label="Who can access this garden"

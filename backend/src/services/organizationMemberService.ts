@@ -1,5 +1,6 @@
 import { httpError } from "../lib/httpError.js";
 import { inTransaction, type Executor } from "../repositories/executor.js";
+import { deleteClassroomMembershipsForMember } from "../repositories/classroomRepository.js";
 import { deleteGardenPermissionsForMembership } from "../repositories/gardenPermissionRepository.js";
 import {
   countMembershipsTowardLimit,
@@ -16,7 +17,7 @@ import {
 } from "../repositories/organizationMemberRepository.js";
 import { findBuiltInRole } from "../repositories/resourceRoleRepository.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
-import { outranks, requireAssignableRole, topRoleName } from "./membershipRoles.js";
+import { outranks, requireAssignableRole, TOP_ROLE_NAME } from "./membershipRoles.js";
 import {
   organizationAccessOf,
   requireCapability,
@@ -115,7 +116,7 @@ export async function changeMemberRole(userId: string, membershipId: string, rol
       throw httpError(409, "That member has been removed. Reinstate them to change their role.");
     }
     if (!outranks(caller, target.roleRank)) throw httpError(403, BELOW_YOU);
-    const role = await requireAssignableRole(tx, organization.organizationType, roleId, caller);
+    const role = await requireAssignableRole(tx, roleId, caller);
     await updateMembershipRole(tx, organization.id, target.id, role.id);
     return readMembership(tx, organization.id, target.id);
   });
@@ -195,7 +196,7 @@ export async function transferOwnership(
     if (!target || target.status !== "active") throw httpError(404, "Member not found.");
     if (target.userId === userId) throw httpError(400, "You're already the owner.");
 
-    const topRole = await findBuiltInRole(tx, topRoleName(organization.organizationType));
+    const topRole = await findBuiltInRole(tx, TOP_ROLE_NAME);
     if (!topRole) throw new Error("The top built-in role is missing");
     await updateMembershipRole(tx, organizationId, target.id, topRole.id);
     await setOrganizationOwner(tx, organizationId, target.userId);
@@ -205,6 +206,8 @@ export async function transferOwnership(
 
 async function endMembership(tx: Executor, organizationId: string, membershipId: string) {
   await updateMembershipStatus(tx, organizationId, membershipId, "removed");
-  // Otherwise an old exception would come back if the member is reinstated or joins again.
+  // Otherwise an old exception would come back if the member is reinstated or joins again. Their
+  // classes go too, so coming back doesn't put them back in a class.
   await deleteGardenPermissionsForMembership(tx, membershipId);
+  await deleteClassroomMembershipsForMember(tx, membershipId);
 }

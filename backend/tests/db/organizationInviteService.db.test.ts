@@ -84,33 +84,19 @@ describe("createOrganizationInvite", () => {
     expect(invite.expiresAt).toBeNull();
   });
 
-  it("only offers roles that suit the kind of organization", async () => {
-    const standard = await simpleOrganization("standard");
+  it("offers the same roles in an educational organization as in a standard one", async () => {
     const educational = await simpleOrganization("educational");
 
-    const educatorInStandard = await errorStatus(
-      createOrganizationInvite(standard.managerId, standard.organization.id, {
-        resourceRoleId: await roleId("Educator"),
-      }),
-    );
-    const studentInStandard = await errorStatus(
-      createOrganizationInvite(standard.managerId, standard.organization.id, {
-        resourceRoleId: await roleId("Student"),
-      }),
-    );
-    const managerInEducational = await errorStatus(
-      createOrganizationInvite(educational.managerId, educational.organization.id, {
-        resourceRoleId: await roleId("Manager"),
-      }),
-    );
-    const educatorInEducational = await createOrganizationInvite(
-      educational.managerId,
-      educational.organization.id,
-      { resourceRoleId: await roleId("Educator") },
+    const roleIds = await Promise.all(["Manager", "Contributor", "Viewer"].map(roleId));
+    const invites = await Promise.all(
+      roleIds.map((resourceRoleId) =>
+        createOrganizationInvite(educational.managerId, educational.organization.id, {
+          resourceRoleId,
+        }),
+      ),
     );
 
-    expect([educatorInStandard, studentInStandard, managerInEducational]).toEqual([400, 400, 400]);
-    expect(educatorInEducational.token).toBeTruthy();
+    expect(invites.map((invite) => invite.resourceRoleId)).toEqual(roleIds);
   });
 
   it("refuses callers who can't manage members, and outsiders", async () => {

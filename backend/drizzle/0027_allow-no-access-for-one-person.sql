@@ -1,0 +1,1 @@
+ALTER TABLE "garden_permission" ALTER COLUMN "resource_role_id" DROP NOT NULL;

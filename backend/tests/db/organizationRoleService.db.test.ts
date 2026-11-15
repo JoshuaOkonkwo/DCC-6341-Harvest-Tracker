@@ -29,15 +29,14 @@ describe("listOrganizationRoles", () => {
     ]);
   });
 
-  it("offers an educational organization Educator, Student, and Viewer, and Contributor for gardens", async () => {
+  it("offers an educational organization the same roles", async () => {
     const { organization: org, managerId } = await organization("educational");
 
     const roles = await listOrganizationRoles(managerId, org.id);
 
     expect(roles.map((r) => [r.name, r.membership, r.accessLevel])).toEqual([
-      ["Educator", true, false],
-      ["Contributor", false, true],
-      ["Student", true, false],
+      ["Manager", true, false],
+      ["Contributor", true, true],
       ["Viewer", true, true],
     ]);
   });

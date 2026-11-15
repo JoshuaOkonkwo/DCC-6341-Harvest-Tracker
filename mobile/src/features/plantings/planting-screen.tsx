@@ -20,17 +20,22 @@ import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
 import { canChangeHarvest } from "@/features/harvests/harvest-form";
 import { PlantingHarvests } from "@/features/harvests/planting-harvests";
+import { GrowthStages } from "@/features/milestones/growth-stages";
 import { PlantingObservations } from "@/features/observations/planting-observations";
+import { isNotFound, NotFoundScreen } from "@/features/gardens/access-notes";
 
 import { AddPhoto } from "./add-photo";
 import { deletePlanting, getPlanting, updatePlanting } from "./api";
+import { cropCategoryLabel, plantingMethodLabel } from "./crop-types";
 import { formatPlantedOn, plantingTitle, quantityLabel } from "./format";
 import { PlantingPhotos } from "./planting-photos";
 
 // One planting, for everyone who can see it: what was planted, when and how much, its notes, its
-// harvests, its observations, and its photos. Editing and deleting it take edit_planting, recording
-// a harvest takes add_harvest (and changing one, edit_planting or having recorded it), adding an observation takes add_observation, and adding a photo takes
-// upload_photo; each is left out for people without it. The API refuses them anyway.
+// growth stages, harvests, its observations, and its photos. Editing and deleting it take
+// edit_planting, recording a harvest takes add_harvest (and changing one, edit_planting or having
+// recorded it), marking a growth stage takes add_milestone, adding an observation takes
+// add_observation, and adding a photo takes upload_photo; each is left out for people without it.
+// The API refuses them anyway.
 export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const router = useRouter();
   const { session } = useAuth();
@@ -41,8 +46,12 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // Bumped after a photo is added, so the list shows it.
   const [photosVersion, setPhotosVersion] = useState(0);
+  // Bumped after a harvest is deleted here, so the growth stages show what it changed.
+  const [harvestsVersion, setHarvestsVersion] = useState(0);
   const flash = useFlash(plantingFlashKey(plantingId));
   useRefreshOnFocus(planting.reload);
+
+  if (isNotFound(planting.error)) return <NotFoundScreen message={planting.error.message} />;
 
   if (planting.error && !planting.data) {
     return (
@@ -65,6 +74,7 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const canAddPhotos = shown.capabilities.includes("upload_photo");
   const canAddObservations = shown.capabilities.includes("add_observation");
   const canAddHarvests = shown.capabilities.includes("add_harvest");
+  const canMarkStages = shown.capabilities.includes("add_milestone");
   const userId = session?.user.id;
 
   // Back to the bed, which says the planting is gone. A planting opened without its bed underneath
@@ -91,6 +101,8 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
         </Text>
         <FactList>
           <Fact label="Planted" value={formatPlantedOn(shown.plantedAt)} />
+          <Fact label="Crop type" value={cropCategoryLabel(shown.cropCategory)} />
+          <Fact label="Started from" value={plantingMethodLabel(shown.plantingMethod)} />
           <Fact label="Quantity" value={quantityLabel(shown)} />
           <Fact label="Spot" value={`Row ${shown.gridRow}, column ${shown.gridColumn}`} />
           <Fact label="Status" value={shown.status === "completed" ? "Finished" : "Growing"} />
@@ -157,6 +169,15 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
         </Card>
       ) : null}
 
+      <SectionHeader title="Growth stages" />
+      {/* Its stages follow the planting's date, type, and status, and its harvests, so they reload
+          when those change. */}
+      <GrowthStages
+        key={`${shown.plantedAt}-${shown.cropCategory}-${shown.plantingMethod}-${shown.status}-${harvestsVersion}`}
+        plantingId={plantingId}
+        canMark={canMarkStages}
+      />
+
       <SectionHeader
         title="Harvests"
         action={
@@ -173,6 +194,7 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
         plantingId={plantingId}
         canChange={(harvest) => canChangeHarvest(harvest, shown.capabilities, userId)}
         onEdit={(harvest) => router.push(`/harvests/${harvest.id}/edit`)}
+        onDeleted={() => setHarvestsVersion((version) => version + 1)}
       />
 
       <SectionHeader

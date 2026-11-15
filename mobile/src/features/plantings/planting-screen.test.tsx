@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import * as harvestsApi from "@/features/harvests/api";
 import type { Harvest } from "@/features/harvests/types";
+import * as milestonesApi from "@/features/milestones/api";
 import * as observationsApi from "@/features/observations/api";
 import type { GrowthObservation } from "@/features/observations/types";
 import { bedFlashKey, takeFlash } from "@/hooks/use-flash";
@@ -15,6 +16,7 @@ import type { PlantingDetail, PlantingPhoto } from "./types";
 jest.mock("./api");
 jest.mock("@/features/observations/api");
 jest.mock("@/features/harvests/api");
+jest.mock("@/features/milestones/api");
 jest.mock("./photo-picker");
 jest.mock("expo-image", () => {
   const { View } = jest.requireActual("react-native");
@@ -46,6 +48,7 @@ const choose = jest.mocked(choosePhoto);
 const listObservations = jest.mocked(observationsApi.listObservations);
 const listHarvests = jest.mocked(harvestsApi.listHarvests);
 const deleteHarvest = jest.mocked(harvestsApi.deleteHarvest);
+const listMilestones = jest.mocked(milestonesApi.listMilestones);
 
 function planting(overrides: Partial<PlantingDetail> = {}): PlantingDetail {
   return {
@@ -53,6 +56,8 @@ function planting(overrides: Partial<PlantingDetail> = {}): PlantingDetail {
     gardenBedId: "b-1",
     cropName: "Tomato",
     variety: "Cherokee Purple",
+    cropCategory: "fruiting" as const,
+    plantingMethod: "seed" as const,
     plantedAt: "2025-03-15T12:00:00.000Z",
     initialQuantity: "30",
     initialQuantityUnit: "seeds",
@@ -129,6 +134,10 @@ async function show(
   listPlantingPhotos.mockResolvedValue({ items: photos, nextCursor: null });
   listObservations.mockResolvedValue({ items: observations, nextCursor: null });
   listHarvests.mockResolvedValue({ items: harvests, nextCursor: null });
+  listMilestones.mockResolvedValue({
+    stages: [{ stage: "planted", markedByHand: false, milestone: null }],
+    celebrate: null,
+  });
   await render(<PlantingScreen plantingId="p-1" />);
   await act(async () => {});
 }
@@ -146,7 +155,12 @@ describe("PlantingScreen", () => {
     expect(screen.getByRole("header", { name: "Tomato (Cherokee Purple)" })).toBeTruthy();
     expect(screen.getByText("Mar 15, 2025")).toBeTruthy();
     expect(screen.getByText("30 seeds")).toBeTruthy();
+    expect(screen.getByText("Fruiting crops")).toBeTruthy();
+    expect(screen.getByText("Seed")).toBeTruthy();
     expect(screen.getByText("Late blight mid-season.")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Growth stages" })).toBeTruthy();
+    expect(screen.getByText("To come. Reached when the planting is added.")).toBeTruthy();
+    expect(listMilestones).toHaveBeenCalledWith("p-1");
     expect(screen.getByText("First fruit")).toBeTruthy();
     expect(getPlanting).toHaveBeenCalledWith("p-1");
   });
@@ -261,11 +275,19 @@ describe("PlantingScreen", () => {
   });
 
   it("gives the reason when the planting can't be loaded", async () => {
+    getPlanting.mockRejectedValue(new ApiError(0, "Can't reach the server."));
+    await render(<PlantingScreen plantingId="p-1" />);
+
+    expect(await screen.findByText("Can't reach the server.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("says when the planting is gone or out of reach, with a way back", async () => {
     getPlanting.mockRejectedValue(new ApiError(404, "Planting not found."));
     await render(<PlantingScreen plantingId="p-1" />);
 
     expect(await screen.findByText("Planting not found.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Go back" })).toBeTruthy();
   });
 });
 
@@ -489,6 +511,8 @@ describe("PlantingScreen changing harvests", () => {
 
     expect(deleteHarvest).toHaveBeenCalledWith("h-other");
     expect(screen.getByText("Harvest deleted.")).toBeTruthy();
+    // The harvest stages may have changed, so the growth stages load again.
+    expect(listMilestones).toHaveBeenCalledTimes(2);
     expect(screen.getByText("No harvests yet.")).toBeTruthy();
   });
 

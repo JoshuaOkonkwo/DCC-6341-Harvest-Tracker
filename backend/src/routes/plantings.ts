@@ -32,10 +32,15 @@ const notes = z.string().trim().max(2000).transform(emptyAsNull);
 const plantedAt = pastDayField;
 const initialQuantity = positiveAmountField;
 const initialQuantityUnit = unitField;
+// Which growth stages apply to the planting (docs/data-model.md, Milestone).
+const cropCategory = z.enum(["leafy_green", "fruiting", "root"]);
+const plantingMethod = z.enum(["seed", "transplant"]);
 
 const createPlantingBody = z.strictObject({
   cropName: nameField,
   variety: variety.optional(),
+  cropCategory,
+  plantingMethod,
   plantedAt,
   initialQuantity,
   initialQuantityUnit,
@@ -52,6 +57,8 @@ const updatePlantingBody = requireSomeField(
     .strictObject({
       cropName: nameField.optional(),
       variety: variety.nullable().optional(),
+      cropCategory: cropCategory.optional(),
+      plantingMethod: plantingMethod.optional(),
       plantedAt: plantedAt.optional(),
       initialQuantity: initialQuantity.optional(),
       initialQuantityUnit: initialQuantityUnit.optional(),

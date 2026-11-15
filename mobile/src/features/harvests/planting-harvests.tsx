@@ -25,6 +25,8 @@ type PlantingHarvestsProps = {
   canChange?: (harvest: Harvest) => boolean;
   // Opens the harvest to edit it.
   onEdit?: (harvest: Harvest) => void;
+  // After a harvest is deleted, since the planting's harvest stages may have changed.
+  onDeleted?: () => void;
 };
 
 // A planting's harvests, most recently harvested first, each with its amount, where it went, notes,
@@ -35,6 +37,7 @@ export function PlantingHarvests({
   plantingId,
   canChange = () => false,
   onEdit,
+  onDeleted,
 }: PlantingHarvestsProps) {
   const loadPage = useCallback(
     (cursor?: string) => listHarvests(plantingId, { cursor }),
@@ -52,6 +55,7 @@ export function PlantingHarvests({
       setConfirming(undefined);
       setJustDeleted(true);
       harvests.reload();
+      onDeleted?.();
     }
   }
 

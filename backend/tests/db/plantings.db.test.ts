@@ -25,6 +25,8 @@ const MISSING_ID = "00000000-0000-4000-8000-000000000000";
 const PLANTED_AT = "2026-03-15T12:00:00.000Z";
 const VALID = {
   cropName: "Tomato",
+  cropCategory: "fruiting",
+  plantingMethod: "seed",
   plantedAt: PLANTED_AT,
   initialQuantity: "6",
   initialQuantityUnit: "plants",
@@ -122,24 +124,24 @@ async function personalSetup() {
   return { ownerId, bed };
 }
 
-// An educational organization with one person in each role these rules care about.
+// An organization with one person in each role these rules care about. The garden is hidden from
+// Contributors, so noAccess is a member who can't see it.
 async function organizationSetup() {
   const manager = await fixtures.user("Maya", "Lopez");
-  const { organization } = await fixtures.organizationWithManager(manager, {
-    organizationType: "educational",
-  });
+  const { organization } = await fixtures.organizationWithManager(manager);
   const secondManager = await fixtures.user("Lee", "Park");
   const member = await fixtures.user("Sam", "Chen");
   const contributor = await fixtures.user("Priya", "Nair");
-  const student = await fixtures.user("Stu", "Dent");
+  const noAccess = await fixtures.user("Stu", "Dent");
   const removed = await fixtures.user("Rae", "Gone");
   const outsider = await fixtures.user("Sue", "Stranger");
   await fixtures.member(organization.id, secondManager, "Manager");
   await fixtures.member(organization.id, member, "Viewer");
-  await fixtures.member(organization.id, student, "Student");
+  await fixtures.member(organization.id, noAccess, "Contributor");
   await fixtures.member(organization.id, removed, "Viewer", "removed");
   const contributorMembership = await fixtures.member(organization.id, contributor, "Viewer");
   const garden = await fixtures.organizationGarden(organization.id, manager);
+  await fixtures.hideGardenFromRole(garden.id, "Contributor");
   const contributorRole = await findBuiltInRole(db, "Contributor");
   if (!contributorRole) throw new Error("Built-in role Contributor is missing");
   await setGardenPermission(db, organization.id, {
@@ -148,17 +150,17 @@ async function organizationSetup() {
     resourceRoleId: contributorRole.id,
   });
   const bed = await addBed(manager, garden.id, { name: "Bed A" });
-  return { manager, secondManager, member, contributor, student, removed, outsider, bed };
+  return { manager, secondManager, member, contributor, noAccess, removed, outsider, bed };
 }
 
 type Person = Exclude<keyof Awaited<ReturnType<typeof organizationSetup>>, "bed">;
 
 // What each person is allowed to do, from the capabilities their role grants: a Viewer only
-// views, a Contributor can create and edit plantings like a manager, and a Student's role or a former
+// views, a Contributor can create and edit plantings like a manager, and a role the garden is hidden from or a former
 // member has no access to the garden at all. Nobody may learn that a hidden garden exists.
 const CANT_CHANGE: [Person, number][] = [
   ["member", 403],
-  ["student", 404],
+  ["noAccess", 404],
   ["removed", 404],
   ["outsider", 404],
 ];
@@ -177,6 +179,8 @@ describe("creating a planting", () => {
       variety: null,
       notes: null,
       initialQuantityUnit: "plants",
+      cropCategory: "fruiting",
+      plantingMethod: "seed",
       status: "active",
     });
     expect(Number(row.initialQuantity)).toBe(6);
@@ -233,6 +237,8 @@ describe("creating a planting", () => {
     const res = await createAs(ownerId, bed.id, {
       cropName: "c".repeat(100),
       variety: "v".repeat(100),
+      cropCategory: "leafy_green",
+      plantingMethod: "transplant",
       plantedAt: PLANTED_AT,
       initialQuantity: "1".repeat(20),
       initialQuantityUnit: "u".repeat(50),
@@ -262,18 +268,22 @@ describe("creating a planting", () => {
     expect(await plantingsIn(bed.id)).toHaveLength(2);
   });
 
-  it.each(["cropName", "plantedAt", "initialQuantity", "initialQuantityUnit"] as const)(
-    "requires %s",
-    async (field) => {
-      const { ownerId, bed } = await personalSetup();
-      const { [field]: _left, ...body } = VALID;
+  it.each([
+    "cropName",
+    "cropCategory",
+    "plantingMethod",
+    "plantedAt",
+    "initialQuantity",
+    "initialQuantityUnit",
+  ] as const)("requires %s", async (field) => {
+    const { ownerId, bed } = await personalSetup();
+    const { [field]: _left, ...body } = VALID;
 
-      const res = await createAs(ownerId, bed.id, body);
+    const res = await createAs(ownerId, bed.id, body);
 
-      expect(res.status).toBe(400);
-      expect(await plantingsIn(bed.id)).toHaveLength(0);
-    },
-  );
+    expect(res.status).toBe(400);
+    expect(await plantingsIn(bed.id)).toHaveLength(0);
+  });
 
   it.each([
     ["an empty crop", { cropName: "" }],
@@ -571,7 +581,7 @@ describe("who can see a planting", () => {
     expect(res.body.capabilities).not.toContain("create_planting");
   });
 
-  it.each(["student", "removed", "outsider"] as const)(
+  it.each(["noAccess", "removed", "outsider"] as const)(
     "hides it when signed in as %s",
     async (person) => {
       const people = await organizationSetup();

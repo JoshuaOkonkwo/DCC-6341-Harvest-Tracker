@@ -6,6 +6,7 @@ import app from "../../src/app.js";
 import { db } from "../../src/db/index.js";
 import {
   capability,
+  gardenRoleOverride,
   growthObservation,
   observationMeasurement,
   photo,
@@ -173,22 +174,22 @@ async function personalSetup() {
   return { ownerId, bed, planting: tomato };
 }
 
-// An educational organization with one person in each role these rules care about.
+// An organization with one person in each role these rules care about. The garden is hidden from
+// Contributors, so noAccess is a member who can't see it.
 async function organizationSetup() {
   const manager = await fixtures.user("Maya", "Lopez");
-  const { organization } = await fixtures.organizationWithManager(manager, {
-    organizationType: "educational",
-  });
+  const { organization } = await fixtures.organizationWithManager(manager);
   const viewer = await fixtures.user("Sam", "Chen");
   const contributor = await fixtures.user("Priya", "Nair");
-  const student = await fixtures.user("Stu", "Dent");
+  const noAccess = await fixtures.user("Stu", "Dent");
   const removed = await fixtures.user("Rae", "Gone");
   const outsider = await fixtures.user("Sue", "Stranger");
   await fixtures.member(organization.id, viewer, "Viewer");
-  await fixtures.member(organization.id, student, "Student");
+  await fixtures.member(organization.id, noAccess, "Contributor");
   await fixtures.member(organization.id, removed, "Viewer", "removed");
   const contributorMembership = await fixtures.member(organization.id, contributor, "Viewer");
   const garden = await fixtures.organizationGarden(organization.id, manager);
+  await fixtures.hideGardenFromRole(garden.id, "Contributor");
   const contributorRole = await findBuiltInRole(db, "Contributor");
   if (!contributorRole) throw new Error("Built-in role Contributor is missing");
   await setGardenPermission(db, organization.id, {
@@ -218,7 +219,7 @@ async function organizationSetup() {
   });
   const bed = await addBed(manager, garden.id, { name: "Bed A" });
   const tomato = await addPlanting(bed.id, manager);
-  return { manager, viewer, contributor, student, removed, outsider, observer, planting: tomato };
+  return { manager, viewer, contributor, noAccess, removed, outsider, observer, planting: tomato };
 }
 
 describe("recording an observation", () => {
@@ -392,7 +393,7 @@ describe("who can record an observation", () => {
 
   it.each([
     ["viewer", 403],
-    ["student", 404],
+    ["noAccess", 404],
     ["removed", 404],
     ["outsider", 404],
   ] as const)(
@@ -477,7 +478,7 @@ describe("listing a planting's observations", () => {
     await recordAs(people.manager, people.planting.id);
 
     expect((await listAs(people.viewer, people.planting.id)).body.items).toHaveLength(1);
-    expect((await listAs(people.student, people.planting.id)).status).toBe(404);
+    expect((await listAs(people.noAccess, people.planting.id)).status).toBe(404);
     expect((await listAs(people.outsider, people.planting.id)).status).toBe(404);
   });
 });
@@ -729,5 +730,263 @@ describe("photos on an observation", () => {
     expect(res.status).toBe(204);
     expect(await photosOf(created.body.id)).toEqual([]);
     expect(await fileExists(file)).toBe(false);
+  });
+});
+
+// D6HT-41: who can't record or see observations, now that gardens can be public and access can be
+// changed per garden (owners, role access, and member overrides). The changes are made through the
+// API, as an owner would in the app.
+
+const NO_PERMISSION = { error: "You do not have permission to add observations to this planting." };
+const PLANTING_NOT_FOUND = { error: "Planting not found." };
+const OBSERVATION_NOT_FOUND = { error: "Observation not found." };
+
+// Any other request, as the person signed in. Fails the test if the API refuses it.
+async function sendAs(
+  userId: string,
+  method: "patch" | "put" | "delete",
+  path: string,
+  body?: object,
+) {
+  const res = await request(app)
+    [method](`/api/v1${path}`)
+    .set("Authorization", `Bearer ${await tokenFor(userId)}`)
+    .send(body);
+  if (res.status >= 400) throw new Error(`${method} ${path} failed: ${res.status} ${res.text}`);
+  return res;
+}
+
+async function builtInRoleId(name: string) {
+  const role = await findBuiltInRole(db, name);
+  if (!role) throw new Error(`Built-in role ${name} is missing`);
+  return role.id;
+}
+
+// A standard organization: its owner (who created it), a Manager who isn't the owner, a Contributor,
+// a Viewer, and someone outside it, with one planting in one of its gardens.
+async function standardSetup() {
+  const owner = await fixtures.user("Olu", "Owner");
+  const { organization } = await fixtures.organizationWithManager(owner);
+  const manager = await fixtures.user("Mia", "Manager");
+  const contributor = await fixtures.user("Cal", "Contributor");
+  const viewer = await fixtures.user("Vic", "Viewer");
+  const outsider = await fixtures.user("Sue", "Stranger");
+  await fixtures.member(organization.id, manager, "Manager");
+  const contributorMembership = await fixtures.member(organization.id, contributor, "Contributor");
+  await fixtures.member(organization.id, viewer, "Viewer");
+  const garden = await fixtures.organizationGarden(organization.id, owner);
+  const bed = await addBed(owner, garden.id, { name: "Bed A" });
+  const tomato = await addPlanting(bed.id, owner);
+  return {
+    owner,
+    manager,
+    contributor,
+    viewer,
+    outsider,
+    contributorMembership,
+    garden,
+    planting: tomato,
+  };
+}
+
+describe("observations on a public garden", () => {
+  // A personal garden with one observation, then made public by its owner.
+  async function publicSetup() {
+    const setup = await personalSetup();
+    const stranger = await fixtures.user("Sue", "Stranger");
+    const recorded = await recordAs(setup.ownerId, setup.planting.id);
+    await sendAs(setup.ownerId, "patch", `/gardens/${setup.bed.gardenId}`, { isPublic: true });
+    return { ...setup, stranger, gardenId: setup.bed.gardenId, observationId: recorded.body.id };
+  }
+
+  it("lets anyone signed in see its observations", async () => {
+    const { stranger, planting: tomato, observationId } = await publicSetup();
+
+    const listed = await listAs(stranger, tomato.id);
+    const seen = await viewAs(stranger, observationId);
+
+    expect(listed.status).toBe(200);
+    expect(listed.body.items.map((o: { id: string }) => o.id)).toEqual([observationId]);
+    expect(seen.status).toBe(200);
+    expect(seen.body.notes).toBe("Healthy growth");
+  });
+
+  it("refuses an observation from someone who can only see it, with 403, and saves nothing", async () => {
+    const { stranger, planting: tomato } = await publicSetup();
+
+    const res = await recordAs(stranger, tomato.id, { ...VALID, notes: "Not mine to add" });
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual(NO_PERMISSION);
+    expect(await observationsOf(tomato.id)).toHaveLength(1);
+  });
+
+  it("refuses an organization garden's outsider and Viewer alike once it's public", async () => {
+    const people = await standardSetup();
+    await sendAs(people.owner, "patch", `/gardens/${people.garden.id}`, { isPublic: true });
+
+    for (const person of [people.outsider, people.viewer]) {
+      const res = await recordAs(person, people.planting.id);
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual(NO_PERMISSION);
+    }
+    expect(await observationsOf(people.planting.id)).toEqual([]);
+  });
+
+  it("hides its observations again once it's made private", async () => {
+    const { ownerId, stranger, planting: tomato, gardenId, observationId } = await publicSetup();
+
+    await sendAs(ownerId, "patch", `/gardens/${gardenId}`, { isPublic: false });
+
+    expect((await listAs(stranger, tomato.id)).body).toEqual(PLANTING_NOT_FOUND);
+    expect((await viewAs(stranger, observationId)).body).toEqual(OBSERVATION_NOT_FOUND);
+    const res = await recordAs(stranger, tomato.id);
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual(PLANTING_NOT_FOUND);
+  });
+});
+
+describe("observations in a standard organization", () => {
+  it.each([["owner"], ["manager"], ["contributor"]] as const)(
+    "lets its %s record one",
+    async (person) => {
+      const people = await standardSetup();
+
+      const res = await recordAs(people[person], people.planting.id);
+
+      expect(res.status).toBe(201);
+      expect(res.body.recordedByUserId).toBe(people[person]);
+    },
+  );
+
+  it("refuses its Viewer with 403, and an outsider with 404", async () => {
+    const people = await standardSetup();
+
+    const asViewer = await recordAs(people.viewer, people.planting.id);
+    const asOutsider = await recordAs(people.outsider, people.planting.id);
+
+    expect(asViewer.status).toBe(403);
+    expect(asViewer.body).toEqual(NO_PERMISSION);
+    expect(asOutsider.status).toBe(404);
+    expect(asOutsider.body).toEqual(PLANTING_NOT_FOUND);
+    expect(await observationsOf(people.planting.id)).toEqual([]);
+  });
+});
+
+describe("observations when a garden's access is changed", () => {
+  it("refuses Contributors with 403 on a garden where their role acts as Viewer", async () => {
+    const people = await standardSetup();
+    const contributorRole = await builtInRoleId("Contributor");
+    await sendAs(
+      people.owner,
+      "put",
+      `/gardens/${people.garden.id}/role-access/${contributorRole}`,
+      {
+        accessRoleId: await builtInRoleId("Viewer"),
+      },
+    );
+
+    const res = await recordAs(people.contributor, people.planting.id);
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual(NO_PERMISSION);
+    expect((await listAs(people.contributor, people.planting.id)).status).toBe(200);
+    expect(await observationsOf(people.planting.id)).toEqual([]);
+  });
+
+  it("hides the planting from Contributors on a garden where their role has no access", async () => {
+    const people = await standardSetup();
+    const recorded = await recordAs(people.owner, people.planting.id);
+    const contributorRole = await builtInRoleId("Contributor");
+    await sendAs(
+      people.owner,
+      "put",
+      `/gardens/${people.garden.id}/role-access/${contributorRole}`,
+      {
+        accessRoleId: null,
+      },
+    );
+
+    expect((await recordAs(people.contributor, people.planting.id)).body).toEqual(
+      PLANTING_NOT_FOUND,
+    );
+    expect((await listAs(people.contributor, people.planting.id)).body).toEqual(PLANTING_NOT_FOUND);
+    expect((await viewAs(people.contributor, recorded.body.id)).body).toEqual(
+      OBSERVATION_NOT_FOUND,
+    );
+    expect(await observationsOf(people.planting.id)).toHaveLength(1);
+  });
+
+  it("refuses a Contributor with 403 once their own access to the garden is Viewer", async () => {
+    const people = await standardSetup();
+    await sendAs(
+      people.owner,
+      "put",
+      `/gardens/${people.garden.id}/permissions/${people.contributorMembership.id}`,
+      { roleId: await builtInRoleId("Viewer") },
+    );
+
+    const res = await recordAs(people.contributor, people.planting.id);
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual(NO_PERMISSION);
+  });
+
+  it("lets a member's own access win over their role's, so one Contributor can still record", async () => {
+    const people = await standardSetup();
+    const contributorRole = await builtInRoleId("Contributor");
+    await sendAs(
+      people.owner,
+      "put",
+      `/gardens/${people.garden.id}/role-access/${contributorRole}`,
+      {
+        accessRoleId: null,
+      },
+    );
+    await sendAs(
+      people.owner,
+      "put",
+      `/gardens/${people.garden.id}/permissions/${people.contributorMembership.id}`,
+      { roleId: contributorRole },
+    );
+
+    expect((await recordAs(people.contributor, people.planting.id)).status).toBe(201);
+  });
+
+  // Nobody can take Managers' access away through the API (no one outranks them), so the override is
+  // written straight to the database to show the owner doesn't depend on their role.
+  it("always lets the organization's owner record, whatever their role's access", async () => {
+    const people = await standardSetup();
+    await db.insert(gardenRoleOverride).values({
+      gardenId: people.garden.id,
+      resourceRoleId: await builtInRoleId("Manager"),
+      accessRoleId: null,
+    });
+
+    expect((await recordAs(people.manager, people.planting.id)).status).toBe(404);
+    expect((await recordAs(people.owner, people.planting.id)).status).toBe(201);
+  });
+});
+
+describe("observations after someone is removed from the organization", () => {
+  it("refuses them and hides what they recorded from them, but keeps it for everyone else", async () => {
+    const people = await standardSetup();
+    const recorded = await recordAs(people.contributor, people.planting.id);
+    expect(recorded.status).toBe(201);
+
+    await sendAs(
+      people.owner,
+      "delete",
+      `/organization-members/${people.contributorMembership.id}`,
+    );
+
+    const res = await recordAs(people.contributor, people.planting.id);
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual(PLANTING_NOT_FOUND);
+    expect((await listAs(people.contributor, people.planting.id)).status).toBe(404);
+    expect((await viewAs(people.contributor, recorded.body.id)).status).toBe(404);
+    const kept = await viewAs(people.owner, recorded.body.id);
+    expect(kept.status).toBe(200);
+    expect(kept.body.recordedByUserId).toBe(people.contributor);
   });
 });

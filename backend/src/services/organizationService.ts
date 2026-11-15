@@ -1,10 +1,7 @@
 import { httpError } from "../lib/httpError.js";
 import { inTransaction } from "../repositories/executor.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
-import {
-  countMembershipsTowardLimit,
-  moveRolesToEducational,
-} from "../repositories/organizationMemberRepository.js";
+import { countMembershipsTowardLimit } from "../repositories/organizationMemberRepository.js";
 import {
   countMembershipsTowardLimitByOrganization,
   createOrganizationWithManager,
@@ -97,8 +94,8 @@ export async function getOrganization(userId: string, organizationId: string) {
 }
 
 // Changing the settings takes manage_organization. The row stays locked until the change is
-// written, so the member limit can't race a new member joining. Becoming educational moves everyone
-// to that kind of organization's roles: Manager to Educator, Contributor to Student.
+// written, so the member limit can't race a new member joining. Becoming educational turns classes on
+// and changes nobody's role.
 export async function updateOrganization(
   userId: string,
   organizationId: string,
@@ -129,10 +126,6 @@ export async function updateOrganization(
       organizationType !== "educational"
     ) {
       throw httpError(409, "An educational organization can't be changed back to standard.");
-    }
-
-    if (organizationType === "educational" && organization.organizationType === "standard") {
-      await moveRolesToEducational(tx, organizationId);
     }
 
     const updated = await patchOrganization(tx, organizationId, changes);

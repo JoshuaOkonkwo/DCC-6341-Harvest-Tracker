@@ -44,10 +44,17 @@ export function InviteScreen({ token }: { token: string }) {
     [router],
   );
 
+  // Someone already in the organization goes straight to it, and is told why they didn't join.
   const alreadyMemberOf = invite?.alreadyMember ? invite.organizationId : undefined;
+  const alreadyMemberName = invite?.organizationName;
   useEffect(() => {
-    if (alreadyMemberOf) openOrganization(alreadyMemberOf);
-  }, [alreadyMemberOf, openOrganization]);
+    if (!alreadyMemberOf) return;
+    leaveFlash(
+      organizationFlashKey(alreadyMemberOf),
+      `You're already a member of ${alreadyMemberName}.`,
+    );
+    openOrganization(alreadyMemberOf);
+  }, [alreadyMemberOf, alreadyMemberName, openOrganization]);
 
   const notNow = () => router.replace("/organizations");
 
@@ -96,7 +103,7 @@ export function InviteScreen({ token }: { token: string }) {
         <Text style={styles.text}>{"Your personal gardens stay private and won't change."}</Text>
         {!invite.roleCanViewGardens ? (
           <Text style={styles.text}>
-            {"Students reach gardens through their classrooms, so you won't see any here yet."}
+            {"This role doesn't include seeing the organization's gardens."}
           </Text>
         ) : null}
         {joining.error ? <ErrorNote message={joining.error} /> : null}

@@ -40,6 +40,8 @@ function planting(capabilities = ["view", "edit_planting"]): PlantingDetail {
     plantedAt: "2026-03-15T12:00:00.000Z",
     initialQuantity: "6",
     initialQuantityUnit: "plants",
+    cropCategory: "fruiting",
+    plantingMethod: "seed",
     notes: null,
     gridRow: 1,
     gridColumn: 1,

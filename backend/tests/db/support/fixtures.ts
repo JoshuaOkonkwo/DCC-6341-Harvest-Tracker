@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { db } from "../../../src/db/index.js";
-import { garden, organization, organizationMembership } from "../../../src/db/schema/index.js";
+import {
+  garden,
+  gardenRoleOverride,
+  organization,
+  organizationMembership,
+} from "../../../src/db/schema/index.js";
 import { supabaseAdmin } from "../../../src/lib/supabase.js";
 import { createOrganizationWithManager } from "../../../src/repositories/organizationRepository.js";
 import { findBuiltInRole } from "../../../src/repositories/resourceRoleRepository.js";
@@ -78,6 +83,16 @@ export function createFixtures() {
     return created;
   }
 
+  // Takes a garden away from everyone holding a role, through a "no access" role override. Tests use
+  // it for a member who can't see a garden.
+  async function hideGardenFromRole(gardenId: string, roleName: string) {
+    const role = await findBuiltInRole(db, roleName);
+    if (!role) throw new Error(`Built-in role ${roleName} is missing`);
+    await db
+      .insert(gardenRoleOverride)
+      .values({ gardenId, resourceRoleId: role.id, accessRoleId: null });
+  }
+
   // For gardens a test creates through a service instead of through these helpers.
   function trackGarden(gardenId: string) {
     gardenIds.push(gardenId);
@@ -95,5 +110,13 @@ export function createFixtures() {
     for (const id of userIds.splice(0)) await supabaseAdmin.auth.admin.deleteUser(id);
   }
 
-  return { user, organizationWithManager, member, organizationGarden, trackGarden, cleanup };
+  return {
+    user,
+    organizationWithManager,
+    member,
+    organizationGarden,
+    hideGardenFromRole,
+    trackGarden,
+    cleanup,
+  };
 }

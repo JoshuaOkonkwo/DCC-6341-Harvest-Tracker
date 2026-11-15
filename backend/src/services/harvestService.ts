@@ -21,6 +21,7 @@ import {
   withViewUrls,
 } from "./photoService.js";
 import { requirePlantingCapability } from "./plantingService.js";
+import { followHarvests } from "./plantingStages.js";
 
 export type HarvestPage = { limit: number; after?: PageCursor };
 
@@ -82,7 +83,7 @@ async function withPhotos<T extends { id: string }>(
 // harvested, since the last pick is often logged after the crop is marked finished. Photos must
 // already be uploaded through the planting's photo uploads; Storage is checked between the two
 // transactions, since it is outside the database. The harvest and its photos are saved together or
-// not at all.
+// not at all, along with the harvest stages it reaches.
 export async function createHarvest(userId: string, plantingId: string, input: HarvestInput) {
   const harvestedAt = new Date(input.harvestedAt);
   const files = await inTransaction(async (tx) => {
@@ -119,6 +120,7 @@ export async function createHarvest(userId: string, plantingId: string, input: H
       const attached = await insertPhoto(tx, { storedFileId, harvestId: saved.id, caption });
       if (!attached) throw httpError(409, PHOTO_ALREADY_ADDED);
     }
+    await followHarvests(tx, plantingId);
     return { created: saved, photoRows: await listPhotosOfHarvests(tx, [saved.id]) };
   });
   const [withAll] = await withPhotos([created], photoRows);
@@ -201,27 +203,31 @@ export async function updateHarvestDetails(
     const changes: HarvestChanges = rest;
     if (harvestedAt !== undefined) {
       changes.harvestedAt = new Date(harvestedAt);
-      requireNotBeforePlanting(changes.harvestedAt, found.plantedAt);
+      requireNotBeforePlanting(changes.harvestedAt, found.planting.plantedAt);
     }
     const saved = await updateHarvest(tx, harvestId, changes);
     if (!saved) throw httpError(404, HARVEST_NOT_FOUND);
+    // A new date can change which harvests are the first and second.
+    if (changes.harvestedAt !== undefined) await followHarvests(tx, saved.plantingId);
     return { updated: saved, photoRows: await listPhotosOfHarvests(tx, [harvestId]) };
   });
   const [withAll] = await withPhotos([updated], photoRows);
   return withAll;
 }
 
-// Deletes the harvest, its photos, and their files. Storage is outside the database, so its files go
+// Deletes the harvest, its photos, and their files, and the harvest stages that no longer have enough
+// harvests. Storage is outside the database, so its files go
 // last: if Storage fails, the transaction undoes the rest and the delete can be retried.
 export async function deleteHarvest(userId: string, harvestId: string) {
   return inTransaction(async (tx) => {
-    await requireChangeableHarvest(tx, {
+    const found = await requireChangeableHarvest(tx, {
       harvestId,
       userId,
       denied: "You do not have permission to delete this harvest.",
     });
     const files = await listFilesOfHarvest(tx, harvestId);
     if (!(await removeHarvest(tx, harvestId))) throw httpError(404, HARVEST_NOT_FOUND);
+    await followHarvests(tx, found.harvest.plantingId);
     await removeStoredFiles(
       tx,
       files.map((file) => file.id),

@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { eq, inArray, like, or } from "drizzle-orm";
+import { and, eq, inArray, like, or } from "drizzle-orm";
 import request from "supertest";
 import { afterEach, describe, expect, it } from "vitest";
 import app from "../../src/app.js";
@@ -7,6 +7,7 @@ import { db } from "../../src/db/index.js";
 import {
   capability,
   harvest,
+  milestone,
   photo,
   planting,
   resourceRole,
@@ -181,22 +182,22 @@ async function personalSetup() {
   return { ownerId, bed, planting: tomato };
 }
 
-// An educational organization with one person in each role these rules care about.
+// An organization with one person in each role these rules care about. The garden is hidden from
+// Contributors, so noAccess is a member who can't see it.
 async function organizationSetup() {
   const manager = await fixtures.user("Maya", "Lopez");
-  const { organization } = await fixtures.organizationWithManager(manager, {
-    organizationType: "educational",
-  });
+  const { organization } = await fixtures.organizationWithManager(manager);
   const viewer = await fixtures.user("Sam", "Chen");
   const contributor = await fixtures.user("Priya", "Nair");
-  const student = await fixtures.user("Stu", "Dent");
+  const noAccess = await fixtures.user("Stu", "Dent");
   const removed = await fixtures.user("Rae", "Gone");
   const outsider = await fixtures.user("Sue", "Stranger");
   await fixtures.member(organization.id, viewer, "Viewer");
-  await fixtures.member(organization.id, student, "Student");
+  await fixtures.member(organization.id, noAccess, "Contributor");
   await fixtures.member(organization.id, removed, "Viewer", "removed");
   const contributorMembership = await fixtures.member(organization.id, contributor, "Viewer");
   const garden = await fixtures.organizationGarden(organization.id, manager);
+  await fixtures.hideGardenFromRole(garden.id, "Contributor");
   const contributorRole = await findBuiltInRole(db, "Contributor");
   if (!contributorRole) throw new Error("Built-in role Contributor is missing");
   await setGardenPermission(db, organization.id, {
@@ -230,7 +231,7 @@ async function organizationSetup() {
     manager,
     viewer,
     contributor,
-    student,
+    noAccess,
     removed,
     outsider,
     harvester,
@@ -415,7 +416,7 @@ describe("who can record a harvest", () => {
 
   it.each([
     ["viewer", 403],
-    ["student", 404],
+    ["noAccess", 404],
     ["removed", 404],
     ["outsider", 404],
   ] as const)(
@@ -527,7 +528,7 @@ describe("listing a planting's harvests", () => {
     await recordAs(people.manager, people.planting.id);
 
     expect((await listAs(people.viewer, people.planting.id)).body.items).toHaveLength(1);
-    expect((await listAs(people.student, people.planting.id)).status).toBe(404);
+    expect((await listAs(people.noAccess, people.planting.id)).status).toBe(404);
     expect((await listAs(people.outsider, people.planting.id)).status).toBe(404);
   });
 });
@@ -912,7 +913,7 @@ describe("who can change or delete a harvest", () => {
 
   it.each([
     ["viewer", 403],
-    ["student", 404],
+    ["noAccess", 404],
     ["removed", 404],
     ["outsider", 404],
   ] as const)("refuses the organization's %s with %i", async (person, status) => {
@@ -974,5 +975,152 @@ describe("deleting a harvest", () => {
     const { ownerId } = await personalSetup();
 
     expect((await deleteAs(ownerId, "nope")).status).toBe(400);
+  });
+});
+
+// The harvest stages follow the planting's harvests (docs/data-model.md, Milestone): the earliest
+// harvest dates first_harvest, and the second dates continued_harvest where that stage applies.
+describe("growth stages from harvests", () => {
+  async function stageOf(plantingId: string, stage: "first_harvest" | "continued_harvest") {
+    const [row] = await db
+      .select()
+      .from(milestone)
+      .where(and(eq(milestone.plantingId, plantingId), eq(milestone.stage, stage)));
+    return row;
+  }
+
+  function on(day: string) {
+    return { ...VALID, harvestedAt: `${day}T12:00:00.000Z` };
+  }
+
+  it("reaches first_harvest with the first harvest, dated by it and credited to its recorder", async () => {
+    const people = await organizationSetup();
+
+    await recordAs(people.contributor, people.planting.id, on("2026-06-10"));
+
+    expect(await stageOf(people.planting.id, "first_harvest")).toMatchObject({
+      reachedAt: new Date("2026-06-10T12:00:00.000Z"),
+      recordedByUserId: people.contributor,
+    });
+    expect(await stageOf(people.planting.id, "continued_harvest")).toBeUndefined();
+  });
+
+  it("reaches continued_harvest with the second harvest", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+
+    await recordAs(ownerId, tomato.id, on("2026-06-10"));
+    await recordAs(ownerId, tomato.id, on("2026-06-18"));
+    await recordAs(ownerId, tomato.id, on("2026-06-27"));
+
+    expect((await stageOf(tomato.id, "first_harvest"))?.reachedAt).toEqual(
+      new Date("2026-06-10T12:00:00.000Z"),
+    );
+    expect((await stageOf(tomato.id, "continued_harvest"))?.reachedAt).toEqual(
+      new Date("2026-06-18T12:00:00.000Z"),
+    );
+  });
+
+  it("never reaches continued_harvest for a root crop, which is harvested once", async () => {
+    const { ownerId, planting: carrots } = await personalSetup();
+    await db.update(planting).set({ cropCategory: "root" }).where(eq(planting.id, carrots.id));
+
+    await recordAs(ownerId, carrots.id, on("2026-06-10"));
+    await recordAs(ownerId, carrots.id, on("2026-06-18"));
+
+    expect(await stageOf(carrots.id, "first_harvest")).toBeDefined();
+    expect(await stageOf(carrots.id, "continued_harvest")).toBeUndefined();
+  });
+
+  it("moves the stages when an earlier harvest is recorded later, keeping the milestones", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    await recordAs(ownerId, tomato.id, on("2026-06-18"));
+    const firstBefore = await stageOf(tomato.id, "first_harvest");
+
+    await recordAs(ownerId, tomato.id, on("2026-06-10"));
+
+    const firstAfter = await stageOf(tomato.id, "first_harvest");
+    expect(firstAfter?.id).toBe(firstBefore?.id);
+    expect(firstAfter?.reachedAt).toEqual(new Date("2026-06-10T12:00:00.000Z"));
+    expect((await stageOf(tomato.id, "continued_harvest"))?.reachedAt).toEqual(
+      new Date("2026-06-18T12:00:00.000Z"),
+    );
+  });
+
+  it("moves the stages when a harvest is re-dated", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const early = await recordAs(ownerId, tomato.id, on("2026-06-10"));
+    await recordAs(ownerId, tomato.id, on("2026-06-18"));
+
+    await changeAs(ownerId, early.body.id, { harvestedAt: "2026-06-25T12:00:00.000Z" });
+
+    expect((await stageOf(tomato.id, "first_harvest"))?.reachedAt).toEqual(
+      new Date("2026-06-18T12:00:00.000Z"),
+    );
+    expect((await stageOf(tomato.id, "continued_harvest"))?.reachedAt).toEqual(
+      new Date("2026-06-25T12:00:00.000Z"),
+    );
+  });
+
+  it("leaves the stages alone when a change doesn't touch the date", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const created = await recordAs(ownerId, tomato.id, on("2026-06-10"));
+    const before = await stageOf(tomato.id, "first_harvest");
+
+    await changeAs(ownerId, created.body.id, { yieldQuantity: "9" });
+
+    expect(await stageOf(tomato.id, "first_harvest")).toEqual(before);
+  });
+
+  it("takes the stages away as harvests are deleted, until there are none", async () => {
+    const people = await organizationSetup();
+    const first = await recordAs(people.manager, people.planting.id, on("2026-06-10"));
+    const second = await recordAs(people.contributor, people.planting.id, on("2026-06-18"));
+
+    await deleteAs(people.manager, first.body.id);
+    expect(await stageOf(people.planting.id, "first_harvest")).toMatchObject({
+      reachedAt: new Date("2026-06-18T12:00:00.000Z"),
+      recordedByUserId: people.contributor,
+    });
+    expect(await stageOf(people.planting.id, "continued_harvest")).toBeUndefined();
+
+    await deleteAs(people.manager, second.body.id);
+    expect(await stageOf(people.planting.id, "first_harvest")).toBeUndefined();
+  });
+
+  it("never refuses a harvest because of stage order", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const marked = await request(app)
+      .post(`/api/v1/plantings/${tomato.id}/milestones`)
+      .set("Authorization", `Bearer ${await tokenFor(ownerId)}`)
+      .send({ stage: "fruiting", reachedAt: "2026-07-01T12:00:00.000Z" });
+    expect(marked.status).toBe(201);
+
+    const res = await recordAs(ownerId, tomato.id, on("2026-06-10"));
+
+    expect(res.status).toBe(201);
+    expect(await stageOf(tomato.id, "first_harvest")).toBeDefined();
+  });
+
+  it("shows the stage in the planting's milestones, to celebrate", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    await recordAs(ownerId, tomato.id, on("2026-06-10"));
+
+    const res = await request(app)
+      .get(`/api/v1/plantings/${tomato.id}/milestones`)
+      .set("Authorization", `Bearer ${await tokenFor(ownerId)}`);
+
+    const first = res.body.stages.find((s: { stage: string }) => s.stage === "first_harvest");
+    expect(first.milestone).toMatchObject({ stage: "first_harvest", recordedByUserId: ownerId });
+    expect(res.body.celebrate).toMatchObject({ stage: "first_harvest" });
+  });
+
+  it("saves nothing, stage included, when the harvest is refused", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const file = await uploadPhoto(ownerId, tomato.id, { send: false });
+
+    const res = await recordAs(ownerId, tomato.id, { ...VALID, photos: [{ storedFileId: file }] });
+
+    expect(res.status).toBe(409);
+    expect(await stageOf(tomato.id, "first_harvest")).toBeUndefined();
   });
 });

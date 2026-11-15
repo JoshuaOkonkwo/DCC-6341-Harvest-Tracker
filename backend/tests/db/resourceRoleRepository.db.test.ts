@@ -35,9 +35,14 @@ const organizationCapabilities = [
 ];
 
 describe("built-in roles", () => {
-  it("give a Manager every garden capability and the organization management capabilities", async () => {
+  it("give a Manager every garden capability, the organization management capabilities, and classes", async () => {
     expect(await capabilitiesOf("Manager")).toEqual(
-      [...gardenCapabilities, ...organizationCapabilities].sort(),
+      [
+        ...gardenCapabilities,
+        ...organizationCapabilities,
+        "manage_classrooms",
+        "teach_classes",
+      ].sort(),
     );
   });
 
@@ -55,20 +60,9 @@ describe("built-in roles", () => {
         "add_milestone",
         "add_harvest",
         "upload_photo",
+        "teach_classes",
       ],
     ],
-    [
-      "Educator",
-      [
-        ...gardenCapabilities,
-        ...organizationCapabilities,
-        "manage_classrooms",
-        "create_activity",
-        "manage_classroom_files",
-        "review_submissions",
-      ],
-    ],
-    ["Student", ["submit_activity"]],
   ])("give %s exactly the documented capabilities", async (roleName, expected) => {
     expect(await capabilitiesOf(roleName)).toEqual([...expected].sort());
   });
@@ -77,12 +71,11 @@ describe("built-in roles", () => {
     const roles = await listBuiltInMembershipRoles(db);
     const ranks = Object.fromEntries(roles.map((role) => [role.name, role.rank]));
 
-    expect(ranks).toEqual({
-      Manager: 3,
-      Educator: 3,
-      Contributor: 2,
-      Student: 2,
-      Viewer: 1,
-    });
+    expect(ranks).toEqual({ Manager: 3, Contributor: 2, Viewer: 1 });
+  });
+
+  it("no longer include Educator or Student, which are places in a class", async () => {
+    expect(await findBuiltInRole(db, "Educator")).toBeUndefined();
+    expect(await findBuiltInRole(db, "Student")).toBeUndefined();
   });
 });
