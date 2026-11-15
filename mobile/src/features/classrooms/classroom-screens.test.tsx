@@ -312,11 +312,75 @@ describe("ClassroomGardensScreen", () => {
 
     expect(await screen.findByText("A Manager can give them access.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add gardens" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Take off this class" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Take Back plot off this class" })).toBeNull();
+  });
+});
+
+describe("taking things off a class", () => {
+  it("removes a student with the × after a confirmation", async () => {
+    getClassroom.mockResolvedValue(classroom());
+    listClassroomMembers.mockImplementation(async (_id, { role }) => ({
+      items:
+        role === "student"
+          ? [
+              {
+                id: "m-1",
+                organizationMembershipId: "om-1",
+                userId: "u-2",
+                firstName: "Stu",
+                lastName: "Test",
+                role: "student" as const,
+              },
+            ]
+          : [],
+      nextCursor: null,
+    }));
+    jest.mocked(api.removeClassroomMember).mockResolvedValue(undefined);
+    await render(<PeopleScreen classroomId="c-1" />);
+
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Remove Stu Test from this class" }),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, remove Stu Test" }));
+
+    expect(api.removeClassroomMember).toHaveBeenCalledWith("m-1");
+  });
+
+  it("takes a garden off with the × after a confirmation", async () => {
+    getClassroom.mockResolvedValue(classroom({ actions: MANAGER_ACTIONS }));
+    listClassroomGardens.mockResolvedValue({
+      items: [{ id: "g-1", name: "Back plot", description: null, studentsWhoCantRecord: 0 }],
+      nextCursor: null,
+    });
+    jest.mocked(api.removeClassroomGarden).mockResolvedValue(undefined);
+    await render(<ClassroomGardensScreen classroomId="c-1" />);
+
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Take Back plot off this class" }),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Yes, take Back plot off this class" }),
+    );
+
+    expect(api.removeClassroomGarden).toHaveBeenCalledWith("c-1", "g-1");
   });
 });
 
 describe("AddGardensScreen", () => {
+  it("says so when the organization has no gardens at all", async () => {
+    getClassroom.mockResolvedValue(classroom({ actions: MANAGER_ACTIONS }));
+    listClassroomGardens.mockResolvedValue(emptyPage);
+    listGardens.mockResolvedValue(emptyPage);
+
+    await render(<AddGardensScreen classroomId="c-1" />);
+
+    expect(
+      await screen.findByText(
+        "This organization has no gardens yet. Create one from the organization's Gardens.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("offers the organization's gardens that aren't on the class yet", async () => {
     getClassroom.mockResolvedValue(classroom({ actions: MANAGER_ACTIONS }));
     listClassroomGardens.mockResolvedValue({

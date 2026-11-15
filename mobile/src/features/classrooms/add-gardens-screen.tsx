@@ -115,7 +115,11 @@ function GardenPicker({
           "Adding a garden shows the class where its work happens. It doesn't change who can access the garden."
         }
       </Text>
-      {available.length === 0 && !gardens.hasMore ? (
+      {gardens.items.length === 0 ? (
+        <Text style={styles.empty}>
+          {"This organization has no gardens yet. Create one from the organization's Gardens."}
+        </Text>
+      ) : available.length === 0 && !gardens.hasMore ? (
         <Text style={styles.empty}>
           {"Every one of the organization's gardens is already on this class."}
         </Text>

@@ -17,6 +17,7 @@ import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
 
 import { getClassroom, listClassroomGardens, removeClassroomGarden } from "./api";
+import { RemoveButton } from "./remove-button";
 import type { ClassroomGarden } from "./types";
 
 // The key for messages meant for a class's Gardens page.
@@ -116,16 +117,32 @@ function GardenRow({
 
   return (
     <View style={styles.row}>
-      <LinkCard label={`Open ${garden.name}`} onPress={() => router.push(`/gardens/${garden.id}`)}>
-        <Text style={styles.name} numberOfLines={2}>
-          {garden.name}
-        </Text>
-        {garden.description ? (
-          <Text style={styles.description} numberOfLines={2}>
-            {garden.description}
-          </Text>
+      <View style={styles.cardLine}>
+        <View style={styles.card}>
+          <LinkCard
+            label={`Open ${garden.name}`}
+            onPress={() => router.push(`/gardens/${garden.id}`)}
+          >
+            <Text style={styles.name} numberOfLines={2}>
+              {garden.name}
+            </Text>
+            {garden.description ? (
+              <Text style={styles.description} numberOfLines={2}>
+                {garden.description}
+              </Text>
+            ) : null}
+          </LinkCard>
+        </View>
+        {canManage && !confirming ? (
+          <RemoveButton
+            label={`Take ${garden.name} off this class`}
+            onPress={() => {
+              removing.clearError();
+              setConfirming(true);
+            }}
+          />
         ) : null}
-      </LinkCard>
+      </View>
       {cantRecord > 0 ? (
         <View accessible accessibilityRole="alert" style={styles.warning}>
           <Text style={styles.warningText}>
@@ -146,16 +163,6 @@ function GardenRow({
           )}
         </View>
       ) : null}
-      {canManage && !confirming ? (
-        <Button
-          label="Take off this class"
-          variant="secondary"
-          onPress={() => {
-            removing.clearError();
-            setConfirming(true);
-          }}
-        />
-      ) : null}
       {confirming ? (
         <ConfirmPanel
           question={`Take ${garden.name} off this class? The garden and its records stay, and nobody's access changes.`}
@@ -175,6 +182,8 @@ function GardenRow({
 const styles = StyleSheet.create({
   empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
   row: { gap: 8 },
+  cardLine: { flexDirection: "row", alignItems: "center", gap: 12 },
+  card: { flex: 1 },
   name: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
   description: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   warning: {

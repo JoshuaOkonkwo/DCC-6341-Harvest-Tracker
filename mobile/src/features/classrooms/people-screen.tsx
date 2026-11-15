@@ -19,6 +19,7 @@ import { useResource } from "@/hooks/use-resource";
 
 import { getClassroom, listClassroomMembers, removeClassroomMember } from "./api";
 import { fullName } from "./classroom-form";
+import { RemoveButton } from "./remove-button";
 import type { ClassroomMember, ClassroomRole } from "./types";
 
 // The key for messages meant for a class's People page.
@@ -161,9 +162,8 @@ function MemberRow({
       <View style={styles.rowLine}>
         <Text style={styles.name}>{name}</Text>
         {canRemove && !confirming ? (
-          <Button
-            label="Remove"
-            variant="secondary"
+          <RemoveButton
+            label={`Remove ${name} from this class`}
             onPress={() => {
               removing.clearError();
               setConfirming(true);
