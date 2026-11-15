@@ -10,6 +10,11 @@ import {
 import { pageOf, parseBody, parseId, parsePage } from "../lib/requestInput.js";
 import { requireSomeField } from "../lib/validation.js";
 import {
+  createClassroomInvite,
+  listInvitesOfClassroom,
+  revokeClassroomInvite,
+} from "../services/classroomInviteService.js";
+import {
   addClassroomGardens,
   addClassroomMembers,
   changeClassroom,
@@ -57,6 +62,12 @@ const addMembersBody = z.strictObject({
 });
 
 const addGardensBody = z.strictObject({ gardenIds: z.array(z.uuid()).min(1).max(100) });
+
+// A class code always joins as a student, so unlike an organization invite it has no role.
+const createInviteBody = z.strictObject({
+  expiresIn: z.enum(["1d", "7d", "30d", "never"]).optional(),
+  maxUses: z.number().int().min(1).optional(),
+});
 
 const router = Router();
 
@@ -151,6 +162,29 @@ router.delete("/classrooms/:classroomId/gardens/:gardenId", async (req, res) => 
   const classroomId = parseId(req.params.classroomId, "classroom id");
   const gardenId = parseId(req.params.gardenId, "garden id");
   await takeGardenOffClassroom(userId, classroomId, gardenId);
+  res.status(204).end();
+});
+
+// Codes for joining the class as a student. They're redeemed through /organization-invites/lookup
+// and /organization-invites/redeem, the same as an organization's.
+router.post("/classrooms/:classroomId/invites", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const classroomId = parseId(req.params.classroomId, "classroom id");
+  const body = parseBody(createInviteBody, req.body, "Invalid invite");
+  res.status(201).json(await createClassroomInvite(userId, classroomId, body));
+});
+
+router.get("/classrooms/:classroomId/invites", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const classroomId = parseId(req.params.classroomId, "classroom id");
+  const page = await listInvitesOfClassroom(userId, classroomId, parsePage(req.query));
+  res.json(pageOf(page.items, page.next));
+});
+
+router.delete("/classrooms/:classroomId/invites/:inviteId", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const classroomId = parseId(req.params.classroomId, "classroom id");
+  await revokeClassroomInvite(userId, classroomId, parseId(req.params.inviteId, "invite id"));
   res.status(204).end();
 });
 

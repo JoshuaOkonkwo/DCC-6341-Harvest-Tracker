@@ -18,6 +18,9 @@ describe("classroom endpoints require authentication", () => {
     ["get", `/api/v1/classrooms/${ID}/gardens`],
     ["post", `/api/v1/classrooms/${ID}/gardens`],
     ["delete", `/api/v1/classrooms/${ID}/gardens/${ID}`],
+    ["post", `/api/v1/classrooms/${ID}/invites`],
+    ["get", `/api/v1/classrooms/${ID}/invites`],
+    ["delete", `/api/v1/classrooms/${ID}/invites/${ID}`],
   ] as const)("%s %s is rejected without a token", async (method, path) => {
     const res = await request(app)[method](path).send({});
 

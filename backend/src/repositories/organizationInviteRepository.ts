@@ -1,16 +1,31 @@
-import { and, desc, eq, sql } from "drizzle-orm";
-import { organization, organizationInvite, resourceRole } from "../db/schema/index.js";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { classroom, organization, organizationInvite, resourceRole } from "../db/schema/index.js";
 import { generateInviteToken } from "../lib/inviteToken.js";
 import type { Executor } from "./executor.js";
 import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
 
+// An organization invite joins people with a role; a classroom invite joins a class as a student and
+// has no role. The table's check constraint holds exactly one of the two.
 export type NewOrganizationInvite = {
   organizationId: string;
-  resourceRoleId: string;
   expiresAt?: Date;
   maxUses?: number;
   createdByUserId: string;
-};
+} & (
+  { resourceRoleId: string; classroomId?: never } | { classroomId: string; resourceRoleId?: never }
+);
+
+// Which invites a list or revoke covers: an organization's own invites, or one class's.
+export type InviteScope = { organizationId: string; classroomId: string | null };
+
+function inScope(scope: InviteScope) {
+  return and(
+    eq(organizationInvite.organizationId, scope.organizationId),
+    scope.classroomId === null
+      ? isNull(organizationInvite.classroomId)
+      : eq(organizationInvite.classroomId, scope.classroomId),
+  );
+}
 
 const MAX_TOKEN_ATTEMPTS = 5;
 
@@ -33,7 +48,8 @@ export async function createInvite(
   throw new Error("Failed to generate a unique invite code");
 }
 
-// Newest first. Revoked and expired invites are included, so a manager can see them.
+// An organization's own invites, newest first. Revoked and expired invites are included, so a
+// manager can see them. Classroom invites are listed with their class instead.
 export async function listInvites(
   executor: Executor,
   organizationId: string,
@@ -58,7 +74,7 @@ export async function listInvites(
     .innerJoin(resourceRole, eq(resourceRole.id, organizationInvite.resourceRoleId))
     .where(
       and(
-        eq(organizationInvite.organizationId, organizationId),
+        inScope({ organizationId, classroomId: null }),
         afterCursor(
           { createdAt: organizationInvite.createdAt, id: organizationInvite.id },
           after,
@@ -72,32 +88,65 @@ export async function listInvites(
   return toPage(rows, options.limit, (row) => row.id);
 }
 
+// A class's invites, newest first, including revoked and expired ones.
+export async function listClassroomInvites(
+  executor: Executor,
+  scope: { organizationId: string; classroomId: string },
+  options: { limit: number; after?: PageCursor },
+) {
+  const rows = await executor
+    .select({
+      id: organizationInvite.id,
+      classroomId: organizationInvite.classroomId,
+      token: organizationInvite.token,
+      expiresAt: organizationInvite.expiresAt,
+      maxUses: organizationInvite.maxUses,
+      useCount: organizationInvite.useCount,
+      revokedAt: organizationInvite.revokedAt,
+      createdByUserId: organizationInvite.createdByUserId,
+      createdAt: organizationInvite.createdAt,
+      createdAtExact: createdAtText(organizationInvite.createdAt),
+    })
+    .from(organizationInvite)
+    .where(
+      and(
+        inScope(scope),
+        afterCursor(
+          { createdAt: organizationInvite.createdAt, id: organizationInvite.id },
+          options.after,
+          "desc",
+        ),
+      ),
+    )
+    .orderBy(desc(organizationInvite.createdAt), desc(organizationInvite.id))
+    .limit(options.limit + 1);
+
+  return toPage(rows, options.limit, (row) => row.id);
+}
+
 // Revoking twice keeps the first revocation time. Returns undefined when the invite isn't in this
-// organization.
-export async function revokeInvite(executor: Executor, organizationId: string, inviteId: string) {
+// scope, so an organization's invite can't be revoked as a class's, or the other way round.
+export async function revokeInvite(executor: Executor, scope: InviteScope, inviteId: string) {
   const [invite] = await executor
     .update(organizationInvite)
     .set({ revokedAt: sql`coalesce(${organizationInvite.revokedAt}, now())` })
-    .where(
-      and(
-        eq(organizationInvite.organizationId, organizationId),
-        eq(organizationInvite.id, inviteId),
-      ),
-    )
+    .where(and(inScope(scope), eq(organizationInvite.id, inviteId)))
     .returning();
   return invite;
 }
 
-// For routes that name an invite without its organization.
+// For routes that name an organization's invite without its organization. A classroom invite isn't
+// found here; it is revoked through its class.
 export async function findInviteOrganizationId(executor: Executor, inviteId: string) {
   const [row] = await executor
     .select({ organizationId: organizationInvite.organizationId })
     .from(organizationInvite)
-    .where(eq(organizationInvite.id, inviteId));
+    .where(and(eq(organizationInvite.id, inviteId), isNull(organizationInvite.classroomId)));
   return row?.organizationId;
 }
 
-// An invite by its code, with what someone deciding whether to join needs to see.
+// An invite by its code, with what someone deciding whether to join needs to see. An organization
+// invite has the role fields; a classroom invite has the class fields instead.
 export async function findInviteByToken(executor: Executor, token: string) {
   const [invite] = await executor
     .select({
@@ -107,6 +156,7 @@ export async function findInviteByToken(executor: Executor, token: string) {
       organizationType: organization.organizationType,
       roleId: resourceRole.id,
       roleName: resourceRole.name,
+      classroomId: classroom.id,
       expiresAt: organizationInvite.expiresAt,
       maxUses: organizationInvite.maxUses,
       useCount: organizationInvite.useCount,
@@ -114,7 +164,15 @@ export async function findInviteByToken(executor: Executor, token: string) {
     })
     .from(organizationInvite)
     .innerJoin(organization, eq(organization.id, organizationInvite.organizationId))
-    .innerJoin(resourceRole, eq(resourceRole.id, organizationInvite.resourceRoleId))
+    .leftJoin(resourceRole, eq(resourceRole.id, organizationInvite.resourceRoleId))
+    // The class must be the invite's organization's, which the API checks when creating one.
+    .leftJoin(
+      classroom,
+      and(
+        eq(classroom.id, organizationInvite.classroomId),
+        eq(classroom.organizationId, organizationInvite.organizationId),
+      ),
+    )
     .where(eq(organizationInvite.token, token));
   return invite;
 }
