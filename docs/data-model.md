@@ -733,7 +733,8 @@ crop_completed      yes          yes       yes    automatically, when the planti
 - **Automatic stages follow their records** and can't be marked or unmarked by hand. `planted` is dated `planted_at` and moves with it. `crop_completed` is dated `ended_at`, and reopening the planting removes it. Completing a planting is never refused because of stage order.
 - **Harvest stages** follow the harvests: `first_harvest` is dated by the earliest harvest and `continued_harvest` by the second, each recorded by whoever recorded that harvest. Recording one earlier, re-dating one, or deleting one moves them, or removes them when there are fewer harvests. They never refuse a harvest because of stage order. A stage that moves keeps its milestone, so whoever has seen it isn't congratulated again.
 - `recorded_by_user_id` is who marked the stage, or whose action reached it automatically (who added the planting, recorded the harvest, or completed it).
-- Changing a planting's `crop_category` or `planting_method` is refused while it has a stage the new values don't allow (for example `flowering` on a change to `root`). Those stages are unmarked first.
+- Changing a planting's `crop_category` or `planting_method` is refused while it has a stage marked by hand that the new values don't allow (for example `flowering` on a change to `root`). Those stages are unmarked first. Harvest stages follow the new category instead: a change to `root` removes `continued_harvest`, and a change from `root` reaches it if the planting has a second harvest.
+- A planting's `planted_at` can't move to a day after its first harvest, as a harvest can't be recorded before the planting day.
 
 The congratulatory message for each stage lives in the app, not the database.
 

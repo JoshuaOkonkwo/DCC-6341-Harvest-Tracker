@@ -161,6 +161,10 @@ Confirm the result, explain what it means, and offer one way forward — no comp
 
 Example: **Organization created** — "You're the owner of this organization." — **Continue**
 
+### Toasts
+
+A short success message after saving and going back, such as "Changes saved." after editing a planting (`components/ui/toast.tsx`). It appears 8 px below the status bar, over the screen and its header, so it's seen however far the screen is scrolled. It looks like a success note with a soft shadow, fades in, stays 2.5 seconds, and fades out. It never takes taps, and screen readers announce it. Errors never use a toast: they stay on the screen until the person acts on them.
+
 ## 7. Imagery and icons
 
 - **Photos** sit inside rounded content surfaces. Names, dates, and actions go outside the image, never on top of it. The upload prompt reads "Add a photo — Choose from library or take a photo."
