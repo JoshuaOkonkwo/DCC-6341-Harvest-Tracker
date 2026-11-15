@@ -36,7 +36,7 @@ Home | Gardens | Statistics | Organizations | Profile
 | Gardens       | The user's personal gardens and the organization gardens they can access                                              |
 | Statistics    | Growth charts and harvest totals                                                                                      |
 | Organizations | Current memberships, public organizations, and organization creation                                                  |
-| Profile       | Account settings, Classroom Mode, and sign out                                                                        |
+| Profile       | Account settings and sign out                                                                                         |
 
 ## 3. Gardens and plantings
 
@@ -78,6 +78,9 @@ Gardens
 - Success shows a confirmation banner and returns to the bed with the new planting.
 - Deleting a garden or bed asks for confirmation first and removes everything inside it.
 - **Arranging a bed:** plantings wiggle (not under Reduce Motion) and are dragged after a short hold. Tapping a planting and then a cell does the same, and works with a screen reader. Moves wait for Save changes and are sent together, so a swap is one change. If the bed changed meanwhile, nothing is saved: the person is told and starts again from the bed as it is now. Edit details is hidden once something has moved, so leaving for the form never loses moves. Without `edit_planting`, Edit bed opens the details form directly.
+- A garden or bed the person can see but not change says **View only**, and to ask a Manager.
+- A garden, bed, or planting that comes back as not found (deleted, or access taken away while it was open) says so and offers Go back, not Try again.
+- On a garden's access page, each role has a **default access** there (what everyone with the role gets, including people who join later), and a person can be given their own access: Contributor, Viewer, or No access. A person's own access always comes first.
 - Scanning a bed's printed QR code, in the app or with the phone's own camera, opens that bed. A code that isn't a bed label, and a bed that doesn't exist or that the person can't see, each show a message and let them scan again. Scanning never gives access the person doesn't already have.
 
 ## 4. Planting detail
@@ -134,7 +137,7 @@ The messages for Sprouted, True leaves, and First harvest are the client's own.
 
 ```text
 Organizations
-├── My organization → organization detail (Gardens | Statistics)
+├── My organization → organization detail (Gardens | Classes, for educational organizations)
 ├── Public organization → Join
 ├── Join with code or link → confirm → organization detail
 └── Create organization
@@ -147,14 +150,15 @@ Organizations
 - Managers can view members, change roles and garden access, create and revoke invites, and remove members, but only for people below them. The owner can do all of this to anyone, and can make another member the owner. The owner can't leave until they do. (Overruled 2026-11-10: this was "the last manager can't leave or be demoted".)
 - Invalid or expired invites, and full organizations, show a clear error.
 - Opening an invite never joins by itself: the person sees the organization and their role, then chooses Join or Not now.
-- Someone already in the organization goes straight to it.
+- Someone already in the organization goes straight to it, with "You're already a member of …".
+- People who can invite get an invite button in the organization page's top bar, next to ⋯ (the organization's details, members, invites, settings, and leaving). While they're the only member, the page also shows a card inviting them to invite people.
+- The owner sees Leave greyed out, with the reason: they must make someone else the owner first.
 - Anyone can leave from the organization's details page, after a confirmation, and can come back with an invite.
 
 ## 6. Profile and sign out
 
 ```text
 Profile
-├── Classroom Mode → Educator dashboard
 └── Sign out → confirmation dialog
     ├── Cancel   → Profile
     └── Sign out → Landing
@@ -162,35 +166,34 @@ Profile
 
 The sign-out confirmation uses a destructive (red) action next to a neutral Cancel.
 
-## 7. Classroom Mode (educators)
+## 7. Classes (educational organizations)
 
-Classroom Mode replaces the main tabs with:
-
-```text
-Home | Classrooms | Gardens | Profile
-```
-
-Each classroom has its own tabs:
+An educational organization's page has two chips under its name: **Gardens** and **Classes**. A class groups people and the organization's gardens; it never changes who can access a garden.
 
 ```text
-Overview | Assignments | Resources | People
+Organization → Classes
+├── My classes (everyone)  |  All classes, Archived (people who can teach)
+├── + New (Managers) → name, section?, description?, card colour → class created → class page
+└── Class → class page (header in the class's colour: name, section, description, educators)
+    ├── Gardens → open a garden
+    │   ├── "N students can't record here" → Change who can access it (Managers) → garden access
+    │   ├── Add gardens (Managers) → tick gardens → added
+    │   └── Take off this class (Managers) → confirm → taken off
+    ├── People → Educators, then Students (students only for the class's educators and Managers)
+    │   ├── Add students (educators, Managers) → tick members → added
+    │   ├── Add educators (Managers) → tick Managers or Contributors → added
+    │   └── Remove → confirm → removed
+    └── Class settings (educators, Managers)
+        ├── Edit → saved
+        ├── Archive → confirm → students stop seeing it  |  Bring the class back
+        └── Delete (Managers) → confirm → back to the organization
 ```
 
-```text
-Classrooms
-├── No classrooms → Create classroom → classroom created → Overview
-└── Classroom → Overview
-    ├── People → Add students (invite link or join code)
-    ├── Resources
-    │   ├── Garden resources → pick garden → pick bed or planting → shared with class
-    │   └── Files → upload file
-    ├── Class permissions → review what students can do
-    └── Assignments
-        ├── New assignment → details, due date, evidence requirements, resubmission setting → publish
-        └── Assignment → progress (Submitted | Late | Missing) → student submission → evidence
-```
+- Students see only their own active classes. Teachers who don't teach a class can open it and see its details, educators, and gardens, but not its students.
+- A garden on a class gives its students no access. When some can't record observations there, the class's educators and Managers are told, and Managers can go straight to the garden's access page.
+- Later stories add rows to the class page (activities, files), not tabs.
 
-By default, students can add observations, measurements, and photos to shared resources, but can't edit shared beds or plantings, other students' records, or educator files.
+> **Overruled (2026-11-12):** this used to be "Classroom Mode", a switch on Profile that replaced the tabs with Home | Classrooms | Gardens | Profile, with Overview | Assignments | Resources | People tabs on each classroom. Classes now live on their organization's page.
 
 ## 8. Feedback states
 
@@ -209,10 +212,13 @@ By default, students can add observations, measurements, and photos to shared re
 | Join organization   | Too many wrong codes      | Asked to wait a minute                 |
 | Join organization   | Joined                    | Success banner                         |
 | Leave organization  | Requested                 | Destructive confirmation               |
-| Leave organization  | The owner                 | Explains why, and stays                |
+| Leave organization  | The owner                 | Leave greyed out, with why             |
 | Leave organization  | Left                      | Success banner                         |
 | Open link           | Signed out                | Says what signing in is for            |
 | Delete garden/bed   | Requested                 | Destructive confirmation               |
+| Create class        | Missing name              | Inline field error                     |
+| Archive class       | Requested                 | Confirmation                           |
+| Delete class        | Requested                 | Destructive confirmation               |
 | Sign out            | Requested                 | Destructive confirmation               |
 
 Every error pairs color with an icon and text (see [ui-spec.md](ui-spec.md)).
@@ -236,6 +242,6 @@ Link opens, signed out
 ## Open questions
 
 1. **Bed layout.** A bed is shown as a grid of spaces, up to 13 by 13, and each unfinished planting takes one. (Overruled 2026-11-10: this was a garden's grid of beds.) Still open: a "bed full" state.
-2. **Classroom discussions.** Discussion screens for classrooms have been sketched, but nothing in the data model supports them. In scope or not?
+2. **Classroom discussions.** Answered (2026-11-12): discussions will be a forum for a whole organization, not per class, and come later.
 3. **Joining public organizations.** Does Join add the user immediately, or send a request for a manager to approve? Today the data model only supports joining by invite.
-4. **Student side of Classroom Mode.** Viewing assignments and submitting work still need flows.
+4. **Student side of classes.** Viewing assignments and submitting work still need flows (Feature 8 Stories 4 and 5).

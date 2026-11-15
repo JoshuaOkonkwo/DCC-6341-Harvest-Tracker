@@ -11,8 +11,8 @@ import { useAction } from "@/hooks/use-action";
 import { removeGardenRoleAccess, setGardenRoleAccess } from "./api";
 import type { GardenRoleAccess } from "./types";
 
-// "usual" is the role's access across the organization, "none" takes it away on this garden, and
-// anything else is the id of the access level to give instead.
+// "usual" is the role's own access, "none" takes the garden away, and anything else is the id of the
+// access level to give instead.
 type Choice = "usual" | "none" | string;
 
 function choiceOf(access: GardenRoleAccess): Choice {
@@ -21,7 +21,7 @@ function choiceOf(access: GardenRoleAccess): Choice {
 }
 
 function labelOf(access: GardenRoleAccess) {
-  if (!access.override) return "Usual access";
+  if (!access.override) return "Same as their role";
   return access.override.accessRoleName ?? "No access";
 }
 
@@ -33,7 +33,8 @@ type RoleAccessRowProps = {
   onChanged: () => void;
 };
 
-// What everyone holding one role gets on this garden. Choosing applies it straight away. Roles at or
+// A role's default access on this garden: what everyone holding it gets here, including people who
+// join later, unless they have their own access. Choosing applies it straight away. Roles at or
 // above the signed-in person's own are shown but can't be changed.
 export function RoleAccessRow({ gardenId, access, accessLevels, onChanged }: RoleAccessRowProps) {
   const action = useAction();
@@ -55,11 +56,11 @@ export function RoleAccessRow({ gardenId, access, accessLevels, onChanged }: Rol
       </View>
       {access.canChange ? (
         <OptionPicker
-          label={`What ${access.roleName}s get here`}
+          label={`Default for ${access.roleName}s here`}
           value={choiceOf(access)}
           onChange={choose}
           options={[
-            { value: "usual", label: "Usual access" },
+            { value: "usual", label: "Same as their role" },
             ...accessLevels.map((level) => ({ value: level.id, label: level.name })),
             { value: "none", label: "No access" },
           ]}

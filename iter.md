@@ -92,6 +92,7 @@ Acceptance Criteria
 • An authorized manager can change an organization member’s resource access permissions.
 • An authorized manager can assign each member a role: manager or member, and in educational organizations these are respectively named educator and student.
   Note (2026-11-10): the roles are now Manager, Contributor, and Viewer, or Educator, Student, and Viewer in educational organizations.
+  Note (2026-11-12): every organization now uses Manager, Contributor, and Viewer. Educator and Student are a person's place in a class (Feature 8), not organization roles.
 • An organization can have multiple managers, but the last manager cannot be removed or given a different role.
   Note (2026-11-10): overruled. Each organization has an owner, who can't be removed and must transfer ownership before leaving.
 • An authorized manager can alter the membership status of other users in the organization.
@@ -299,6 +300,7 @@ Acceptance Criteria
 • Authorized educators can create classes, unauthorized roles cannot.
 • Approved garden resources can be associated with classes.
 • Classes remain distinct within an organization
+  Note (2026-11-12): a class groups people and the organization's whole gardens; it never gives anyone access. Only Managers create classes and choose their educators and gardens. Contributors and Managers can be educators.
 Important dependencies: Organization membership management, Gardens and Beds
 User Story 2
 As a student, I want to join classrooms in an educational organization so I can participate in class educational activities.
@@ -316,6 +318,7 @@ Acceptance Criteria
 • Organization and class membership is established in the database.
 • Duplicate class membership is prevented.
 • Invalid joins fail with clear feedback.
+  Note (2026-11-12): class invites only work for people already in the organization; they never join anyone to it.
 Important dependencies: Classroom and Joining
 
 User Story 3
@@ -333,6 +336,7 @@ Acceptance Criteria
 • Permissions can control allowed actions such as creating or modifying shared garden resources like garden beds.
 • Classroom permissions only apply to resources shared with that class, and general organization permissions still apply elsewhere.
 • Students cannot perform any actions they do not have permission to perform
+  Note (2026-11-12): classes don't give access to gardens, so classroom permissions cover class features (such as submissions), not garden resources. Garden access stays with organization roles and garden overrides.
 Important dependencies: Classroom Joining, Organization Membership Managemnet.
 
 User Story 4

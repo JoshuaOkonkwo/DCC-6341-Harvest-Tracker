@@ -19,12 +19,14 @@ type TopBarProps = {
   onBack: () => void;
   // Left out until there is something to open, such as while the organization loads.
   onDetails?: () => void;
+  // Given to people who can invite (manage_members), for a shortcut to the invites page.
+  onInvite?: () => void;
 };
 
 // The organization page's own header, drawn over its banner. It starts see-through so the banner
 // shows, then turns into an ordinary bar with the organization's name as the page scrolls, the way
 // Facebook group pages do. A long name is cut to one line with "…" to fit.
-export function OrganizationTopBar({ title, progress, onBack, onDetails }: TopBarProps) {
+export function OrganizationTopBar({ title, progress, onBack, onDetails, onInvite }: TopBarProps) {
   const insets = useSafeAreaInsets();
   const solid = useAnimatedStyle(() => ({ opacity: progress.value }));
 
@@ -41,9 +43,18 @@ export function OrganizationTopBar({ title, progress, onBack, onDetails }: TopBa
       >
         {title}
       </Animated.Text>
+      {onInvite ? (
+        <BarButton
+          icon="person-add-outline"
+          label="Invite people"
+          progress={progress}
+          onPress={onInvite}
+        />
+      ) : null}
+      {/* Members, invites, settings, and leaving: more than details, so "more", not "info". */}
       {onDetails ? (
         <BarButton
-          icon="information-circle-outline"
+          icon="ellipsis-horizontal"
           label="Organization details"
           progress={progress}
           onPress={onDetails}

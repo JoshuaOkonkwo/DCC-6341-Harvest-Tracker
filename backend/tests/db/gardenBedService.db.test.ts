@@ -35,20 +35,20 @@ async function personalGardenSetup() {
   return { ownerId, garden };
 }
 
-// An educational organization with a manager and one person in each of these roles.
+// An organization with a manager and one person in each of these roles. The garden is hidden from
+// Contributors, so noAccess is a member who can't see it.
 async function organizationGardenSetup() {
   const managerId = await fixtures.user("Maya", "Lopez");
-  const { organization } = await fixtures.organizationWithManager(managerId, {
-    organizationType: "educational",
-  });
+  const { organization } = await fixtures.organizationWithManager(managerId);
   const people = {
     member: await fixtures.user("Sam", "Chen"),
-    student: await fixtures.user("Stu", "Dent"),
+    noAccess: await fixtures.user("Stu", "Dent"),
     outsider: await fixtures.user("Sue", "Stranger"),
   };
   const memberMembership = await fixtures.member(organization.id, people.member, "Viewer");
-  await fixtures.member(organization.id, people.student, "Student");
+  await fixtures.member(organization.id, people.noAccess, "Contributor");
   const garden = await fixtures.organizationGarden(organization.id, managerId);
+  await fixtures.hideGardenFromRole(garden.id, "Contributor");
   return { organization, managerId, garden, memberMembership, ...people };
 }
 
@@ -104,11 +104,11 @@ describe("createGardenBed", () => {
   });
 
   it("tells people who can't see the garden that it doesn't exist", async () => {
-    const { student, outsider, garden } = await organizationGardenSetup();
+    const { noAccess, outsider, garden } = await organizationGardenSetup();
     const { ownerId: someoneElse, garden: personal } = await personalGardenSetup();
 
     const statuses = await Promise.all([
-      errorStatus(addBed(student, garden.id, { name: "Nope" })),
+      errorStatus(addBed(noAccess, garden.id, { name: "Nope" })),
       errorStatus(addBed(outsider, garden.id, { name: "Nope" })),
       errorStatus(addBed(outsider, personal.id, { name: "Nope" })),
       errorStatus(addBed(someoneElse, MISSING_ID, { name: "Nope" })),
@@ -172,19 +172,19 @@ describe("getGardenBedByQrIdentifier", () => {
   it("follows a garden override, and stops working when it is removed", async () => {
     const { managerId, organization, garden } = await organizationGardenSetup();
     const bed = await addBed(managerId, garden.id, { name: "Bed A" });
-    const studentId = await fixtures.user("Priya", "Nair");
-    const membership = await fixtures.member(organization.id, studentId, "Student");
+    const noAccessId = await fixtures.user("Priya", "Nair");
+    const membership = await fixtures.member(organization.id, noAccessId, "Contributor");
     await setGardenPermission(db, organization.id, {
       organizationMembershipId: membership.id,
       gardenId: garden.id,
       resourceRoleId: await roleId("Contributor"),
     });
 
-    const found = await getGardenBedByQrIdentifier(studentId, bed.qrIdentifier);
+    const found = await getGardenBedByQrIdentifier(noAccessId, bed.qrIdentifier);
     await removeGardenPermission(db, organization.id, membership.id, garden.id);
 
     expect(found.id).toBe(bed.id);
-    expect(await errorStatus(getGardenBedByQrIdentifier(studentId, bed.qrIdentifier))).toBe(404);
+    expect(await errorStatus(getGardenBedByQrIdentifier(noAccessId, bed.qrIdentifier))).toBe(404);
   });
 
   it("never opens a bed in someone else's personal garden", async () => {
@@ -203,11 +203,11 @@ describe("getGardenBedByQrIdentifier", () => {
   });
 
   it("answers the same for a bed the caller can't see as for a code that doesn't exist", async () => {
-    const { managerId, student, outsider, garden } = await organizationGardenSetup();
+    const { managerId, noAccess, outsider, garden } = await organizationGardenSetup();
     const bed = await addBed(managerId, garden.id, { name: "Greenhouse bed" });
 
     const statuses = await Promise.all([
-      errorStatus(getGardenBedByQrIdentifier(student, bed.qrIdentifier)),
+      errorStatus(getGardenBedByQrIdentifier(noAccess, bed.qrIdentifier)),
       errorStatus(getGardenBedByQrIdentifier(outsider, bed.qrIdentifier)),
       errorStatus(getGardenBedByQrIdentifier(outsider, MISSING_ID)),
     ]);
@@ -240,16 +240,16 @@ describe("getGardenBed", () => {
   });
 
   it("gives the same answer for a bed someone can't see as for one that doesn't exist", async () => {
-    const { managerId, student, outsider, garden } = await organizationGardenSetup();
+    const { managerId, noAccess, outsider, garden } = await organizationGardenSetup();
     const bed = await addBed(managerId, garden.id, { name: "Bed A" });
 
-    const asStudent = await errorMessage(getGardenBed(student, bed.id));
+    const asNoAccess = await errorMessage(getGardenBed(noAccess, bed.id));
     const asOutsider = await errorMessage(getGardenBed(outsider, bed.id));
     const missing = await errorMessage(getGardenBed(outsider, MISSING_ID));
 
-    expect(asStudent).toBe("Garden bed not found.");
-    expect(asOutsider).toBe(asStudent);
-    expect(missing).toBe(asStudent);
+    expect(asNoAccess).toBe("Garden bed not found.");
+    expect(asOutsider).toBe(asNoAccess);
+    expect(missing).toBe(asNoAccess);
     expect(await errorStatus(getGardenBed(outsider, bed.id))).toBe(404);
   });
 
@@ -294,12 +294,12 @@ describe("listGardenBeds", () => {
   });
 
   it("lets anyone who can view the garden see its beds, and hides it from everyone else", async () => {
-    const { managerId, member, student, outsider, garden } = await organizationGardenSetup();
+    const { managerId, member, noAccess, outsider, garden } = await organizationGardenSetup();
     await addBed(managerId, garden.id, { name: "Bed A" });
 
     const asMember = await listGardenBeds(member, garden.id, { limit: 10 });
     const statuses = await Promise.all(
-      [student, outsider].map((id) => errorStatus(listGardenBeds(id, garden.id, { limit: 10 }))),
+      [noAccess, outsider].map((id) => errorStatus(listGardenBeds(id, garden.id, { limit: 10 }))),
     );
 
     expect(asMember.items).toHaveLength(1);

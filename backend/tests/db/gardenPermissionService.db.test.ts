@@ -7,7 +7,9 @@ import {
   listGardenOverrides,
   removeGardenOverride,
   setGardenOverride,
+  setGardenRoleAccess,
 } from "../../src/services/gardenPermissionService.js";
+import { getGarden, listGardens } from "../../src/services/gardenService.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 
@@ -53,6 +55,31 @@ describe("setGardenOverride", () => {
     );
 
     expect(override).toMatchObject({ membershipId: membership.id, roleName: "Contributor" });
+  });
+
+  it("can take a garden away from one person, whatever their role's default there", async () => {
+    const { managerId, memberUserId, membership, garden: orgGarden } = await setup();
+    await setGardenRoleAccess(
+      managerId,
+      orgGarden.id,
+      await roleId("Viewer"),
+      await roleId("Contributor"),
+    );
+
+    const override = await setGardenOverride(managerId, orgGarden.id, membership.id, null);
+
+    expect(override).toMatchObject({ membershipId: membership.id, roleId: null, roleName: null });
+    expect(await errorStatus(getGarden(memberUserId, orgGarden.id))).toBe(404);
+    expect((await listGardens(memberUserId, { limit: 10 })).items).toEqual([]);
+  });
+
+  it("gives the garden back when the no-access setting is removed", async () => {
+    const { managerId, memberUserId, membership, garden: orgGarden } = await setup();
+    await setGardenOverride(managerId, orgGarden.id, membership.id, null);
+
+    await removeGardenOverride(managerId, orgGarden.id, membership.id);
+
+    expect((await getGarden(memberUserId, orgGarden.id)).capabilities).toEqual(["view"]);
   });
 
   it("refuses callers without manage_permissions, outsiders, and gardens they can't see", async () => {

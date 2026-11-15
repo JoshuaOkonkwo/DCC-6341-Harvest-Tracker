@@ -164,14 +164,14 @@ describe("GET /organizations/:organizationId/members", () => {
 
 describe("PATCH /organization-members/:membershipId", () => {
   it("changes a member's role", async () => {
-    services.changeMemberRole.mockResolvedValue({ id: MEMBERSHIP, roleName: "Educator" });
+    services.changeMemberRole.mockResolvedValue({ id: MEMBERSHIP, roleName: "Contributor" });
 
     const res = await request(makeApp("u1"))
       .patch(`/api/v1/organization-members/${MEMBERSHIP}`)
       .send({ roleId: ROLE });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id: MEMBERSHIP, roleName: "Educator" });
+    expect(res.body).toEqual({ id: MEMBERSHIP, roleName: "Contributor" });
     expect(services.changeMemberRole).toHaveBeenCalledWith("u1", MEMBERSHIP, ROLE);
   });
 
@@ -326,6 +326,17 @@ describe("garden permissions", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ membershipId: MEMBERSHIP, roleName: "Viewer" });
     expect(services.setGardenOverride).toHaveBeenCalledWith("u1", GARDEN, MEMBERSHIP, ROLE);
+  });
+
+  it("PUT takes a null role, for no access", async () => {
+    services.setGardenOverride.mockResolvedValue({ membershipId: MEMBERSHIP, roleName: null });
+
+    const res = await request(makeApp("u1"))
+      .put(`/api/v1/gardens/${GARDEN}/permissions/${MEMBERSHIP}`)
+      .send({ roleId: null });
+
+    expect(res.status).toBe(200);
+    expect(services.setGardenOverride).toHaveBeenCalledWith("u1", GARDEN, MEMBERSHIP, null);
   });
 
   it.each([

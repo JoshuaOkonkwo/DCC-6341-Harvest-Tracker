@@ -110,12 +110,31 @@ describe("GardenAccessScreen", () => {
   it("explains the idea and lists who has a different access level on this garden", async () => {
     await showScreen();
 
-    expect(
-      screen.getByText(/everyone uses their role in the organization on this garden/i),
-    ).toBeTruthy();
+    expect(screen.getByText(/everyone gets their role.s access on this garden/i)).toBeTruthy();
     const row = screen.getByTestId("override-m-priya");
     expect(within(row).getByText("Priya Nair")).toBeTruthy();
     expect(within(row).getByText("Viewer")).toBeTruthy();
+  });
+
+  it("shows a member with no access as such", async () => {
+    listGardenOverrides.mockResolvedValue({
+      items: [
+        {
+          membershipId: "m-priya",
+          userId: "u-priya",
+          firstName: "Priya",
+          lastName: "Nair",
+          roleId: null,
+          roleName: null,
+          createdAt: "2026-11-01T00:00:00.000Z",
+        },
+      ],
+      nextCursor: null,
+    });
+
+    await showScreen();
+
+    expect(within(screen.getByTestId("override-m-priya")).getByText("No access")).toBeTruthy();
   });
 
   it("says so when no one has a different access level", async () => {
@@ -123,7 +142,7 @@ describe("GardenAccessScreen", () => {
 
     await showScreen();
 
-    expect(screen.getByText("No one has different access here yet.")).toBeTruthy();
+    expect(screen.getByText("No one has their own access here yet.")).toBeTruthy();
   });
 
   it("offers active members and the garden access levels only", async () => {
@@ -168,6 +187,30 @@ describe("GardenAccessScreen", () => {
     expect(listGardenOverrides).toHaveBeenCalledTimes(2);
   });
 
+  it("can take the garden away from one member", async () => {
+    await showScreen();
+    const form = screen.getByTestId("own-access-form");
+
+    await fireEvent.press(within(form).getByRole("radio", { name: "Sam Chen" }));
+    await fireEvent.press(within(form).getByRole("radio", { name: "No access" }));
+    await fireEvent.press(within(form).getByRole("button", { name: "Save access" }));
+
+    expect(setGardenOverride).toHaveBeenCalledWith("g-1", "m-sam", null);
+  });
+
+  it("can clear a choice before saving", async () => {
+    await showScreen();
+    const form = screen.getByTestId("own-access-form");
+
+    await fireEvent.press(within(form).getByRole("radio", { name: "Sam Chen" }));
+    await fireEvent.press(within(form).getByRole("radio", { name: "Contributor" }));
+    await fireEvent.press(within(form).getByRole("button", { name: "Clear" }));
+
+    expect(within(form).getByRole("radio", { name: "Sam Chen" })).not.toBeChecked();
+    expect(within(form).getByRole("button", { name: "Save access" })).toBeDisabled();
+    expect(within(form).queryByRole("button", { name: "Clear" })).toBeNull();
+  });
+
   it("starts from a member's current access level when they already have one", async () => {
     await showScreen();
 
@@ -191,7 +234,7 @@ describe("GardenAccessScreen", () => {
     await showScreen();
 
     await fireEvent.press(
-      screen.getByRole("button", { name: "Use organization role for Priya Nair" }),
+      screen.getByRole("button", { name: "Use the role default for Priya Nair" }),
     );
 
     expect(removeGardenOverride).toHaveBeenCalledWith("g-1", "m-priya");
@@ -204,7 +247,7 @@ describe("GardenAccessScreen", () => {
     await showScreen();
 
     await fireEvent.press(
-      screen.getByRole("button", { name: "Use organization role for Priya Nair" }),
+      screen.getByRole("button", { name: "Use the role default for Priya Nair" }),
     );
 
     expect(
@@ -264,7 +307,7 @@ describe("GardenAccessScreen", () => {
     );
 
     await fireEvent.press(
-      screen.getByRole("button", { name: "Use organization role for Priya Nair" }),
+      screen.getByRole("button", { name: "Use the role default for Priya Nair" }),
     );
 
     expect(
@@ -295,7 +338,7 @@ describe("GardenAccessScreen by role", () => {
     await render(<GardenAccessScreen gardenId="g-1" organizationId="org-1" />);
 
     const managers = await screen.findByTestId("role-access-role-manager");
-    expect(within(managers).getByText("Usual access")).toBeTruthy();
+    expect(within(managers).getByText("Same as their role")).toBeTruthy();
     expect(within(managers).getByText("Only someone above this role can change it.")).toBeTruthy();
     const members = screen.getByTestId("role-access-role-member");
     expect(within(members).getAllByText("No access").length).toBeGreaterThan(0);
@@ -308,7 +351,7 @@ describe("GardenAccessScreen by role", () => {
     await fireEvent.press(within(members).getByRole("radio", { name: "Viewer" }));
     expect(setGardenRoleAccess).toHaveBeenCalledWith("g-1", "role-member", "role-viewer");
 
-    await fireEvent.press(within(members).getByRole("radio", { name: "Usual access" }));
+    await fireEvent.press(within(members).getByRole("radio", { name: "Same as their role" }));
     expect(removeGardenRoleAccess).toHaveBeenCalledWith("g-1", "role-member");
   });
 
@@ -334,7 +377,7 @@ describe("GardenAccessScreen by role", () => {
       nextCursor: null,
     });
     await render(<GardenAccessScreen gardenId="g-1" organizationId="org-1" />);
-    await screen.findByText("For one person");
+    await screen.findByText("People with their own access");
 
     expect(screen.queryByRole("radio", { name: "Sam Chen" })).toBeTruthy();
     expect(screen.queryByRole("radio", { name: "Priya Nair" })).toBeNull();

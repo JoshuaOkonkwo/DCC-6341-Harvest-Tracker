@@ -22,11 +22,10 @@ export type OrganizationChanges = {
   organizationType?: "standard" | "educational";
 };
 
-// Creates the organization atomically with the creator as its owner, holding the top role:
-// Manager, or Educator in an educational organization.
+// Creates the organization atomically with the creator as its owner, holding the top role, Manager.
 export async function createOrganizationWithManager(userId: string, input: NewOrganization) {
   return db.transaction(async (tx) => {
-    const topRole = input.organizationType === "educational" ? "Educator" : "Manager";
+    const topRole = "Manager";
     const [managerRole] = await tx
       .select({ id: resourceRole.id })
       .from(resourceRole)

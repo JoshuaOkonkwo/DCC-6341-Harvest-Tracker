@@ -20,6 +20,8 @@ import { listGardenOverrides, listGardenRoleAccess, setGardenOverride } from "./
 import { OverrideRow } from "./override-row";
 import { RoleAccessRow } from "./role-access-row";
 
+const NO_ACCESS = "none";
+
 type GardenAccessScreenProps = {
   gardenId: string;
   // The organization that owns the garden, for its members and the access levels to choose from.
@@ -41,6 +43,7 @@ export function GardenAccessScreen({ gardenId, organizationId }: GardenAccessScr
   const saving = useAction();
 
   const [membershipId, setMembershipId] = useState<string>();
+  // An access level's id, or "none" for no access.
   const [roleId, setRoleId] = useState<string>();
 
   // Only people below the signed-in person can be given different access.
@@ -54,14 +57,21 @@ export function GardenAccessScreen({ gardenId, organizationId }: GardenAccessScr
   // starts with nothing chosen, instead of inheriting the previous member's choice.
   function chooseMember(id: string) {
     setMembershipId(id);
-    setRoleId(current.find((override) => override.membershipId === id)?.roleId);
+    const existing = current.find((override) => override.membershipId === id);
+    setRoleId(existing ? (existing.roleId ?? NO_ACCESS) : undefined);
+  }
+
+  function clearChoice() {
+    setMembershipId(undefined);
+    setRoleId(undefined);
+    saving.clearError();
   }
 
   async function save() {
     if (!membershipId || !roleId) return;
-    if (await saving.run(() => setGardenOverride(gardenId, membershipId, roleId))) {
-      setMembershipId(undefined);
-      setRoleId(undefined);
+    const level = roleId === NO_ACCESS ? null : roleId;
+    if (await saving.run(() => setGardenOverride(gardenId, membershipId, level))) {
+      clearChoice();
       overrides.reload();
     }
   }
@@ -94,11 +104,16 @@ export function GardenAccessScreen({ gardenId, organizationId }: GardenAccessScr
 
       <Text style={styles.intro}>
         {
-          "Unless you change it here, everyone uses their role in the organization on this garden. A person's own access comes before their role's."
+          "Everyone gets their role's access on this garden unless you change it here. A person's own access always comes first."
         }
       </Text>
 
-      <Text style={styles.heading}>By role</Text>
+      <Text style={styles.heading}>Default access by role</Text>
+      <Text style={styles.explain}>
+        {
+          "What everyone with the role gets here, including people who join later, unless they have their own access."
+        }
+      </Text>
       {roleAccess.error ? (
         <LoadFailed message={roleAccess.error.message} onRetry={roleAccess.reload} />
       ) : null}
@@ -112,9 +127,9 @@ export function GardenAccessScreen({ gardenId, organizationId }: GardenAccessScr
         />
       ))}
 
-      <Text style={styles.heading}>For one person</Text>
+      <Text style={styles.heading}>People with their own access</Text>
       {current.length === 0 ? (
-        <Text style={styles.empty}>No one has different access here yet.</Text>
+        <Text style={styles.empty}>No one has their own access here yet.</Text>
       ) : null}
       {current.map((override) => (
         <OverrideRow
@@ -125,8 +140,8 @@ export function GardenAccessScreen({ gardenId, organizationId }: GardenAccessScr
         />
       ))}
 
-      <Card>
-        <Text style={styles.heading}>{"Change someone's access"}</Text>
+      <Card testID="own-access-form">
+        <Text style={styles.heading}>Give someone their own access</Text>
         {members.error ? (
           <ErrorNote message={`Members couldn't be loaded. ${members.error.message}`} />
         ) : null}
@@ -154,7 +169,14 @@ export function GardenAccessScreen({ gardenId, organizationId }: GardenAccessScr
           label="Access level"
           value={roleId}
           onChange={setRoleId}
-          options={roleOptions(accessLevels)}
+          options={[
+            ...roleOptions(accessLevels),
+            {
+              value: NO_ACCESS,
+              label: "No access",
+              description: "They can't see this garden at all.",
+            },
+          ]}
         />
         {saving.error ? <ErrorNote message={saving.error} /> : null}
         <Button
@@ -163,6 +185,9 @@ export function GardenAccessScreen({ gardenId, organizationId }: GardenAccessScr
           disabled={!membershipId || !roleId}
           onPress={save}
         />
+        {membershipId ? (
+          <Button label="Clear" variant="secondary" disabled={saving.busy} onPress={clearChoice} />
+        ) : null}
       </Card>
     </Screen>
   );
@@ -171,5 +196,6 @@ export function GardenAccessScreen({ gardenId, organizationId }: GardenAccessScr
 const styles = StyleSheet.create({
   intro: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   heading: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
+  explain: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19 },
   empty: { color: Palette.secondaryText, fontSize: 14, padding: 4 },
 });

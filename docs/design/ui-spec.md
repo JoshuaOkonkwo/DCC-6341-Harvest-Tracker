@@ -84,7 +84,7 @@ Use the app's typeface consistently. Body copy is sentence case; hierarchy comes
 | Dialog title          | 24 px; bold 700                             | Organization created     |
 | Page title            | 22 px; medium 500                           | Educator dashboard       |
 | Summary value         | 22 px                                       | 12 lb                    |
-| Brand/feature heading | 20 px                                       | Classroom Mode           |
+| Brand/feature heading | 20 px                                       | A focus area             |
 | Form introduction     | 18 px; bold 700                             | What are you growing?    |
 | Section heading       | 16 px; bold 700                             | Today at a glance        |
 | Body and field value  | 14 px; line height 1.5                      | Supporting copy          |
@@ -114,7 +114,8 @@ Use the primary button for the main task on a screen; keep secondary actions qui
 | Card           | Spec                                                                                                  | Use for                                   |
 | -------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | Everyday card  | White, 16 px radius, 16 px padding, 12–14 px icon-to-text gap, optional `#DDE8DF` border and soft shadow | Everyday information (garden snapshot)    |
-| Feature card   | Deep green, 24 px radius, white headings, soft-green supporting text, subtle ambient circles          | A focus area (Classroom Mode)             |
+| Feature card   | Deep green, 24 px radius, white headings, soft-green supporting text, subtle ambient circles          | A focus area                              |
+| Class card     | The class's colour, 16 px radius, white name and student count, a white role badge                   | A class in a list                         |
 | Community card | Deep green, 16 px radius, organization name plus membership context ("48 members · 6 gardens")       | The current organization                  |
 
 ### Tab bar
@@ -122,7 +123,10 @@ Use the primary button for the main task on a screen; keep secondary actions qui
 - White, 78 px high, green top divider.
 - Selected item: `#DCEEDB` pill, dark-green icon, bold label. Inactive items: `#91A198`.
 - **Personal tabs:** Home, Gardens, Statistics, Organizations, Profile.
-- **Classroom tabs:** Home, Classrooms, Gardens, Profile — compact 11 px labels.
+
+### Class colours
+
+A class picks one card colour: green `#3F7B59`, teal `#2C6B6E`, blue `#365D8C`, indigo `#4A4D8A`, plum `#6B4573`, rose `#8C4558`, amber `#80561D`, or slate `#4C5A63` (`mobile/src/features/classrooms/colors.ts`). Each keeps white text at 5:1 contrast or better. The class page's header and the class's card use it. The colour picker is a row of round swatches announced as a radio group, with a tick on the chosen one, so it never relies on colour alone.
 
 ### Bed grid
 

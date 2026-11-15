@@ -265,28 +265,3 @@ export async function setOrganizationOwner(
     .set({ ownerUserId })
     .where(eq(organization.id, organizationId));
 }
-
-// The roles an organization's members, invites, and garden role overrides hold when it becomes
-// educational: Manager becomes Educator and Contributor becomes Student. Viewer stays.
-export async function moveRolesToEducational(executor: Executor, organizationId: string) {
-  for (const [from, to] of [
-    ["Manager", "Educator"],
-    ["Contributor", "Student"],
-  ] as const) {
-    const fromRole = sql`(select id from resource_role where name = ${from} and organization_id is null)`;
-    const toRole = sql`(select id from resource_role where name = ${to} and organization_id is null)`;
-    await executor.execute(
-      sql`update organization_membership set resource_role_id = ${toRole}
-          where organization_id = ${organizationId} and resource_role_id = ${fromRole}`,
-    );
-    await executor.execute(
-      sql`update organization_invite set resource_role_id = ${toRole}
-          where organization_id = ${organizationId} and resource_role_id = ${fromRole}`,
-    );
-    await executor.execute(
-      sql`update garden_role_override set resource_role_id = ${toRole}
-          where resource_role_id = ${fromRole}
-            and garden_id in (select id from garden where organization_id = ${organizationId})`,
-    );
-  }
-}

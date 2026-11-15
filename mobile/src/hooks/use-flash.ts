@@ -50,3 +50,8 @@ export function organizationFlashKey(organizationId: string) {
 
 // The key for messages meant for the Organizations tab.
 export const ORGANIZATIONS_FLASH_KEY = "organizations";
+
+// The key for messages meant for a class's page.
+export function classroomFlashKey(classroomId: string) {
+  return `classroom:${classroomId}`;
+}

@@ -1,11 +1,12 @@
-// A member's role on one garden, replacing the role they hold across the organization.
+// A member's own access on one garden, replacing the role they hold across the organization. A null
+// role means no access.
 export type GardenOverride = {
   membershipId: string;
   userId: string;
   firstName: string;
   lastName: string;
-  roleId: string;
-  roleName: string;
+  roleId: string | null;
+  roleName: string | null;
   createdAt: string;
 };
 

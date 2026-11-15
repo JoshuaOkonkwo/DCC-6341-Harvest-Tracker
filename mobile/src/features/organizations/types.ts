@@ -60,7 +60,7 @@ export type InviteLookup = {
   organizationName: string;
   organizationType: OrganizationType;
   roleName: string;
-  // A Student's role can't see gardens: they reach them through classrooms.
+  // Every built-in role can see gardens today; the app still doesn't promise gardens when one can't.
   roleCanViewGardens: boolean;
   alreadyMember: boolean;
 };

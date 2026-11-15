@@ -1,3 +1,5 @@
+import { Ionicons } from "@react-native-vector-icons/ionicons";
+import type { ComponentProps } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
 
 import { Palette } from "@/constants/palette";
@@ -10,6 +12,8 @@ type ButtonProps = {
   variant?: "primary" | "secondary" | "destructive";
   loading?: boolean;
   disabled?: boolean;
+  // An Ionicons icon before the label, such as "person-add-outline".
+  icon?: ComponentProps<typeof Ionicons>["name"];
 };
 
 // Sizes and colors follow ui-spec.md, section 3. A busy or disabled button ignores presses.
@@ -20,6 +24,7 @@ export function Button({
   variant = "primary",
   loading,
   disabled,
+  icon,
 }: ButtonProps) {
   const inactive = Boolean(loading || disabled);
   const primary = variant === "primary";
@@ -33,7 +38,8 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      // An icon's glyph would otherwise be read out as part of the name.
+      accessibilityLabel={accessibilityLabel ?? (icon ? label : undefined)}
       accessibilityState={{ disabled: inactive, busy: Boolean(loading) }}
       disabled={inactive}
       onPress={onPress}
@@ -46,6 +52,7 @@ export function Button({
       ]}
     >
       {loading ? <ActivityIndicator color={labelColor} size="small" /> : null}
+      {icon && !loading ? <Ionicons name={icon} size={18} color={labelColor} /> : null}
       <Text style={[primary ? styles.primaryLabel : styles.quietLabel, { color: labelColor }]}>
         {label}
       </Text>

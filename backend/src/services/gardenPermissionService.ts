@@ -14,12 +14,7 @@ import {
   findOrganizationSettings,
 } from "../repositories/organizationMemberRepository.js";
 import { findRoleById, listBuiltInRoles } from "../repositories/resourceRoleRepository.js";
-import {
-  assignableRoleNames,
-  outranks,
-  requireAccessLevel,
-  type OrganizationType,
-} from "./membershipRoles.js";
+import { isMembershipRoleName, outranks, requireAccessLevel } from "./membershipRoles.js";
 import {
   requireCapability,
   requireCapabilityAndLock,
@@ -61,22 +56,12 @@ export async function listGardenOverrides(userId: string, gardenId: string) {
 async function changeGardenAccess<T>(
   userId: string,
   gardenId: string,
-  change: (context: {
-    tx: Executor;
-    organizationId: string;
-    organizationType: OrganizationType;
-    caller: Caller;
-  }) => Promise<T>,
+  change: (context: { tx: Executor; organizationId: string; caller: Caller }) => Promise<T>,
 ) {
   return inTransaction(async (tx) => {
     const request = await managePermissionsRequest(tx, userId, gardenId);
-    const { organization, caller } = await requireCapabilityAndLock(tx, request);
-    return change({
-      tx,
-      organizationId: request.organizationId,
-      organizationType: organization.organizationType,
-      caller,
-    });
+    const { caller } = await requireCapabilityAndLock(tx, request);
+    return change({ tx, organizationId: request.organizationId, caller });
   });
 }
 
@@ -96,15 +81,16 @@ async function requireMemberBelow(
   return target;
 }
 
+// Gives one member their own access on this garden. roleId null means no access at all.
 export async function setGardenOverride(
   userId: string,
   gardenId: string,
   membershipId: string,
-  roleId: string,
+  roleId: string | null,
 ) {
   return changeGardenAccess(userId, gardenId, async ({ tx, organizationId, caller }) => {
     await requireMemberBelow(tx, organizationId, membershipId, caller);
-    await requireAccessLevel(tx, roleId, caller);
+    if (roleId) await requireAccessLevel(tx, roleId, caller);
 
     const written = await setGardenPermission(tx, organizationId, {
       organizationMembershipId: membershipId,
@@ -134,11 +120,9 @@ export async function listGardenRoleAccess(userId: string, gardenId: string) {
   return inTransaction(async (tx) => {
     const request = await managePermissionsRequest(tx, userId, gardenId);
     const caller = await requireCapability(tx, request);
-    const organization = await findOrganizationSettings(tx, request.organizationId);
-    const allowed = organization ? assignableRoleNames(organization.organizationType) : [];
     const overrides = await listGardenRoleOverrides(tx, gardenId);
     const roles = (await listBuiltInRoles(tx))
-      .filter((role) => allowed.includes(role.name))
+      .filter((role) => isMembershipRoleName(role.name))
       .sort((a, b) => b.rank - a.rank);
     return roles.map((role) => {
       const override = overrides.find((o) => o.roleId === role.id);
@@ -154,18 +138,9 @@ export async function listGardenRoleAccess(userId: string, gardenId: string) {
   });
 }
 
-async function requireRoleBelow(
-  tx: Executor,
-  organizationType: OrganizationType,
-  roleId: string,
-  caller: Caller,
-) {
+async function requireRoleBelow(tx: Executor, roleId: string, caller: Caller) {
   const role = await findRoleById(tx, roleId);
-  if (
-    !role ||
-    role.organizationId !== null ||
-    !assignableRoleNames(organizationType).includes(role.name)
-  ) {
+  if (!role || role.organizationId !== null || !isMembershipRoleName(role.name)) {
     throw httpError(404, "Role not found.");
   }
   if (!outranks(caller, role.rank)) throw httpError(403, BELOW_YOU);
@@ -179,8 +154,8 @@ export async function setGardenRoleAccess(
   roleId: string,
   accessRoleId: string | null,
 ) {
-  return changeGardenAccess(userId, gardenId, async ({ tx, organizationType, caller }) => {
-    const role = await requireRoleBelow(tx, organizationType, roleId, caller);
+  return changeGardenAccess(userId, gardenId, async ({ tx, caller }) => {
+    const role = await requireRoleBelow(tx, roleId, caller);
     const access = accessRoleId ? await requireAccessLevel(tx, accessRoleId, caller) : null;
     await setGardenRoleOverride(tx, {
       gardenId,
@@ -197,8 +172,8 @@ export async function setGardenRoleAccess(
 }
 
 export async function removeGardenRoleAccess(userId: string, gardenId: string, roleId: string) {
-  return changeGardenAccess(userId, gardenId, async ({ tx, organizationType, caller }) => {
-    await requireRoleBelow(tx, organizationType, roleId, caller);
+  return changeGardenAccess(userId, gardenId, async ({ tx, caller }) => {
+    await requireRoleBelow(tx, roleId, caller);
     if (!(await removeGardenRoleOverride(tx, gardenId, roleId))) {
       throw httpError(404, "Override not found.");
     }

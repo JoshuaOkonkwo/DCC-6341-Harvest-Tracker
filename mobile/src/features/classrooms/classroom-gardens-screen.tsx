@@ -1,0 +1,203 @@
+import { useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import { Button } from "@/components/ui/button";
+import { ConfirmPanel } from "@/components/ui/confirm-panel";
+import { ErrorNote } from "@/components/ui/error-note";
+import { LinkCard } from "@/components/ui/link-card";
+import { LoadFailed } from "@/components/ui/load-failed";
+import { LoadingNote } from "@/components/ui/loading-note";
+import { Screen } from "@/components/ui/screen";
+import { SuccessNote } from "@/components/ui/success-note";
+import { Palette } from "@/constants/palette";
+import { useAction } from "@/hooks/use-action";
+import { useFlash } from "@/hooks/use-flash";
+import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
+import { useResource } from "@/hooks/use-resource";
+
+import { getClassroom, listClassroomGardens, removeClassroomGarden } from "./api";
+import { RemoveButton } from "./remove-button";
+import type { ClassroomGarden } from "./types";
+
+// The key for messages meant for a class's Gardens page.
+export function gardensFlashKey(classroomId: string) {
+  return `classroom-gardens:${classroomId}`;
+}
+
+// The gardens a class works in. Listing a garden on a class gives nobody access to it, so its
+// educators and Managers are told when some students can't record there; Managers can go straight
+// to the garden's access page to change that. Only Managers add or take off gardens.
+export function ClassroomGardensScreen({ classroomId }: { classroomId: string }) {
+  const router = useRouter();
+  const loadClassroom = useCallback(() => getClassroom(classroomId), [classroomId]);
+  const classroom = useResource(loadClassroom);
+  const loadGardens = useCallback(() => listClassroomGardens(classroomId), [classroomId]);
+  const gardens = useResource(loadGardens);
+  useRefreshOnFocus(gardens.reload);
+  const flash = useFlash(gardensFlashKey(classroomId));
+
+  const error = classroom.error ?? gardens.error;
+  if (error && !(classroom.data && gardens.data)) {
+    return (
+      <Screen>
+        <LoadFailed
+          message={error.message}
+          onRetry={() => {
+            classroom.reload();
+            gardens.reload();
+          }}
+        />
+      </Screen>
+    );
+  }
+  if (!classroom.data || !gardens.data) {
+    return (
+      <Screen>
+        <LoadingNote label="Loading gardens…" />
+      </Screen>
+    );
+  }
+
+  const canManage = classroom.data.actions.includes("manage_gardens");
+  const { organizationId } = classroom.data;
+  const items = gardens.data.items;
+
+  return (
+    <Screen>
+      {flash.message ? <SuccessNote message={flash.message} /> : null}
+      {gardens.error ? (
+        <LoadFailed message={gardens.error.message} onRetry={gardens.reload} />
+      ) : null}
+      {canManage ? (
+        <Button
+          label="Add gardens"
+          onPress={() => router.push(`/classrooms/${classroomId}/add-gardens`)}
+        />
+      ) : null}
+      {items.length === 0 ? (
+        <Text style={styles.empty}>
+          {canManage
+            ? "This class has no gardens yet. Add the ones it works in."
+            : "This class has no gardens you can see yet."}
+        </Text>
+      ) : null}
+      {items.map((garden) => (
+        <GardenRow
+          key={garden.id}
+          classroomId={classroomId}
+          organizationId={organizationId}
+          garden={garden}
+          canManage={canManage}
+          onChanged={gardens.reload}
+        />
+      ))}
+    </Screen>
+  );
+}
+
+function GardenRow({
+  classroomId,
+  organizationId,
+  garden,
+  canManage,
+  onChanged,
+}: {
+  classroomId: string;
+  organizationId: string;
+  garden: ClassroomGarden;
+  canManage: boolean;
+  onChanged: () => void;
+}) {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const removing = useAction();
+  const cantRecord = garden.studentsWhoCantRecord ?? 0;
+
+  async function remove() {
+    if (await removing.run(() => removeClassroomGarden(classroomId, garden.id))) onChanged();
+    else setConfirming(false);
+  }
+
+  return (
+    <View style={styles.row}>
+      <View style={styles.cardLine}>
+        <View style={styles.card}>
+          <LinkCard
+            label={`Open ${garden.name}`}
+            onPress={() => router.push(`/gardens/${garden.id}`)}
+          >
+            <Text style={styles.name} numberOfLines={2}>
+              {garden.name}
+            </Text>
+            {garden.description ? (
+              <Text style={styles.description} numberOfLines={2}>
+                {garden.description}
+              </Text>
+            ) : null}
+          </LinkCard>
+        </View>
+        {canManage && !confirming ? (
+          <RemoveButton
+            label={`Take ${garden.name} off this class`}
+            onPress={() => {
+              removing.clearError();
+              setConfirming(true);
+            }}
+          />
+        ) : null}
+      </View>
+      {cantRecord > 0 ? (
+        <View accessible accessibilityRole="alert" style={styles.warning}>
+          <Text style={styles.warningText}>
+            {cantRecord === 1
+              ? "1 student in this class can't record observations here."
+              : `${cantRecord} students in this class can't record observations here.`}
+          </Text>
+          {canManage ? (
+            <Pressable
+              accessibilityRole="link"
+              hitSlop={8}
+              onPress={() =>
+                router.push(`/gardens/${garden.id}/access?organizationId=${organizationId}`)
+              }
+            >
+              <Text style={styles.warningLink}>Change who can access it</Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.warningText}>A Manager can give them access.</Text>
+          )}
+        </View>
+      ) : null}
+      {confirming ? (
+        <ConfirmPanel
+          question={`Take ${garden.name} off this class? The garden and its records stay, and nobody's access changes.`}
+          confirmLabel="Yes, take it off"
+          confirmAccessibilityLabel={`Yes, take ${garden.name} off this class`}
+          cancelAccessibilityLabel={`Keep ${garden.name} on this class`}
+          busy={removing.busy}
+          onConfirm={remove}
+          onCancel={() => setConfirming(false)}
+        />
+      ) : null}
+      {removing.error ? <ErrorNote message={removing.error} /> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
+  row: { gap: 8 },
+  cardLine: { flexDirection: "row", alignItems: "center", gap: 12 },
+  card: { flex: 1 },
+  name: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
+  description: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
+  warning: {
+    gap: 4,
+    backgroundColor: Palette.warningSurface,
+    borderRadius: 12,
+    padding: 12,
+  },
+  warningText: { color: Palette.warningText, fontSize: 13, lineHeight: 19 },
+  warningLink: { color: Palette.actionGreen, fontSize: 13, fontWeight: "700" },
+});

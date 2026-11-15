@@ -1,3 +1,4 @@
+import { Ionicons } from "@react-native-vector-icons/ionicons";
 import { StatusBar } from "expo-status-bar";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
@@ -15,6 +16,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Chip } from "@/components/ui/chip";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LinkCard } from "@/components/ui/link-card";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -23,6 +26,7 @@ import { Pill } from "@/components/ui/pill";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
+import { ClassesSection } from "@/features/classrooms/classes-section";
 import { listGardens } from "@/features/gardens/api";
 import { organizationFlashKey, useFlash } from "@/hooks/use-flash";
 import { usePagedResource } from "@/hooks/use-paged-resource";
@@ -56,6 +60,8 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
   const gardens = usePagedResource(loadGardens);
 
   const flash = useFlash(organizationFlashKey(organizationId));
+  // An educational organization's page has its gardens and its classes, one at a time.
+  const [tab, setTab] = useState<"gardens" | "classes">("gardens");
 
   const { reload: reloadOrganization } = organization;
   const { reload: reloadGardens } = gardens;
@@ -114,9 +120,11 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
   }
 
   const org = organization.data;
+  const educational = org.organizationType === "educational";
   const canManage = org.capabilities.includes("manage_members");
   const canCreateGardens = org.capabilities.includes("create_garden");
   const showDetails = () => router.push(`/organizations/${organizationId}/details`);
+  const invite = () => router.push(`/organizations/${organizationId}/invites`);
   const createGarden = () => router.push(`/gardens/new?organizationId=${organizationId}`);
 
   return (
@@ -157,32 +165,55 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
           ) : null}
 
           {canManage && org.memberCount === 1 ? (
-            <LinkCard
-              label="Invite people"
-              onPress={() => router.push(`/organizations/${organizationId}/invites`)}
-            >
-              <Text style={styles.nudgeTitle}>{"You're the only member so far"}</Text>
+            <Card testID="invite-nudge">
+              <View style={styles.nudgeHeading}>
+                <Ionicons name="people-outline" size={24} color={Palette.actionGreen} />
+                <Text style={styles.nudgeTitle}>{"You're the only member so far"}</Text>
+              </View>
               <Text style={styles.nudgeText}>
                 Invite people to share these gardens. You choose what each of them can do.
               </Text>
-            </LinkCard>
+              <Button label="Invite people" icon="person-add-outline" onPress={invite} />
+            </Card>
           ) : null}
 
-          <SectionHeader
-            title="Gardens"
-            action={
-              canCreateGardens && gardens.items && gardens.items.length > 0
-                ? { label: "New", accessibilityLabel: "Create garden", onPress: createGarden }
-                : undefined
-            }
-          />
-          <Gardens
-            gardens={gardens}
-            canCreate={canCreateGardens}
-            viaClassrooms={!org.capabilities.includes("view")}
-            onCreate={createGarden}
-            onOpen={(gardenId) => router.push(`/gardens/${gardenId}`)}
-          />
+          {educational ? (
+            <View accessibilityRole="radiogroup" style={styles.tabs}>
+              <Chip
+                label="Gardens"
+                role="radio"
+                selected={tab === "gardens"}
+                onPress={() => setTab("gardens")}
+              />
+              <Chip
+                label="Classes"
+                role="radio"
+                selected={tab === "classes"}
+                onPress={() => setTab("classes")}
+              />
+            </View>
+          ) : null}
+
+          {educational && tab === "classes" ? (
+            <ClassesSection organizationId={organizationId} capabilities={org.capabilities} />
+          ) : (
+            <>
+              <SectionHeader
+                title="Gardens"
+                action={
+                  canCreateGardens && gardens.items && gardens.items.length > 0
+                    ? { label: "New", accessibilityLabel: "Create garden", onPress: createGarden }
+                    : undefined
+                }
+              />
+              <Gardens
+                gardens={gardens}
+                canCreate={canCreateGardens}
+                onCreate={createGarden}
+                onOpen={(gardenId) => router.push(`/gardens/${gardenId}`)}
+              />
+            </>
+          )}
         </View>
       </Animated.ScrollView>
 
@@ -191,6 +222,7 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
         progress={progress}
         onBack={back}
         onDetails={showDetails}
+        onInvite={canManage ? invite : undefined}
       />
     </View>
   );
@@ -219,15 +251,12 @@ type GardensProps = {
     typeof usePagedResource<{ id: string; name: string; description: string | null }>
   >;
   canCreate: boolean;
-  // A role with no garden access of its own, such as Student.
-  viaClassrooms: boolean;
   onCreate: () => void;
   onOpen: (gardenId: string) => void;
 };
 
-// The organization's gardens the person can see. Students see none through the organization
-// itself; they reach garden resources through their classrooms.
-function Gardens({ gardens, canCreate, viaClassrooms, onCreate, onOpen }: GardensProps) {
+// The organization's gardens the person can see.
+function Gardens({ gardens, canCreate, onCreate, onOpen }: GardensProps) {
   if (gardens.error && !gardens.items) {
     return <LoadFailed message={gardens.error.message} onRetry={gardens.reload} />;
   }
@@ -243,9 +272,7 @@ function Gardens({ gardens, canCreate, viaClassrooms, onCreate, onOpen }: Garden
           <Text style={styles.emptyText}>
             {canCreate
               ? "No gardens yet. Add one so members have somewhere to record what they grow."
-              : viaClassrooms
-                ? "You'll reach gardens through your classrooms. They'll appear once a classroom shares them with you."
-                : "There aren't any gardens here that you can see yet."}
+              : "There aren't any gardens here that you can see yet."}
           </Text>
           {canCreate ? <Button label="Create garden" onPress={onCreate} /> : null}
         </View>
@@ -304,8 +331,10 @@ const styles = StyleSheet.create({
   description: { gap: 2, marginTop: 4 },
   descriptionText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   more: { color: Palette.actionGreen, fontSize: 14, fontWeight: "600" },
+  nudgeHeading: { flexDirection: "row", alignItems: "center", gap: 10 },
   nudgeTitle: { color: Palette.forest, fontSize: 14, fontWeight: "700" },
   nudgeText: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19 },
+  tabs: { flexDirection: "row", gap: 8, marginTop: 4 },
   empty: { gap: 12 },
   emptyText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   gardenName: { color: Palette.forest, fontSize: 16, fontWeight: "700" },

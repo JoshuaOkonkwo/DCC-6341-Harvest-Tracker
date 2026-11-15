@@ -32,11 +32,11 @@ export function OverrideRow({ gardenId, override, onChanged }: OverrideRowProps)
     <Card testID={`override-${override.membershipId}`}>
       <View style={styles.heading}>
         <Text style={styles.name}>{name}</Text>
-        <Pill label={override.roleName} />
+        <Pill label={override.roleName ?? "No access"} />
       </View>
       <Button
-        label="Use organization role"
-        accessibilityLabel={`Use organization role for ${name}`}
+        label="Use their role's default"
+        accessibilityLabel={`Use the role default for ${name}`}
         variant="secondary"
         loading={action.busy}
         onPress={useOrganizationRole}

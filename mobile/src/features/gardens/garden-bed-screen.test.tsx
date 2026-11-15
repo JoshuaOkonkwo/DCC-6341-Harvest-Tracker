@@ -146,11 +146,19 @@ describe("GardenBedScreen: viewing", () => {
     expect(screen.queryByText("Loading bed…")).toBeNull();
   });
 
-  it("gives the reason when the bed can't be shown, and lets the person try again", async () => {
+  it("says when the bed is gone or out of reach, with a way back", async () => {
     getGardenBed.mockRejectedValueOnce(new ApiError(404, "Garden bed not found."));
     await render(<GardenBedScreen gardenBedId="b-1" />);
 
     expect(await screen.findByText("Garden bed not found.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Go back" })).toBeTruthy();
+  });
+
+  it("gives the reason when the bed can't be loaded, and lets the person try again", async () => {
+    getGardenBed.mockRejectedValueOnce(new ApiError(0, "Can't reach the server."));
+    await render(<GardenBedScreen gardenBedId="b-1" />);
+
+    expect(await screen.findByText("Can't reach the server.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Edit bed" })).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 

@@ -32,8 +32,18 @@ const OWNER_CAPABILITIES = [
   "manage_roles",
   "review_submissions",
   "submit_activity",
+  "teach_classes",
   "upload_photo",
   "view",
+];
+
+// Capabilities kept for later classroom stories, which no role holds yet. Only the owner, who holds
+// every capability, has them.
+const UNASSIGNED_CAPABILITIES = [
+  "create_activity",
+  "manage_classroom_files",
+  "review_submissions",
+  "submit_activity",
 ];
 
 // Organizations created in one test can share a timestamp, so give them distinct ones to make the
@@ -129,10 +139,10 @@ describe("getOrganization", () => {
     const { organization: created } = await fixtures.organizationWithManager(managerId, {
       organizationType: "educational",
     });
-    const educatorId = await fixtures.user();
-    await fixtures.member(created.id, educatorId, "Educator");
+    const secondManagerId = await fixtures.user();
+    await fixtures.member(created.id, secondManagerId, "Manager");
 
-    const seen = await getOrganization(educatorId, created.id);
+    const seen = await getOrganization(secondManagerId, created.id);
 
     expect(seen).toMatchObject({
       id: created.id,
@@ -140,12 +150,12 @@ describe("getOrganization", () => {
       organizationType: "educational",
       memberLimit: null,
       memberCount: 2,
-      role: { name: "Educator" },
+      role: { name: "Manager" },
     });
-    // An Educator who isn't the owner holds everything but taking part in activities.
+    // A Manager who isn't the owner holds everything but the capabilities no role has yet.
     expect(seen.isOwner).toBe(false);
     expect(seen.capabilities).toEqual(
-      OWNER_CAPABILITIES.filter((key) => key !== "submit_activity"),
+      OWNER_CAPABILITIES.filter((key) => !UNASSIGNED_CAPABILITIES.includes(key)),
     );
   });
 

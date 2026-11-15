@@ -251,11 +251,19 @@ describe("PlantingScreen", () => {
   });
 
   it("gives the reason when the planting can't be loaded", async () => {
+    getPlanting.mockRejectedValue(new ApiError(0, "Can't reach the server."));
+    await render(<PlantingScreen plantingId="p-1" />);
+
+    expect(await screen.findByText("Can't reach the server.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("says when the planting is gone or out of reach, with a way back", async () => {
     getPlanting.mockRejectedValue(new ApiError(404, "Planting not found."));
     await render(<PlantingScreen plantingId="p-1" />);
 
     expect(await screen.findByText("Planting not found.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Go back" })).toBeTruthy();
   });
 });
 
