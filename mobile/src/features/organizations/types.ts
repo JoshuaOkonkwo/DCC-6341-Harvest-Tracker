@@ -54,8 +54,10 @@ export type Membership = {
   roleName: string;
 };
 
-// What someone holding an invite code sees before deciding to join.
-export type InviteLookup = {
+// What someone holding an invite code sees before deciding to join. `kind` says whether the code
+// joins the organization or one of its classes; both kinds go in the same box.
+export type OrganizationInviteLookup = {
+  kind: "organization";
   organizationId: string;
   organizationName: string;
   organizationType: OrganizationType;
@@ -65,19 +67,46 @@ export type InviteLookup = {
   alreadyMember: boolean;
 };
 
+// A class code joins a class of an organization the person is already in, as a student.
+export type ClassroomInviteLookup = {
+  kind: "classroom";
+  organizationId: string;
+  organizationName: string;
+  classroomId: string;
+  classroomName: string;
+  sectionLabel: string | null;
+  color: string;
+  educators: { firstName: string; lastName: string }[];
+  // In the class already, as a student or an educator.
+  alreadyMember: boolean;
+};
+
+export type InviteLookup = OrganizationInviteLookup | ClassroomInviteLookup;
+
+// What joining with a code answers: the organization membership, or the place in the class.
+export type JoinResult =
+  | (Membership & { kind: "organization" })
+  | {
+      kind: "classroom";
+      organizationId: string;
+      classroomId: string;
+      role: "educator" | "student";
+    };
+
 export type InviteExpiry = "1d" | "7d" | "30d" | "never";
 
-export type Invite = {
+// What every invite has, an organization's or a class's.
+export type InviteBase = {
   id: string;
   token: string;
-  roleId: string;
-  roleName: string;
   expiresAt: string | null;
   maxUses: number | null;
   useCount: number;
   revokedAt: string | null;
   createdAt: string;
 };
+
+export type Invite = InviteBase & { roleId: string; roleName: string };
 
 // A fixed role, highest rank first in a list. membership: a member can hold it. accessLevel: it can
 // be given on a single garden. assignable: the signed-in person may give it (up to their own rank).

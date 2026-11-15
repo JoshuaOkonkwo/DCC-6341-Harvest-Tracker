@@ -100,6 +100,7 @@ function RootNavigator() {
         <Stack.Screen name="classrooms/[classroomId]/index" />
         <Stack.Screen name="classrooms/[classroomId]/people" />
         <Stack.Screen name="classrooms/[classroomId]/add-students" />
+        <Stack.Screen name="classrooms/[classroomId]/invites" />
         <Stack.Screen name="classrooms/[classroomId]/add-educators" />
         <Stack.Screen name="classrooms/[classroomId]/gardens" />
         <Stack.Screen name="classrooms/[classroomId]/add-gardens" />

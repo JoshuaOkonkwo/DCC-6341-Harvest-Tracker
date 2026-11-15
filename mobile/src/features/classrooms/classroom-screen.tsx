@@ -42,7 +42,7 @@ export function ClassroomScreen({ classroomId }: { classroomId: string }) {
   }
 
   const c = classroom.data;
-  const open = (page: "gardens" | "people" | "settings") =>
+  const open = (page: "gardens" | "people" | "invites" | "settings") =>
     router.push(`/classrooms/${classroomId}/${page}`);
   const educators = c.educators.map(fullName).join(", ");
   const seesStudents = c.actions.includes("view_students");
@@ -72,6 +72,9 @@ export function ClassroomScreen({ classroomId }: { classroomId: string }) {
           value={seesStudents ? studentsLabel(c.studentCount) : undefined}
           onPress={() => open("people")}
         />
+        {c.actions.includes("manage_students") ? (
+          <LinkRow label="Invite students" onPress={() => open("invites")} />
+        ) : null}
         {c.actions.includes("edit") ? (
           <LinkRow label="Class settings" onPress={() => open("settings")} />
         ) : null}

@@ -104,6 +104,17 @@ describe("ClassesSection", () => {
     expect(listClassrooms).toHaveBeenCalledWith("o-1", { scope: "mine", cursor: undefined });
   });
 
+  it("lets anyone join a class with a code from their own classes", async () => {
+    listClassrooms.mockResolvedValue(emptyPage);
+
+    await render(<ClassesSection organizationId="o-1" capabilities={["view", "teach_classes"]} />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Join a class with a code" }));
+    expect(mockPush).toHaveBeenCalledWith("/organizations/join");
+    await fireEvent.press(screen.getByRole("radio", { name: "All classes" }));
+    expect(screen.queryByRole("button", { name: "Join a class with a code" })).toBeNull();
+  });
+
   it("lets people who can teach show every class or the archived ones", async () => {
     listClassrooms.mockResolvedValue(emptyPage);
 
@@ -163,6 +174,8 @@ describe("ClassroomScreen", () => {
     expect(screen.getByText("24 students")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: /Class settings/ }));
     expect(mockPush).toHaveBeenCalledWith("/classrooms/c-1/settings");
+    await fireEvent.press(screen.getByRole("button", { name: /Invite students/ }));
+    expect(mockPush).toHaveBeenCalledWith("/classrooms/c-1/invites");
   });
 
   it("shows students only the class's gardens and people", async () => {
@@ -173,6 +186,7 @@ describe("ClassroomScreen", () => {
     await screen.findByText("Biology");
     expect(screen.queryByText("24 students")).toBeNull();
     expect(screen.queryByRole("button", { name: /Class settings/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Invite students/ })).toBeNull();
   });
 });
 

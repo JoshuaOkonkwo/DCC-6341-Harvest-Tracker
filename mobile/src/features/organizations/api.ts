@@ -4,6 +4,7 @@ import type {
   Invite,
   InviteExpiry,
   InviteLookup,
+  JoinResult,
   Member,
   Membership,
   Organization,
@@ -110,8 +111,9 @@ export function lookUpInvite(token: string) {
   });
 }
 
+// Takes either kind of code: it joins the organization, or one of its classes.
 export function redeemInvite(token: string) {
-  return apiRequest<Membership>("/organization-invites/redeem", {
+  return apiRequest<JoinResult>("/organization-invites/redeem", {
     method: "POST",
     body: { token },
   });
