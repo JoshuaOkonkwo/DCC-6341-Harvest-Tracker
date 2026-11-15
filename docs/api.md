@@ -359,10 +359,12 @@ Add a planting with a body like this (unknown fields are rejected):
 
 `PATCH` takes the same fields, sends only the ones to change and at least one. `variety: null` and `notes: null` clear them. `gridRow` and `gridColumn` are given together, to move the planting. `status: "completed"` finishes it and `status: "active"` reopens it. Repeating the current status succeeds without changing its timestamps. Finishing a planting reaches its `crop_completed` stage, and reopening removes it.
 
-Stages limit some changes, each refused with `409` and nothing saved:
+Stages and harvests limit some changes, each refused with `409` and nothing saved:
 
-- A `cropCategory` or `plantingMethod` that doesn't allow a stage the planting has reached, such as `root` while it has `flowering`, or `transplant` while it has `sprouted`. The message names the stages to unmark first.
-- A `plantedAt` on a later day than a stage marked by hand.
+- A `cropCategory` or `plantingMethod` that doesn't allow a stage marked by hand that the planting has reached, such as `root` while it has `flowering`, or `transplant` while it has `sprouted`. The message names the stages to unmark first.
+- A `plantedAt` on a later day than a stage marked by hand, or than the planting's first harvest ("A harvest was recorded on 2026-06-10, before that planting date."). A harvest on the new planting day is fine.
+
+Harvest stages follow a new `cropCategory` instead of refusing it: `root` takes `continued_harvest` away, and a type that allows it reaches it again from the second harvest.
 
 For bulk moves, `expectedPositions` must contain every unfinished planting and its original cell, from before arranging began. The API compares that snapshot under locks before writing any moves. A planting added, finished, deleted, or moved since then gives `409` and saves nothing; the client reloads and starts again.
 

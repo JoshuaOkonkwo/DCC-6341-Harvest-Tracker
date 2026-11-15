@@ -1114,6 +1114,77 @@ describe("growth stages from harvests", () => {
     expect(res.body.celebrate).toMatchObject({ stage: "first_harvest" });
   });
 
+  async function changePlantingAs(userId: string, plantingId: string, body: object) {
+    return request(app)
+      .patch(`/api/v1/plantings/${plantingId}`)
+      .set("Authorization", `Bearer ${await tokenFor(userId)}`)
+      .send(body);
+  }
+
+  it("takes continued_harvest away when the crop becomes a root crop, instead of refusing", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    await recordAs(ownerId, tomato.id, on("2026-06-10"));
+    await recordAs(ownerId, tomato.id, on("2026-06-18"));
+
+    const res = await changePlantingAs(ownerId, tomato.id, { cropCategory: "root" });
+
+    expect(res.status).toBe(200);
+    expect(await stageOf(tomato.id, "first_harvest")).toBeDefined();
+    expect(await stageOf(tomato.id, "continued_harvest")).toBeUndefined();
+  });
+
+  it("reaches continued_harvest when a root crop with two harvests becomes another type", async () => {
+    const { ownerId, planting: carrots } = await personalSetup();
+    await db.update(planting).set({ cropCategory: "root" }).where(eq(planting.id, carrots.id));
+    await recordAs(ownerId, carrots.id, on("2026-06-10"));
+    const second = await recordAs(ownerId, carrots.id, on("2026-06-18"));
+    expect(second.status).toBe(201);
+
+    const res = await changePlantingAs(ownerId, carrots.id, { cropCategory: "leafy_green" });
+
+    expect(res.status).toBe(200);
+    expect(await stageOf(carrots.id, "continued_harvest")).toMatchObject({
+      reachedAt: new Date("2026-06-18T12:00:00.000Z"),
+      recordedByUserId: ownerId,
+    });
+  });
+
+  it("still refuses a root crop when a stage marked by hand rules it out", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    await request(app)
+      .post(`/api/v1/plantings/${tomato.id}/milestones`)
+      .set("Authorization", `Bearer ${await tokenFor(ownerId)}`)
+      .send({ stage: "flowering", reachedAt: "2026-05-01T12:00:00.000Z" });
+    await recordAs(ownerId, tomato.id, on("2026-06-10"));
+    await recordAs(ownerId, tomato.id, on("2026-06-18"));
+
+    const res = await changePlantingAs(ownerId, tomato.id, { cropCategory: "root" });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe(
+      "This planting has reached Flowering, which doesn't apply to root crops. Unmark it first.",
+    );
+    expect(await stageOf(tomato.id, "continued_harvest")).toBeDefined();
+  });
+
+  it("refuses a planting date after the first harvest, but allows the harvest's own day", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    await recordAs(ownerId, tomato.id, on("2026-06-10"));
+
+    const late = await changePlantingAs(ownerId, tomato.id, {
+      plantedAt: "2026-06-11T12:00:00.000Z",
+    });
+    expect(late.status).toBe(409);
+    expect(late.body.error).toBe(
+      "A harvest was recorded on 2026-06-10, before that planting date.",
+    );
+
+    const sameDay = await changePlantingAs(ownerId, tomato.id, {
+      plantedAt: "2026-06-10T12:00:00.000Z",
+    });
+    expect(sameDay.status).toBe(200);
+  });
+
   it("saves nothing, stage included, when the harvest is refused", async () => {
     const { ownerId, planting: tomato } = await personalSetup();
     const file = await uploadPhoto(ownerId, tomato.id, { send: false });

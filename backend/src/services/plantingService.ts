@@ -24,7 +24,12 @@ import {
 } from "../repositories/storedFileRepository.js";
 import { requireGardenCapability } from "./gardenAccess.js";
 import { requireBedCapability } from "./gardenBedService.js";
-import { followPlantingChange, reachPlanted, requireStagesAllow } from "./plantingStages.js";
+import {
+  followHarvests,
+  followPlantingChange,
+  reachPlanted,
+  requireStagesAllow,
+} from "./plantingStages.js";
 
 export type PlantingPage = { limit: number; after?: PageCursor };
 
@@ -199,8 +204,9 @@ export async function updatePlanting(userId: string, plantingId: string, update:
     const updated = await orCellTaken(patchPlanting(tx, plantingId, changes));
     if (!updated) throw httpError(404, PLANTING_NOT_FOUND);
     // Its stages follow it: planted moves with its date, and finishing or reopening it reaches or
-    // removes crop_completed.
+    // removes crop_completed. A new crop type can add or take away continued_harvest.
     await followPlantingChange(tx, updated, changes, userId);
+    if (changes.cropCategory !== undefined) await followHarvests(tx, plantingId);
     return { ...updated, capabilities };
   });
 }

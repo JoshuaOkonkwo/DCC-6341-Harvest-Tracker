@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { ThemedText } from "@/components/themed-text";
+import { ToastHost } from "@/components/ui/toast";
 
 function RootNavigator() {
   const { session, isLoading, profileStatus, retryProfile, pendingDestination } = useAuth();
@@ -121,6 +122,8 @@ export default function RootLayout() {
       <AuthProvider>
         <RootNavigator />
       </AuthProvider>
+      {/* After the navigator, so toasts show over every screen and its header. */}
+      <ToastHost />
     </GestureHandlerRootView>
   );
 }

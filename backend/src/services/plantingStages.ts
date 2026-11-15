@@ -50,8 +50,9 @@ export async function reachPlanted(
   });
 }
 
-// Refuses a change to a planting that its stages don't allow: a category or method that rules out a
-// stage it reached, or a planting date after a stage marked by hand.
+// Refuses a change to a planting that its stages and harvests don't allow: a category or method that
+// rules out a stage marked by hand, or a planting date after such a stage or after its first harvest.
+// Stages reached automatically follow the change instead: see followPlantingChange and followHarvests.
 export async function requireStagesAllow(
   tx: Executor,
   planting: StagePlanting,
@@ -66,7 +67,7 @@ export async function requireStagesAllow(
   }
   const reached = await listMilestonesOfPlanting(tx, planting.id);
   const after = { ...planting, ...changes };
-  const ruledOut = reached.filter((m) => !stageApplies(m.stage, after));
+  const ruledOut = reached.filter((m) => isManualStage(m.stage) && !stageApplies(m.stage, after));
   if (ruledOut.length > 0) {
     const names = ruledOut.map((m) => stageName(m.stage));
     const reason =
@@ -85,6 +86,14 @@ export async function requireStagesAllow(
       throw httpError(
         409,
         `${stageName(earlier.stage)} was reached on ${dayOf(earlier.reachedAt)}, before that planting date.`,
+      );
+    }
+    // Harvests and plantings are both calendar days, so a harvest on the new planting day is fine.
+    const [firstHarvest] = await listEarliestHarvests(tx, planting.id, 1);
+    if (firstHarvest && dayOf(firstHarvest.harvestedAt) < dayOf(changes.plantedAt)) {
+      throw httpError(
+        409,
+        `A harvest was recorded on ${dayOf(firstHarvest.harvestedAt)}, before that planting date.`,
       );
     }
   }
