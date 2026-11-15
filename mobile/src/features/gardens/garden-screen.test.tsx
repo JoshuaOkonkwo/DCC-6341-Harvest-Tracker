@@ -165,11 +165,35 @@ describe("GardenScreen", () => {
     expect(screen.queryByRole("button", { name: "Who can access this garden" })).toBeNull();
   });
 
-  it("gives the reason when the garden can't be shown, and lets the person try again", async () => {
+  it("says when the garden is gone or out of reach, with a way back instead of Try again", async () => {
     getGarden.mockRejectedValueOnce(new ApiError(404, "Garden not found."));
     await render(<GardenScreen gardenId="g-1" />);
 
     expect(await screen.findByText("Garden not found.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Go back" }));
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it("tells someone who can only look that the garden is view only", async () => {
+    getGarden.mockResolvedValue(garden({ capabilities: ["view"] }));
+    await render(<GardenScreen gardenId="g-1" />);
+
+    expect(await screen.findByText("View only")).toBeTruthy();
+  });
+
+  it("doesn't call the garden view only for someone who can change it", async () => {
+    await render(<GardenScreen gardenId="g-1" />);
+
+    await screen.findByText("Back yard");
+    expect(screen.queryByText("View only")).toBeNull();
+  });
+
+  it("gives the reason when the garden can't be loaded, and lets the person try again", async () => {
+    getGarden.mockRejectedValueOnce(new ApiError(0, "Can't reach the server."));
+    await render(<GardenScreen gardenId="g-1" />);
+
+    expect(await screen.findByText("Can't reach the server.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Add bed/ })).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 

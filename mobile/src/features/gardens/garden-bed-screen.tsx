@@ -17,6 +17,7 @@ import { useAction } from "@/hooks/use-action";
 import { bedFlashKey, useFlash } from "@/hooks/use-flash";
 import { useResource } from "@/hooks/use-resource";
 
+import { isNotFound, isViewOnly, NotFoundScreen, ViewOnlyNote } from "./access-notes";
 import { deleteGardenBed, getGardenBed, updateGardenBed } from "./api";
 import { bedChangesFrom } from "./garden-form";
 import { NameDescriptionForm, type FormValues } from "./name-description-form";
@@ -40,6 +41,8 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
   // "Planting added." or "Planting deleted.", left by the planting screens on the way back here.
   const flash = useFlash(bedFlashKey(gardenBedId));
   const bed = saved ?? loaded.data;
+
+  if (isNotFound(loaded.error)) return <NotFoundScreen message={loaded.error.message} />;
 
   if (loaded.error && !bed) {
     return (
@@ -111,6 +114,7 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
           <View style={styles.pills}>
             <Pill label={`${bed.gridRows} × ${bed.gridColumns} grid`} />
           </View>
+          {isViewOnly(bed.capabilities) ? <ViewOnlyNote /> : null}
         </Card>
       )}
 

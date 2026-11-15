@@ -19,6 +19,7 @@ import { bedFlashKey, leaveFlash, plantingFlashKey, useFlash } from "@/hooks/use
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
 import { PlantingObservations } from "@/features/observations/planting-observations";
+import { isNotFound, NotFoundScreen } from "@/features/gardens/access-notes";
 
 import { AddPhoto } from "./add-photo";
 import { deletePlanting, getPlanting, updatePlanting } from "./api";
@@ -41,6 +42,8 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const [photosVersion, setPhotosVersion] = useState(0);
   const flash = useFlash(plantingFlashKey(plantingId));
   useRefreshOnFocus(planting.reload);
+
+  if (isNotFound(planting.error)) return <NotFoundScreen message={planting.error.message} />;
 
   if (planting.error && !planting.data) {
     return (
