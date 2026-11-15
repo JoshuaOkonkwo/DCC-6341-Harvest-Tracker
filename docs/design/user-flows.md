@@ -87,6 +87,7 @@ Gardens
 
 ```text
 Planting detail
+├── Edit planting      → details and photos → back to the planting, "Changes saved." toast
 ├── Record harvest     → date, quantity and unit, destination?, notes?, photo? → harvest added
 ├── Add observation    → date/time, measurements?, notes?, photos?           → observation added
 ├── Growth stages      → see the stages reached and to come, mark or unmark one

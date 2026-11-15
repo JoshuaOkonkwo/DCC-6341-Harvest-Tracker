@@ -15,7 +15,7 @@ import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 
 // D6HT-43: growth-stage milestones on a planting, from the client's stages (docs/data-model.md,
-// Milestone; docs/api.md, Milestones). Harvest stages aren't reached yet: harvests aren't built.
+// Milestone; docs/api.md, Milestones). Harvest stages are tested with harvests, in harvests.db.test.ts.
 
 const fixtures = createFixtures();
 

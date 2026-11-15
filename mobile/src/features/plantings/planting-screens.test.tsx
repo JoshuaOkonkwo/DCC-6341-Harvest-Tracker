@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
+import { showToast } from "@/components/ui/toast";
 import { bedFlashKey, takeFlash } from "@/hooks/use-flash";
 
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -15,6 +16,7 @@ import { BedPlantings } from "./bed-plantings";
 import type { PlantingDetail, PlantingPhoto } from "./types";
 
 jest.mock("./api");
+jest.mock("@/components/ui/toast", () => ({ showToast: jest.fn() }));
 jest.mock("@react-native-async-storage/async-storage", () =>
   jest.requireActual("@react-native-async-storage/async-storage/jest/async-storage-mock"),
 );
@@ -258,7 +260,7 @@ describe("EditPlantingScreen", () => {
     expect(screen.getByLabelText("Quantity").props.value).toBe("6");
   });
 
-  it("sends only what changed", async () => {
+  it("sends only what changed, then goes back to the planting and says so", async () => {
     updatePlanting.mockResolvedValue(planting({ cropName: "Pepper" }));
     await showScreen();
 
@@ -266,16 +268,45 @@ describe("EditPlantingScreen", () => {
     await fireEvent.press(button("Save changes"));
 
     expect(updatePlanting).toHaveBeenCalledWith("p-1", { cropName: "Pepper" });
-    expect(await screen.findByText("Changes saved.")).toBeTruthy();
-    expect(screen.getByLabelText("Crop").props.value).toBe("Pepper");
+    expect(mockBack).toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith("Changes saved.");
   });
 
-  it("doesn't call the server when nothing changed", async () => {
+  it("opens the planting when there is nothing to go back to", async () => {
+    mockCanGoBack = false;
+    updatePlanting.mockResolvedValue(planting({ cropName: "Pepper" }));
+    await showScreen();
+
+    await fireEvent.changeText(screen.getByLabelText("Crop"), "Pepper");
+    await fireEvent.press(button("Save changes"));
+
+    expect(mockReplace).toHaveBeenCalledWith("/plantings/p-1");
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it("doesn't call the server when nothing changed, and still goes back", async () => {
     await showScreen();
 
     await fireEvent.press(button("Save changes"));
 
     expect(updatePlanting).not.toHaveBeenCalled();
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it("stays, with the reason, when saving fails", async () => {
+    updatePlanting.mockRejectedValue(
+      new ApiError(409, "A harvest was recorded on 2026-06-10, before that planting date."),
+    );
+    await showScreen();
+
+    await fireEvent.changeText(screen.getByLabelText("Date planted"), "2026-06-11");
+    await fireEvent.press(button("Save changes"));
+
+    expect(
+      await screen.findByText("A harvest was recorded on 2026-06-10, before that planting date."),
+    ).toBeTruthy();
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it("checks the fields before saving", async () => {
@@ -288,18 +319,17 @@ describe("EditPlantingScreen", () => {
     expect(updatePlanting).not.toHaveBeenCalled();
   });
 
-  it("adds a photo, then shows it", async () => {
+  it("adds a photo, then goes back to the planting", async () => {
     choose.mockResolvedValue(PHOTO);
     await showScreen();
-    listPlantingPhotos.mockResolvedValue({ items: [savedPhoto()], nextCursor: null });
 
     await fireEvent.press(button("Choose photo"));
     await screen.findByLabelText("Chosen photo");
     await fireEvent.press(button("Save changes"));
 
     expect(uploadPlantingPhoto).toHaveBeenCalledWith("p-1", PHOTO);
-    expect(await screen.findByLabelText("Photo 1")).toBeTruthy();
-    expect(screen.queryByLabelText("Chosen photo")).toBeNull();
+    expect(mockBack).toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith("Changes saved.");
   });
 
   it("says the other changes are saved when only the photo fails, and keeps the photo", async () => {
@@ -319,13 +349,22 @@ describe("EditPlantingScreen", () => {
       ),
     ).toBeTruthy();
     expect(screen.getByLabelText("Chosen photo")).toBeTruthy();
-    expect(screen.queryByText("Changes saved.")).toBeNull();
+    expect(mockBack).not.toHaveBeenCalled();
   });
 
-  it("explains a photo that failed while the planting was being created", async () => {
+  it("explains a photo that failed while the planting was being created, then opens the planting", async () => {
+    choose.mockResolvedValue(PHOTO);
     await showScreen({ photoFailed: true });
 
     expect(screen.getByText(/The planting was saved, but its photo wasn't added/)).toBeTruthy();
+
+    await fireEvent.press(button("Choose photo"));
+    await screen.findByLabelText("Chosen photo");
+    await fireEvent.press(button("Save changes"));
+
+    // It replaced the new planting screen, so going back would skip the planting.
+    expect(mockReplace).toHaveBeenCalledWith("/plantings/p-1");
+    expect(mockBack).not.toHaveBeenCalled();
   });
 
   it("gives the reason when the planting can't be loaded", async () => {
