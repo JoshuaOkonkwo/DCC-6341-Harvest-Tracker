@@ -298,7 +298,7 @@ describe("ClassroomGardensScreen", () => {
       await screen.findByText("3 students in this class can't record observations here."),
     ).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: "Change who can access it" }));
-    expect(mockPush).toHaveBeenCalledWith("/gardens/g-1/access");
+    expect(mockPush).toHaveBeenCalledWith("/gardens/g-1/access?organizationId=o-1");
   });
 
   it("tells an educator who isn't a Manager who can fix it", async () => {
