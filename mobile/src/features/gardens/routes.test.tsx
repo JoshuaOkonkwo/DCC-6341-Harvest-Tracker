@@ -10,6 +10,10 @@ import NewPlantingRoute from "@/app/garden-beds/[gardenBedId]/plantings/new";
 import EditPlantingRoute from "@/app/plantings/[plantingId]/edit";
 import PlantingRoute from "@/app/plantings/[plantingId]/index";
 import NewObservationRoute from "@/app/plantings/[plantingId]/observations/new";
+import NewHarvestRoute from "@/app/plantings/[plantingId]/harvests/new";
+import EditHarvestRoute from "@/app/harvests/[harvestId]/edit";
+import { EditHarvestScreen } from "@/features/harvests/edit-harvest-screen";
+import { NewHarvestScreen } from "@/features/harvests/new-harvest-screen";
 import { NewObservationScreen } from "@/features/observations/new-observation-screen";
 import { EditPlantingScreen } from "@/features/plantings/edit-planting-screen";
 import { NewPlantingScreen } from "@/features/plantings/new-planting-screen";
@@ -48,6 +52,12 @@ jest.mock("@/features/plantings/edit-planting-screen", () => ({
 }));
 jest.mock("@/features/observations/new-observation-screen", () => ({
   NewObservationScreen: jest.fn(() => null),
+}));
+jest.mock("@/features/harvests/new-harvest-screen", () => ({
+  NewHarvestScreen: jest.fn(() => null),
+}));
+jest.mock("@/features/harvests/edit-harvest-screen", () => ({
+  EditHarvestScreen: jest.fn(() => null),
 }));
 jest.mock("@/features/plantings/planting-screen", () => ({
   PlantingScreen: jest.fn(() => null),
@@ -122,6 +132,22 @@ describe("planting routes", () => {
     await render(<NewObservationRoute />);
 
     expect(lastProps(NewObservationScreen)).toEqual({ plantingId: "p-1" });
+  });
+
+  it("records a harvest of the planting in the address", async () => {
+    mockParams.plantingId = "p-1";
+
+    await render(<NewHarvestRoute />);
+
+    expect(lastProps(NewHarvestScreen)).toEqual({ plantingId: "p-1" });
+  });
+
+  it("edits the harvest in the address", async () => {
+    mockParams.harvestId = "h-1";
+
+    await render(<EditHarvestRoute />);
+
+    expect(lastProps(EditHarvestScreen)).toEqual({ harvestId: "h-1" });
   });
 });
 

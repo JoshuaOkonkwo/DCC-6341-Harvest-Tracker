@@ -731,7 +731,7 @@ crop_completed      yes          yes       yes    automatically, when the planti
 - **Unmarking** a stage marked by mistake deletes it and every later stage marked by hand, which keeps there being no gaps. Stages reached automatically stay.
 - **Order:** a stage's `reached_at` is no earlier than the stage before it that the planting reached, and no later than the one after it.
 - **Automatic stages follow their records** and can't be marked or unmarked by hand. `planted` is dated `planted_at` and moves with it. `crop_completed` is dated `ended_at`, and reopening the planting removes it. Completing a planting is never refused because of stage order.
-- **Harvest stages aren't reached yet**, because harvests aren't built. When they are, `first_harvest` and `continued_harvest` will be dated by the first and second harvests, go away if harvests are deleted until there are fewer, and never refuse a harvest because of stage order.
+- **Harvest stages** follow the harvests: `first_harvest` is dated by the earliest harvest and `continued_harvest` by the second, each recorded by whoever recorded that harvest. Recording one earlier, re-dating one, or deleting one moves them, or removes them when there are fewer harvests. They never refuse a harvest because of stage order. A stage that moves keeps its milestone, so whoever has seen it isn't congratulated again.
 - `recorded_by_user_id` is who marked the stage, or whose action reached it automatically (who added the planting, recorded the harvest, or completed it).
 - Changing a planting's `crop_category` or `planting_method` is refused while it has a stage the new values don't allow (for example `flowering` on a change to `root`). Those stages are unmarked first.
 
@@ -807,7 +807,17 @@ created_at
 updated_at
 ```
 
-A harvest records only the amount collected. One-time crops (carrots) work the same way as repeat crops: record each harvest, then mark the planting `completed`.
+A harvest records only the amount collected. One-time crops (carrots) work the same way as repeat crops: record each harvest, then mark the planting `completed`. A `completed` planting can still be harvested, so the last pick can be recorded after it is marked finished.
+
+- `harvested_at` is a calendar day, stored at noon UTC like `PLANTING.planted_at`. It can't be after today or before the planting's day; the API checks this.
+- `destination` is free text, such as "Cafeteria" or "Donated". The app offers common destinations as suggestions.
+- `yield_quantity` and `yield_unit` follow [Units](#units): the value is stored exactly, and any unit is allowed.
+
+The database enforces these rules:
+
+- `yield_quantity` is greater than 0.
+- `yield_unit` is not empty or only whitespace.
+- Deleting the planting deletes its harvests.
 
 A planting's first harvest reaches its `first_harvest` stage, and its second reaches `continued_harvest` where that stage applies (see [Milestone](#14-milestone)). The milestone and the harvest are saved together.
 
@@ -861,9 +871,9 @@ created_at
 
 **Constraint:** exactly one of `planting_id`, `growth_observation_id`, and `harvest_id` is set. The uploader is `STORED_FILE.uploaded_by_user_id`.
 
-`planting_id` and `growth_observation_id` exist so far, and the database enforces that exactly one of them is set. `harvest_id` arrives with the harvest table, and joins the constraint then. Deleting the observation deletes its photos.
+The database enforces that exactly one of the three is set. Deleting the observation or harvest deletes its photos.
 
-A stored file with no photo pointing at it is a pending upload. A photo's file is stored at `plantings/<planting_id>/<random id>.<extension>`, so a pending file can still be traced to its planting. An observation's photo is stored under its observation's planting the same way, so deleting a planting, bed or garden finds every file to remove.
+A stored file with no photo pointing at it is a pending upload. A photo's file is stored at `plantings/<planting_id>/<random id>.<extension>`, so a pending file can still be traced to its planting. An observation's or harvest's photo is stored under its planting the same way, so deleting a planting, bed or garden finds every file to remove.
 
 ```text
 STORED_FILE --- backs === PHOTO

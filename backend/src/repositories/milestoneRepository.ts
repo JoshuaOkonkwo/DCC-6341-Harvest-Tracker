@@ -119,6 +119,19 @@ export async function removeMilestone(executor: Executor, milestoneId: string) {
   return deleted.length > 0;
 }
 
+// For stages that follow other records, such as the harvest stages: reaches the stage, or moves it to
+// the new date and person if it was already reached. The milestone itself stays, so whoever has seen
+// it isn't congratulated again.
+export async function setAutomaticStage(executor: Executor, input: NewMilestone) {
+  await executor
+    .insert(milestone)
+    .values(input)
+    .onConflictDoUpdate({
+      target: [milestone.plantingId, milestone.stage],
+      set: { reachedAt: input.reachedAt, recordedByUserId: input.recordedByUserId },
+    });
+}
+
 export async function removeStage(executor: Executor, plantingId: string, stage: GrowthStage) {
   await executor
     .delete(milestone)

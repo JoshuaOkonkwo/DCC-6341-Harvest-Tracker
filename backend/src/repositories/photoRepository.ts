@@ -1,17 +1,25 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { gardenBed, growthObservation, photo, planting, storedFile } from "../db/schema/index.js";
+import {
+  gardenBed,
+  growthObservation,
+  harvest,
+  photo,
+  planting,
+  storedFile,
+} from "../db/schema/index.js";
 import type { Executor } from "./executor.js";
 import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
 
-// Returns nothing if the file already has a photo. A photo belongs to a planting or to an
-// observation, so exactly one of the two ids is given. Photos are listed oldest first, and now()
+// Returns nothing if the file already has a photo. A photo belongs to a planting, an observation, or
+// a harvest, so exactly one of the three ids is given. Photos are listed oldest first, and now()
 // is the same for every row of a transaction, so clock_timestamp() keeps photos added together in
 // the order they were added.
 export async function insertPhoto(
   executor: Executor,
   input: { storedFileId: string; caption?: string } & (
-    | { plantingId: string; growthObservationId?: never }
-    | { growthObservationId: string; plantingId?: never }
+    | { plantingId: string; growthObservationId?: never; harvestId?: never }
+    | { growthObservationId: string; plantingId?: never; harvestId?: never }
+    | { harvestId: string; plantingId?: never; growthObservationId?: never }
   ),
 ) {
   const [created] = await executor
@@ -52,8 +60,8 @@ export async function listPhotosOfPlanting(
   return toPage(rows, options.limit, (row) => row.id);
 }
 
-// A photo with its file, and the garden that decides who can reach it. An observation's photo
-// reaches its planting through the observation.
+// A photo with its file, and the garden that decides who can reach it. An observation's or a
+// harvest's photo reaches its planting through the observation or harvest.
 export async function findPhotoDetails(executor: Executor, photoId: string) {
   const [found] = await executor
     .select({
@@ -66,9 +74,13 @@ export async function findPhotoDetails(executor: Executor, photoId: string) {
     .from(photo)
     .innerJoin(storedFile, eq(photo.storedFileId, storedFile.id))
     .leftJoin(growthObservation, eq(photo.growthObservationId, growthObservation.id))
+    .leftJoin(harvest, eq(photo.harvestId, harvest.id))
     .innerJoin(
       planting,
-      eq(planting.id, sql`coalesce(${photo.plantingId}, ${growthObservation.plantingId})`),
+      eq(
+        planting.id,
+        sql`coalesce(${photo.plantingId}, ${growthObservation.plantingId}, ${harvest.plantingId})`,
+      ),
     )
     .innerJoin(gardenBed, eq(planting.gardenBedId, gardenBed.id))
     .where(eq(photo.id, photoId));
@@ -91,6 +103,25 @@ export async function listPhotosOfObservations(executor: Executor, observationId
     .from(photo)
     .innerJoin(storedFile, eq(photo.storedFileId, storedFile.id))
     .where(inArray(photo.growthObservationId, observationIds))
+    .orderBy(asc(photo.createdAt), asc(photo.id));
+}
+
+// The photos of these harvests, oldest first, with what is needed to link to each file.
+export async function listPhotosOfHarvests(executor: Executor, harvestIds: string[]) {
+  if (harvestIds.length === 0) return [];
+  return executor
+    .select({
+      id: photo.id,
+      harvestId: photo.harvestId,
+      caption: photo.caption,
+      createdAt: photo.createdAt,
+      mediaType: storedFile.mediaType,
+      uploadedByUserId: storedFile.uploadedByUserId,
+      storageObjectKey: storedFile.storageObjectKey,
+    })
+    .from(photo)
+    .innerJoin(storedFile, eq(photo.storedFileId, storedFile.id))
+    .where(inArray(photo.harvestId, harvestIds))
     .orderBy(asc(photo.createdAt), asc(photo.id));
 }
 

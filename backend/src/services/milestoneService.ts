@@ -27,7 +27,7 @@ import { requireGardenCapability } from "./gardenAccess.js";
 import { requirePlantingCapability } from "./plantingService.js";
 
 // A planting's growth stages (docs/data-model.md, Milestone). People mark the stages they see; the
-// rest follow the planting (planted, crop_completed) and, once harvests exist, its harvests.
+// rest follow the planting (planted, crop_completed) and its harvests (see plantingStages.ts).
 
 // What a request to mark a stage carries, after validation. reachedAt is an ISO date-time.
 export type MarkStageInput = { stage: GrowthStage; reachedAt: string };

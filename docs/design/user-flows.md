@@ -95,6 +95,22 @@ Planting detail
 
 Fields marked `?` are optional. A planting can be harvested any number of times; each harvest is added to its history.
 
+**Record harvest** form, opened from Record harvest beside the planting's Harvests (anyone with `add_harvest`, including on a finished planting):
+
+| Field           | Required                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| Date harvested  | Yes, and it starts at today                                                                      |
+| Amount and unit | Yes. Units are weight (g, kg, oz, lb) or count (items, bunches, heads) chips, or any other typed |
+| Where it went   | No. Free text, with one-tap suggestions: Cafeteria, Taken home, Donated, Sold, Composted         |
+| Notes           | No                                                                                               |
+| Photos          | No, up to 10, and only for those with `upload_photo`                                             |
+
+- The date can't be in the future or before the planting's day. The amount is a number greater than 0.
+- Mistakes show next to their field and keep everything entered. Photos are sent first and the harvest is saved with them in one request, so it's saved whole or not at all. Trying again doesn't send the photos again.
+- Success goes back to the planting, which says "Harvest recorded." and lists its harvests, most recently harvested first, with their amount, where they went, notes, and photos.
+- Each harvest in the list has **Edit** and **Delete** for anyone with `edit_planting`, and for whoever recorded it while they still have `add_harvest`. Edit opens the same form filled in, with Save changes; only what changed is sent, and it says "Changes saved." Its photos are listed below the form, each deletable after a confirmation (by `edit_planting`, or whoever added it). Photos can't be added to a harvest once it's recorded.
+- Delete asks for confirmation inside the harvest's card, then removes it and its photos and says "Harvest deleted."
+
 **Add observation** form, opened from Add observation beside the planting's Observations (anyone with `add_observation`):
 
 | Field        | Required                                             |
@@ -116,7 +132,7 @@ Fields marked `?` are optional. A planting can be harvested any number of times;
 
 - Only the stages that fit the planting's crop type and how it was started are shown. Reached ones have their date; the rest are still to come.
 - Anyone with `add_milestone` taps a stage to come to mark it reached, with a date that starts at today. The stages before it that weren't marked yet are marked with it, on the same date, so a plant never skips a stage; only the stage marked pops up. The educator or student decides when a stage is reached by looking at the plant; the app never decides from dates or measurements.
-- Tapping a reached stage marked by hand offers Unmark, for mistakes. It also unmarks the later stages marked by hand, and the question names them all ("Unmark True leaves and Growing?"). Planted, First harvest, Continued harvest, and Crop completed follow the planting and its harvests, so they can't be marked or unmarked by hand, and say why. Until harvests are built, the two harvest stages stay "to come".
+- Tapping a reached stage marked by hand offers Unmark, for mistakes. It also unmarks the later stages marked by hand, and the question names them all ("Unmark True leaves and Growing?"). Planted, First harvest, Continued harvest, and Crop completed follow the planting and its harvests, so they can't be marked or unmarked by hand, and say why. First harvest is reached by recording a harvest and Continued harvest by a second (not for root crops). They move or go away again when harvests are re-dated or deleted.
 - **Celebration:** when someone opens a planting that reached a stage since they last looked, a short message pops up once, for the latest stage. The person who marks a stage sees it straight away. Everyone who can view the planting gets it, including Viewers and students.
 
 | Stage             | Message                                                      |

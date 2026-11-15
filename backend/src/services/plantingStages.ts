@@ -9,15 +9,19 @@ import {
 import { httpError } from "../lib/httpError.js";
 import { dayOf, startOfPlantingDay } from "../lib/plantingDay.js";
 import type { Executor } from "../repositories/executor.js";
+import { listEarliestHarvests } from "../repositories/harvestRepository.js";
+import { findPlantingWithGarden } from "../repositories/plantingRepository.js";
 import {
   insertMilestoneIfMissing,
   listMilestonesOfPlanting,
+  lockPlanting,
   removeStage,
+  setAutomaticStage,
   setStageReachedAt,
 } from "../repositories/milestoneRepository.js";
 
-// The growth stages that follow a planting, kept in step by the planting service in its own
-// transaction (docs/data-model.md, Milestone). Marking stages by hand is in milestoneService.ts.
+// The growth stages that follow a planting and its harvests, kept in step by the planting and harvest
+// services in their own transactions (docs/data-model.md, Milestone). Marking stages by hand is in milestoneService.ts.
 
 type StagePlanting = {
   id: string;
@@ -106,5 +110,35 @@ export async function followPlantingChange(
     });
   } else if (changes.status === "active") {
     await removeStage(tx, planting.id, "crop_completed");
+  }
+}
+
+// Keeps the harvest stages in step with the planting's harvests, after one is recorded, re-dated, or
+// deleted: first_harvest is dated by the earliest harvest and continued_harvest, where it applies, by
+// the second, each recorded by whoever recorded that harvest. Without enough harvests the stage goes.
+// Stage order never refuses a harvest. The planting is locked first, so two harvests recorded at once
+// can't both believe they are the first. Called after the harvest is saved, changed, or deleted.
+export async function followHarvests(tx: Executor, plantingId: string) {
+  await lockPlanting(tx, plantingId);
+  // Read after the lock, so a change to the planting's category made meanwhile is seen.
+  const found = await findPlantingWithGarden(tx, plantingId);
+  if (!found) return;
+  const { planting } = found;
+  const [first, second] = await listEarliestHarvests(tx, planting.id, 2);
+  const stages = [
+    ["first_harvest", first],
+    ["continued_harvest", stageApplies("continued_harvest", planting) ? second : undefined],
+  ] as const;
+  for (const [stage, reachedBy] of stages) {
+    if (reachedBy) {
+      await setAutomaticStage(tx, {
+        plantingId: planting.id,
+        stage,
+        reachedAt: reachedBy.harvestedAt,
+        recordedByUserId: reachedBy.recordedByUserId,
+      });
+    } else {
+      await removeStage(tx, planting.id, stage);
+    }
   }
 }
