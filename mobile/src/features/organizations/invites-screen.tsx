@@ -51,7 +51,9 @@ export function InvitesScreen({ organizationId }: { organizationId: string }) {
   const membershipRoles = membershipRolesOf(roles.data?.items);
   const selectedRole =
     membershipRoles.find((role) => role.id === roleId) ??
-    membershipRoles.find((role) => role.name === "Member") ??
+    // The middle role (Contributor, or Student in an educational organization) is the usual
+    // choice: below managers, and able to do more than view.
+    membershipRoles[Math.floor(membershipRoles.length / 2)] ??
     membershipRoles[0];
 
   async function create() {

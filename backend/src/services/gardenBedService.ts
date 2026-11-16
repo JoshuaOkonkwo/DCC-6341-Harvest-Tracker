@@ -2,17 +2,15 @@ import { httpError } from "../lib/httpError.js";
 import { PHOTO_BUCKET, removePhotoFiles } from "../lib/photoStorage.js";
 import { inTransaction, type Executor } from "../repositories/executor.js";
 import {
-  findBedAtPosition,
   findGardenBed,
   findGardenBedByQrIdentifier,
   insertGardenBed,
-  isGridPositionConflict,
   listBedsInGarden,
   patchGardenBed,
   removeGardenBed,
   type GardenBedChanges,
 } from "../repositories/gardenBedRepository.js";
-import { findGarden } from "../repositories/gardenRepository.js";
+import { findPlantingOutsideGrid } from "../repositories/plantingRepository.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
 import { listStoredFilesInBed, removeStoredFiles } from "../repositories/storedFileRepository.js";
 import { requireGardenCapability } from "./gardenAccess.js";
@@ -20,45 +18,6 @@ import { requireGardenCapability } from "./gardenAccess.js";
 export type GardenBedPage = { limit: number; after?: PageCursor };
 
 const BED_NOT_FOUND = "Garden bed not found.";
-const CELL_TAKEN = "That spot already has a bed.";
-
-// The cell a change moves a bed to, if it moves it: a row and a column given together.
-function cellOf(changes: { gridRow?: number; gridColumn?: number }) {
-  return changes.gridRow !== undefined && changes.gridColumn !== undefined
-    ? { row: changes.gridRow, column: changes.gridColumn }
-    : undefined;
-}
-
-// A bed in a cell must be inside the garden's grid and share the cell with no other bed. The caller
-// has already been allowed to do this. The garden row is held until the transaction ends, so a
-// resize can't take the cell away meanwhile (updateGarden takes the same row to resize it).
-async function requireFreeCell(
-  tx: Executor,
-  gardenId: string,
-  cell: { row: number; column: number },
-  bedId?: string,
-) {
-  const garden = await findGarden(tx, gardenId, "share");
-  if (!garden) throw httpError(404, "Garden not found.");
-  if (cell.row > garden.gridRows || cell.column > garden.gridColumns) {
-    throw httpError(
-      400,
-      `That spot is outside the garden's ${garden.gridRows} by ${garden.gridColumns} grid.`,
-    );
-  }
-  const occupant = await findBedAtPosition(tx, garden.id, cell);
-  if (occupant && occupant.id !== bedId) throw httpError(409, CELL_TAKEN);
-}
-
-// Two people can ask for the same empty cell at once, and only the database can settle that.
-async function orCellTaken<T>(write: Promise<T>) {
-  try {
-    return await write;
-  } catch (error) {
-    if (isGridPositionConflict(error)) throw httpError(409, CELL_TAKEN);
-    throw error;
-  }
-}
 
 // Finds a bed and checks the caller holds the capability on its garden. Anyone who can't see the
 // garden is told the bed doesn't exist, the same answer as for a bed that doesn't. Plantings use it
@@ -82,7 +41,7 @@ export async function requireBedCapability(
 export async function createGardenBed(
   userId: string,
   gardenId: string,
-  input: { name: string; description?: string; gridRow: number; gridColumn: number },
+  input: { name: string; description?: string; gridRows: number; gridColumns: number },
 ) {
   return inTransaction(async (tx) => {
     const { capabilities } = await requireGardenCapability(tx, {
@@ -91,10 +50,7 @@ export async function createGardenBed(
       capability: "create_bed",
       denied: "You do not have permission to add a bed to this garden.",
     });
-    await requireFreeCell(tx, gardenId, { row: input.gridRow, column: input.gridColumn });
-    const bed = await orCellTaken(
-      insertGardenBed(tx, { gardenId, ...input, createdByUserId: userId }),
-    );
+    const bed = await insertGardenBed(tx, { gardenId, ...input, createdByUserId: userId });
     return { ...bed, capabilities };
   });
 }
@@ -148,9 +104,19 @@ export async function updateGardenBed(userId: string, bedId: string, changes: Ga
       capability: "edit_bed",
       denied: "You do not have permission to update this garden bed.",
     });
-    const cell = cellOf(changes);
-    if (cell) await requireFreeCell(tx, bed.gardenId, cell, bed.id);
-    const updated = await orCellTaken(patchGardenBed(tx, bed.id, changes));
+    if (changes.gridRows !== undefined || changes.gridColumns !== undefined) {
+      // Held until the change is written, so a planting can't land in a cell this resize removes.
+      // The size is read again under the lock.
+      const locked = await findGardenBed(tx, bed.id, "update");
+      if (!locked) throw httpError(404, BED_NOT_FOUND);
+      const rows = changes.gridRows ?? locked.gridRows;
+      const columns = changes.gridColumns ?? locked.gridColumns;
+      if (rows < locked.gridRows || columns < locked.gridColumns) {
+        const outside = await findPlantingOutsideGrid(tx, bed.id, { rows, columns });
+        if (outside) throw httpError(409, `Move or delete ${outside.cropName} first.`);
+      }
+    }
+    const updated = await patchGardenBed(tx, bed.id, changes);
     if (!updated) throw httpError(404, BED_NOT_FOUND);
     return { ...updated, capabilities };
   });

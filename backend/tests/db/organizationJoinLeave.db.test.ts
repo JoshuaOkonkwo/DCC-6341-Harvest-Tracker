@@ -34,7 +34,7 @@ async function setup(options: { memberLimit?: number; maxUses?: number; role?: s
     memberLimit: options.memberLimit,
   });
   const invite = await createOrganizationInvite(managerId, organization.id, {
-    resourceRoleId: await roleId(options.role ?? "Member"),
+    resourceRoleId: await roleId(options.role ?? "Viewer"),
     maxUses: options.maxUses,
   });
   const joinerId = await fixtures.user("Sam", "Chen");
@@ -74,7 +74,8 @@ describe("lookUpOrganizationInvite", () => {
       organizationId: organization.id,
       organizationName: organization.name,
       organizationType: "standard",
-      roleName: "Member",
+      roleName: "Viewer",
+      roleCanViewGardens: true,
       alreadyMember: false,
     });
     expect(await findMembershipByUser(db, organization.id, joinerId)).toBeUndefined();
@@ -230,7 +231,7 @@ describe("redeemOrganizationInvite", () => {
 
   it("brings back someone who was removed, with the invite's role and their first joined date", async () => {
     const { organization, invite, managerId, joinerId } = await setup({ role: "Manager" });
-    const old = await fixtures.member(organization.id, joinerId, "Member");
+    const old = await fixtures.member(organization.id, joinerId, "Viewer");
     await removeMember(managerId, old.id);
 
     const { membership, joined } = await redeemOrganizationInvite(joinerId, invite.token);
@@ -245,7 +246,7 @@ describe("redeemOrganizationInvite", () => {
 
   it("counts a seat for someone coming back", async () => {
     const { organization, invite, managerId, joinerId } = await setup({ memberLimit: 2 });
-    const old = await fixtures.member(organization.id, joinerId, "Member");
+    const old = await fixtures.member(organization.id, joinerId, "Viewer");
     await removeMember(managerId, old.id);
     const otherId = await fixtures.user("Lee", "Park");
     await redeemOrganizationInvite(otherId, invite.token);
@@ -255,7 +256,7 @@ describe("redeemOrganizationInvite", () => {
 
   it("gives someone invited their place without needing another seat", async () => {
     const { organization, invite, joinerId } = await setup({ memberLimit: 2 });
-    await fixtures.member(organization.id, joinerId, "Member", "invited");
+    await fixtures.member(organization.id, joinerId, "Viewer", "invited");
 
     const { membership, joined } = await redeemOrganizationInvite(joinerId, invite.token);
 
@@ -409,8 +410,8 @@ describe("leaveOrganization", () => {
     expect((await getGarden(joinerId, shared.id)).capabilities).toEqual(["view"]);
   });
 
-  it("refuses the last manager", async () => {
-    const { organization, invite, managerId, joinerId } = await setup();
+  it("refuses the owner, even when another manager stays", async () => {
+    const { organization, invite, managerId, joinerId } = await setup({ role: "Manager" });
     await redeemOrganizationInvite(joinerId, invite.token);
 
     const leave = leaveOrganization(managerId, organization.id);
@@ -420,32 +421,35 @@ describe("leaveOrganization", () => {
     expect(after?.status).toBe("active");
   });
 
-  it("refuses a manager who is the only member", async () => {
+  it("refuses an owner who is the only member", async () => {
     const { organization, managerId } = await setup();
 
     expect(await errorStatus(leaveOrganization(managerId, organization.id))).toBe(409);
   });
 
-  it("lets a manager leave when another manager stays", async () => {
-    const { organization, invite, managerId, joinerId } = await setup({ role: "Manager" });
+  it("lets a manager who isn't the owner leave", async () => {
+    const { organization, invite, joinerId } = await setup({ role: "Manager" });
     await redeemOrganizationInvite(joinerId, invite.token);
 
-    await leaveOrganization(managerId, organization.id);
+    await leaveOrganization(joinerId, organization.id);
 
-    const after = await findMembershipByUser(db, organization.id, managerId);
+    const after = await findMembershipByUser(db, organization.id, joinerId);
     expect(after?.status).toBe("removed");
   });
 
-  it("doesn't let two managers both leave at once", async () => {
+  it("lets every manager but the owner leave, even all at once", async () => {
     const { organization, invite, managerId, joinerId } = await setup({ role: "Manager" });
+    const otherId = await fixtures.user("Lee", "Park");
     await redeemOrganizationInvite(joinerId, invite.token);
+    await redeemOrganizationInvite(otherId, invite.token);
 
     const results = await Promise.allSettled([
-      leaveOrganization(managerId, organization.id),
       leaveOrganization(joinerId, organization.id),
+      leaveOrganization(otherId, organization.id),
+      leaveOrganization(managerId, organization.id),
     ]);
 
-    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled", "rejected"]);
   });
 
   it("answers 404 to anyone who isn't an active member", async () => {

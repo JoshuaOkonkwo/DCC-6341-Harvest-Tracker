@@ -30,7 +30,7 @@ A --- verb === B      1:N
 - **Cardinality** (`1:1`, `1:N`, `M:N`) is the maximum number of entities on each side.
 - **Participation:** `===` is total (every row on that side must participate), and `---` is partial.
 - An **associative entity** resolves an M:N relationship that stores its own data.
-- An **exclusive arc** means a row references exactly one of several possible parents through mutually exclusive nullable FKs. It is used by `GARDEN` (owner), `PHOTO` (parent record), and `CLASSROOM_RESOURCE` (shared resource).
+- An **exclusive arc** means a row references exactly one of several possible parents through mutually exclusive nullable FKs. It is used by `GARDEN` (owner) and `PHOTO` (parent record).
 
 Each relationship is listed once, in the section of the table that holds the foreign key.
 
@@ -45,7 +45,7 @@ PROFILE ─────────────┐                 ORGANIZATION 
   v                  v                   │                                         │
 GARDEN <──── ORGANIZATION_MEMBERSHIP ────┘ optionally owns                         ├──> CLASSROOM_MEMBERSHIP
   │                  │      └──────────────────────────────────────────────────────┘    (org member in a class)
-  │ contains         └── has role ──> RESOURCE_ROLE ──> CAPABILITY                  ├──> CLASSROOM_RESOURCE ──> GARDEN_BED / PLANTING
+  │ contains         └── has role ──> RESOURCE_ROLE ──> CAPABILITY                  ├──> CLASSROOM_GARDEN ──> GARDEN (grouping only)
   v                                                                                 ├──> CLASSROOM_ACTIVITY
 GARDEN_BED                                                                          │      ├──> ACTIVITY_REQUIREMENT
   │                                                                                 │      └──> ACTIVITY_ASSIGNMENT
@@ -53,7 +53,7 @@ GARDEN_BED                                                                      
   v                                                                                 └──> CLASSROOM_FILE
 PLANTING
   ├──> GROWTH_OBSERVATION ──> OBSERVATION_MEASUREMENT
-  ├──> MILESTONE
+  ├──> MILESTONE ──> MILESTONE_VIEW
   ├──> HARVEST
   └──> PHOTO (also on observations and harvests) ──> STORED_FILE
 ```
@@ -105,17 +105,24 @@ description                  optional
 is_public
 member_limit                 optional, null = no limit
 
+owner_user_id                -> PROFILE
 created_by_user_id           -> PROFILE
 created_at
 updated_at
 ```
 
-`created_by_user_id` only records who created the organization; members are stored in `ORGANIZATION_MEMBERSHIP`. On creation, the creator gets an `active` membership with the built-in `Manager` role.
+`created_by_user_id` only records who created the organization; members are stored in `ORGANIZATION_MEMBERSHIP`. On creation, the creator becomes the owner (`owner_user_id`) and gets an `active` membership with the top role, Manager.
+
+For existing organizations, migration `0017` keeps an active creator as owner. If the creator is no longer active, it selects the earliest active Manager or Educator by membership creation time, breaking ties by membership id. If there's no active Manager or Educator either, the creator stays owner, so every organization has one.
+
+The **owner** holds every capability, can't be removed or have their role changed, and can't leave until they transfer ownership to another active member, who then gets the top role.
 
 #### Constraints
 
 - `member_limit`, when set, is at least 1. `invited` and `active` memberships together may not exceed it. This counts rows in another table, so it needs a trigger or app-side check.
-- At least one `active` membership must have a role with `manage_members`. The last manager cannot leave, be removed, or be given a role without it. An organization can have any number of managers.
+- An organization can have any number of managers. The owner is the one person who can always manage it.
+
+> **Overruled (2026-11-10):** the rule that at least one `active` membership keeps a role with `manage_members` is replaced by the owner.
 
 ---
 
@@ -141,7 +148,7 @@ updated_at
 #### Constraints
 
 - `(organization_id, user_id)` is unique: one membership per user per organization.
-- The role must be a membership role (`is_membership_role`), and built-in or belonging to the same organization. `Educator` and `Student` are only allowed in educational organizations. These span tables, so they need a trigger or app-side check.
+- The role must be a membership role (`is_membership_role`), and built-in or belonging to the same organization. This spans tables, so it needs a trigger or app-side check.
 - `resource_role_id` uses `ON DELETE RESTRICT`, so a role cannot be deleted while members hold it.
 
 #### Relationships
@@ -186,7 +193,7 @@ created_at
 #### Behaviour
 
 - **Organization invite** (`classroom_id` null): accepting creates an `active` `ORGANIZATION_MEMBERSHIP` with `resource_role_id`.
-- **Classroom invite** (`classroom_id` set): adds a student to the class. The user must already have an `active` organization membership whose role has `submit_activity`. Accepting creates an `active` `CLASSROOM_MEMBERSHIP` with role `student`.
+- **Classroom invite** (`classroom_id` set): adds a student to the class. Only people who already have an `active` membership of the organization, with any role, can use it; it never joins anyone to the organization. Accepting creates a `CLASSROOM_MEMBERSHIP` with role `student`.
 - An invite is usable only while `revoked_at` is null, `expires_at` is null or in the future, and `use_count < max_uses` (when set). Anything else is rejected with an "expired or invalid invite" error. An organization invite also can't be used while the member limit is reached, which has its own error, because the code itself is fine.
 - Accepting never creates a duplicate membership; the unique constraints on both membership tables enforce this. Someone already active stays as they are and doesn't use up the invite. Someone who left or was removed gets their old membership back, with the invite's role.
 
@@ -195,9 +202,9 @@ created_at
 - `token` is random and unguessable, not derived from names or ids.
 - `resource_role_id` is required when `classroom_id` is null, and null when it is set. When set, it follows the same rules as a membership's role.
 - `classroom_id`, when set, must belong to `organization_id`.
-- Until classrooms exist, the table has no `classroom_id` column and `resource_role_id` is `NOT NULL`. The classroom migration adds the column, makes the role optional, and adds the check that ties the two together.
+- Classroom invites aren't built yet (Feature 8 Story 2), so the table has no `classroom_id` column and `resource_role_id` is `NOT NULL`. That story's migration adds the column, makes the role optional, and adds the check that ties the two together.
 - `token` is a 10-character code from an alphabet without `0`, `O`, `1`, and `I`, so it can be typed by hand. It is short enough to guess, so redeeming an invite must be rate limited.
-- The creator of an organization invite must be an active member whose role has `manage_members`. The creator of a classroom invite must be an educator of that classroom.
+- The creator of an organization invite must be an active member whose role has `manage_members`. The creator of a classroom invite must be an educator of that classroom, or a member whose role has `manage_classrooms`.
 
 #### Relationships
 
@@ -238,8 +245,8 @@ A new window reuses the row, so the table holds at most one row per account and 
 The model answers three separate questions:
 
 ```text
-WHO?                 ORGANIZATION_MEMBERSHIP (and CLASSROOM_MEMBERSHIP)
-WHERE?               GARDEN / GARDEN_BED / PLANTING, or a CLASSROOM_RESOURCE
+WHO?                 ORGANIZATION_MEMBERSHIP
+WHERE?               GARDEN (bed and planting overrides aren't built)
 WHAT CAN THEY DO?    RESOURCE_ROLE -> CAPABILITY
 ```
 
@@ -256,6 +263,7 @@ organization_id              optional -> ORGANIZATION (null = built-in)
 name
 description                  optional
 is_membership_role           true = can be a membership's role
+rank                         higher ranks manage lower ones
 
 created_by_user_id           optional -> PROFILE (null = built-in)
 created_at
@@ -267,22 +275,26 @@ Roles are **built-in** (seeded by the app, `organization_id` null) or **custom**
 #### Built-in Roles
 
 ```text
-Membership roles (is_membership_role = true)
-Manager       all garden capabilities, manage_members, manage_roles, manage_permissions
-Member        view
-Educator      Manager capabilities + manage_classrooms, create_activity,
-              manage_classroom_files, review_submissions            (educational only)
-Student       submit_activity                                        (educational only)
-
-Access presets (is_membership_role = false), for permission rows and classroom access
-Viewer        view
-Contributor   view, add_observation, add_milestone, add_harvest, upload_photo
+Rank  Role          Capabilities                                              Used in
+3     Manager       all garden capabilities, create_garden, manage_members,   every organization
+                    manage_organization, manage_roles, manage_permissions,
+                    manage_classrooms, teach_classes
+2     Contributor   view, create_bed, edit_bed, create_planting,              every organization
+                    edit_planting, add_observation, add_milestone,
+                    add_harvest, upload_photo, teach_classes
+1     Viewer        view                                                       every organization
 ```
 
-These are seed data, not schema, so they can change without a migration.
+These are seed data, not schema, so they can change without a migration. Roles are fixed: organizations don't edit them. Viewer and Contributor are also the levels that can be given on a single garden, along with no access.
 
-- A Student's own role grants no garden access. Students reach gardens only through their classrooms.
-- Member and Viewer currently grant the same capabilities. Member is what a person *is* in the organization; Viewer is a level a manager *assigns* on a specific resource.
+- Every kind of organization uses the same three roles. Being educational only turns classes on. In a class, a person is an educator or a student (see [Classroom Membership](#19-classroom-membership)); that's their place in the class, not a role.
+- `manage_classrooms` creates and deletes classes, chooses their educators, and gives them gardens. `teach_classes` lets someone be a class's educator, and see every class.
+- `create_activity`, `manage_classroom_files`, `review_submissions`, and `submit_activity` aren't held by any role. The classroom stories that use them decide who gets them. The owner holds them, like every capability.
+- You can only change, remove, or set garden access for people and roles below your rank, and only give roles up to it. The owner is above every rank.
+
+> **Overruled (2026-11-10):** the Member role is gone (its members became Contributors in standard organizations and Viewers in educational ones), and Viewer and Contributor became roles a member can hold. Custom roles, which an organization would define itself, are no longer planned. The `organization_id` column stays in case that changes.
+
+> **Overruled (2026-11-12):** educational organizations used Educator (rank 3), Student (rank 2), and Viewer. Migration `0025` moved Educators to Manager and Students to Viewer, in memberships, invites, and garden role overrides (where a garden had both a Student and a Viewer override, the Viewer one stayed), and removed both roles.
 
 #### Relationships
 
@@ -314,8 +326,8 @@ view                    manage_members          create_activity
 edit_garden             manage_roles            manage_classroom_files
 create_bed              manage_permissions      review_submissions
 edit_bed                manage_classrooms       submit_activity
-create_planting
-edit_planting
+create_planting         create_garden           teach_classes
+edit_planting           manage_organization
 add_observation
 add_milestone
 add_harvest
@@ -366,7 +378,7 @@ created_at                         created_at                         created_at
 PK (membership, garden_id)         PK (membership, garden_bed_id)     PK (membership, planting_id)
 ```
 
-`organization_membership_id` references `ORGANIZATION_MEMBERSHIP`, and `resource_role_id` references `RESOURCE_ROLE`. Any built-in or same-organization role can be assigned, including the Viewer and Contributor presets. Permission rows are never updated: giving the same membership a different role on the same resource replaces the row.
+`organization_membership_id` references `ORGANIZATION_MEMBERSHIP`, and `resource_role_id` references `RESOURCE_ROLE`. Any built-in or same-organization role can be assigned, including the Viewer and Contributor presets. On `GARDEN_PERMISSION`, `resource_role_id` can be null, meaning no access to that garden (migration `0027`). Giving the same membership a different role on the same resource replaces the row.
 
 #### Relationships
 
@@ -404,27 +416,47 @@ Garden A                    Contributor
     └── Carrots             Viewer (inherited)
 ```
 
+#### Garden Role Override
+
+Gives everyone holding a role different access on one garden. The app calls it the role's **default access** on that garden: it covers everyone with the role, including people who join later, unless they have their own `GARDEN_PERMISSION`.
+
+```text
+GARDEN_ROLE_OVERRIDE
+------------------------------
+garden_id          -> GARDEN
+resource_role_id   -> RESOURCE_ROLE (the role it applies to)
+access_role_id     optional -> RESOURCE_ROLE (Viewer or Contributor; null = no access)
+created_at
+
+PK (garden_id, resource_role_id)
+```
+
+Only `GARDEN_PERMISSION` and `GARDEN_ROLE_OVERRIDE` are built. `BED_PERMISSION` and `PLANTING_PERMISSION` stay in this document in case they're wanted later.
+
 #### Authorization Rule
 
 To decide which role a user has on a planting, bed, or garden:
 
 ```text
-0. Personal garden owned by the user      -> full control.
-1. PLANTING_PERMISSION for the planting.
-2. BED_PERMISSION for the bed.
-3. GARDEN_PERMISSION for the garden.
-4. The planting, or its bed, is a CLASSROOM_RESOURCE of an active classroom
-   where the user is an active student    -> the resource's role if set,
-                                             otherwise the classroom's student_role.
-5. The garden belongs to an organization
+0. Personal garden owned by the user, or a garden of an
+   organization the user owns             -> full control.
+1. PLANTING_PERMISSION for the planting.  (not built)
+2. BED_PERMISSION for the bed.            (not built)
+3. GARDEN_PERMISSION for the garden     -> that role, or no access.
+3a. GARDEN_ROLE_OVERRIDE for the garden and the user's role
+                                          -> that access role, or no access.
+4. The garden belongs to an organization
    the user actively belongs to           -> that membership's role.
-6. Otherwise deny.
+5. Otherwise deny.
 ```
+
+In every case, a garden marked `is_public` can also be viewed (only `view`) by anyone signed in. Public gardens are never listed for people without other access.
 
 The first step that matches wins, and the user then has that role's capabilities.
 
-- Step 4 covers only resources shared with the class: being a student does not open the organization's other gardens.
-- Educators need no classroom step, because their organization role already covers every organization garden (step 5).
+- Classes play no part: being in a class, or a class using a garden, never changes anyone's access. A student who should record in a class's garden needs a role, or an override, that allows it.
+
+> **Overruled (2026-11-12):** a step between 3a and 4 used to give a class's students access to the beds and plantings shared with it (`CLASSROOM_RESOURCE`, with a per-class `student_role`). Classes now only group people and gardens.
 
 ---
 
@@ -443,22 +475,22 @@ organization_id              optional -> ORGANIZATION
 
 name
 description                  optional
-
-grid_rows                    1 to 13, default 5
-grid_columns                 1 to 13, default 5
+is_public                    false by default
 
 created_by_user_id           -> PROFILE
 created_at
 updated_at
 ```
 
-**Constraints:** exactly one of `owner_user_id` and `organization_id` is set, and `grid_rows` and `grid_columns` are each between 1 and 13. The default of 5 only gives gardens made before the grid a size; the API requires a size when a garden is created.
+**Constraint:** exactly one of `owner_user_id` and `organization_id` is set.
 
-A garden's beds sit on a grid of `grid_rows` by `grid_columns`. The grid can grow at any time, but it can't shrink past a bed that has been placed on it (see [Garden Bed](#10-garden-bed)).
+Creating an organization garden takes the `create_garden` capability, because there is no garden yet to hold a garden capability. The owner of a personal garden has every garden capability on it.
 
-Creating an organization garden takes the `manage_members` capability, because there is no garden yet to hold a garden capability. The owner of a personal garden has every garden capability on it.
+Changing or deleting the garden itself takes `edit_garden`, following the [authorization rule](#authorization-rule) like everything else, so a garden override can give it or take it away.
 
-Changing or deleting the garden itself doesn't use capabilities. Only the owner of a personal garden, or an `active` member of the garden's organization whose role is the built-in Manager or Educator, may do it. A garden override doesn't give it or take it away, and a role an organization made for itself doesn't count, even one named Manager. Using what is inside a garden (viewing, adding and editing beds) follows the [authorization rule](#authorization-rule) as before.
+> **Overruled (2026-11-10):** editing and deleting a garden used to go by role name (Manager or Educator) and ignore overrides; creating one used to take `manage_members`.
+
+A public garden (`is_public`) can be viewed by anyone signed in who has its link or a bed's QR code. It is never listed for them. Gardens start private.
 
 Deleting a user or an organization that still owns gardens is blocked (`ON DELETE NO ACTION`). Its gardens must be deleted or transferred first, which an account or organization deletion flow will need to handle.
 
@@ -489,17 +521,17 @@ description                  optional
 
 qr_identifier                unique
 
-grid_row                     from 1
-grid_column                  from 1
+grid_rows                    1 to 13, default 5
+grid_columns                 1 to 13, default 5
 
 created_by_user_id           -> PROFILE
 created_at
 updated_at
 ```
 
-`grid_row` and `grid_column` are the cell the bed sits in on its garden's grid. Every bed has one, so both are required, and they start at 1. Two beds in one garden can't share a cell, but beds in different gardens can. A cell must also fall inside the garden's `grid_rows` by `grid_columns`. The database can't compare columns across two tables, so the API checks that when a bed is added or moved, and when the garden is resized.
+A bed's plantings sit on a grid of `grid_rows` by `grid_columns`, each between 1 and 13. The grid can grow at any time, but it can't shrink past an unfinished planting (see [Planting](#11-planting)). The API requires a size when a bed is made.
 
-Beds made before the cell was required were given the next free cell of their garden by migration `0012` (oldest first, left to right, then top to bottom), and their garden got more rows if it ran out of cells.
+> **Overruled (2026-11-10):** the grid used to be beds placed in cells of the garden's grid. It moved to plantings in cells of each bed's grid, because a bed is the space people plan crops in.
 
 Editing and deleting a bed both take `edit_bed`, because there is no separate delete capability. Deleting a bed removes everything under it.
 
@@ -532,11 +564,16 @@ garden_bed_id                -> GARDEN_BED
 
 crop_name
 variety                      optional
+crop_category                leafy_green | fruiting | root
+planting_method              seed | transplant
 
 planted_at
 
 initial_quantity
 initial_quantity_unit
+
+grid_row                     from 1
+grid_column                  from 1
 
 expected_harvest_at          optional
 expected_yield_quantity      optional
@@ -552,7 +589,9 @@ created_at
 updated_at
 ```
 
-`status` tracks the lifecycle independently of harvests. It starts as `active` unless another status is given. A planting stays `active` through any number of harvests; the user sets it to `completed`, with `ended_at`, when it is finished.
+`grid_row` and `grid_column` are the planting's cell in its bed's grid, counted from 1. Only unfinished plantings hold a cell: two that aren't `completed` can't share one in a bed (a partial unique index), while a completed planting keeps its cell as history and frees it for the next crop. A cell must also fall inside the bed's grid; the database can't compare across tables, so the API checks it when a planting is added, moved, or reopened, and when the bed is resized. Plantings made before the cell existed were placed by migration `0020`, in the order they were made.
+
+`status` tracks the lifecycle independently of harvests, and setting it to `completed` reaches the `crop_completed` stage. It starts as `active` unless another status is given. The API never sets `planned`: a planting records what was planted, so its date can't be in the future (see docs/api.md, Plantings). The enum value stays because removing one from a Postgres enum is a migration of its own. A planting stays `active` through any number of harvests; the user sets it to `completed`, with `ended_at`, when it is finished.
 
 The database enforces these rules:
 
@@ -561,6 +600,14 @@ The database enforces these rules:
 - `expected_yield_quantity` and `expected_yield_unit` are set together or both empty, and the quantity is greater than 0.
 
 A planting has one `variety`. Two varieties in the same bed are two plantings, which also keeps their harvests separate.
+
+`crop_category` and `planting_method` are chosen by the user when the planting is added, and decide which growth stages apply to it (see [Milestone](#14-milestone)). The category is picked, never guessed from `crop_name`, which is free text:
+
+- `leafy_green`: collards, kale, lettuce, spinach. Often harvested repeatedly without removing the plant.
+- `fruiting`: tomatoes, cucumbers, peppers, squash. Flower, fruit, and are harvested repeatedly.
+- `root`: carrots, radishes, beets, turnips. Harvested once, which ends the plant.
+
+`planting_method` is `seed` for a sown seed and `transplant` for an established seedling. The API requires both. Plantings made before they existed were given `fruiting` and `seed` by migration `0023`, which offer every stage, so nothing is hidden; they can be edited. Those values stay as the columns' defaults.
 
 ```text
 GARDEN_BED --- contains === PLANTING
@@ -587,6 +634,8 @@ recorded_by_user_id          -> PROFILE
 created_at
 updated_at
 ```
+
+`observed_at` is when the planting was looked at, which may be earlier than `created_at`. `recorded_by_user_id` is who recorded it. Deleting the planting deletes its observations.
 
 ```text
 PLANTING --- has === GROWTH_OBSERVATION
@@ -626,17 +675,25 @@ GROWTH_OBSERVATION --- has === OBSERVATION_MEASUREMENT
 
 An observation may be note-only or photo-only, so it is partial.
 
+The database enforces these rules:
+
+- `value` is 0 or more. A count or size can be 0 but not negative.
+- `metric_name` and `unit` are not empty or only whitespace.
+- Deleting the observation deletes its measurements.
+
 #### Units
 
-`metric_name` and `unit` are plain text, not enums, so custom metrics and units are allowed. A standard list of common metrics and units lives in the UI as suggestions. The same applies to `PLANTING.initial_quantity_unit`, `MILESTONE.target_unit`, and `ACTIVITY_REQUIREMENT.expected_unit`.
+`metric_name` and `unit` are plain text, not enums, so custom metrics and units are allowed. A standard list of common metrics and units lives in the UI as suggestions. The same applies to `PLANTING.initial_quantity_unit` and `ACTIVITY_REQUIREMENT.expected_unit`.
 
-Values are stored exactly as recorded and never rewritten. When charts, yield comparisons, and milestone checks combine values, standard units of the same kind are converted to a common unit at read time (e.g. mm and cm, g and kg, oz and lb). Custom units are only combined with the identical unit; values in incompatible units are rejected with an error rather than mixed.
+Values are stored exactly as recorded and never rewritten. When charts and yield comparisons combine values, standard units of the same kind are converted to a common unit at read time (e.g. mm and cm, g and kg, oz and lb). Custom units are only combined with the identical unit; values in incompatible units are rejected with an error rather than mixed.
 
 ---
 
 ### 14. Milestone
 
-A target or developmental stage for a planting, such as `Reach 30 cm`, `First flower`, or `Ready for harvest`.
+A growth stage a planting has reached, so students can recognize and celebrate its progress from planting through harvest. The stages are fixed, and each is reached at most once per planting.
+
+> **Overruled (2026-11-14):** milestones were user-defined targets (`Reach 30 cm`), reached automatically when an observation met them or missed when a target date passed. At the client's request they are now a fixed list of growth stages that people mark themselves, by observing the plant. Custom and measurable milestones are gone.
 
 ```text
 MILESTONE
@@ -644,31 +701,79 @@ MILESTONE
 id
 planting_id                  -> PLANTING
 
-name
-description                  optional
+stage                        planted | sprouted | true_leaves | growing | flowering |
+                             fruiting | first_harvest | continued_harvest | crop_completed
+reached_at
 
-metric_name                  optional
-target_value                 optional
-target_unit                  optional
-
-target_date                  optional
-
-status                       pending | reached | missed
-reached_at                   optional
-is_manually_completed
-
-created_by_user_id           -> PROFILE
+recorded_by_user_id          -> PROFILE
 created_at
-updated_at
 ```
 
-- `pending`: not yet reached. `reached`: reached, and `reached_at` is set. `missed`: `target_date` passed without being reached.
-- **Measurable milestone** (`metric_name`, `target_value`, and `target_unit` set, e.g. `height ≥ 30 cm`): a new observation that meets the target moves it to `reached` automatically.
-- **Manual milestone** (no target, e.g. `First flower`): the user marks it reached, and `is_manually_completed = true`.
+#### Stages
+
+In order, with the crop categories each applies to:
 
 ```text
-PLANTING --- has === MILESTONE
-           1     N
+Stage               leafy_green  fruiting  root   Reached
+planted             yes          yes       yes    automatically, when the planting is added
+sprouted            yes          yes       yes    by hand; seeds only, not transplants
+true_leaves         yes          yes       yes    by hand
+growing             yes          yes       yes    by hand
+flowering                        yes              by hand
+fruiting                         yes              by hand
+first_harvest       yes          yes       yes    automatically, with the first harvest
+continued_harvest   yes          yes              automatically, with the second harvest
+crop_completed      yes          yes       yes    automatically, when the planting is completed
+```
+
+- **By hand:** anyone with `add_milestone` marks the stage when they see it. Nothing is worked out from dates or measurements: noticing the stage is part of the lesson.
+- **No gaps:** a plant can't reach a stage without the ones before it, so marking a stage also marks the stages leading up to it that the planting hasn't reached, on the same date and by the same person. Stages that don't apply are left out, so a transplant marked `true_leaves` goes from `planted` straight to `true_leaves`.
+- **Unmarking** a stage marked by mistake deletes it and every later stage marked by hand, which keeps there being no gaps. Stages reached automatically stay.
+- **Order:** a stage's `reached_at` is no earlier than the stage before it that the planting reached, and no later than the one after it.
+- **Automatic stages follow their records** and can't be marked or unmarked by hand. `planted` is dated `planted_at` and moves with it. `crop_completed` is dated `ended_at`, and reopening the planting removes it. Completing a planting is never refused because of stage order.
+- **Harvest stages** follow the harvests: `first_harvest` is dated by the earliest harvest and `continued_harvest` by the second, each recorded by whoever recorded that harvest. Recording one earlier, re-dating one, or deleting one moves them, or removes them when there are fewer harvests. They never refuse a harvest because of stage order. A stage that moves keeps its milestone, so whoever has seen it isn't congratulated again.
+- `recorded_by_user_id` is who marked the stage, or whose action reached it automatically (who added the planting, recorded the harvest, or completed it).
+- Changing a planting's `crop_category` or `planting_method` is refused while it has a stage marked by hand that the new values don't allow (for example `flowering` on a change to `root`). Those stages are unmarked first. Harvest stages follow the new category instead: a change to `root` removes `continued_harvest`, and a change from `root` reaches it if the planting has a second harvest.
+- A planting's `planted_at` can't move to a day after its first harvest, as a harvest can't be recorded before the planting day.
+
+The congratulatory message for each stage lives in the app, not the database.
+
+The database enforces these rules:
+
+- A planting has each `stage` at most once (unique on `planting_id`, `stage`).
+- Deleting the planting deletes its milestones.
+
+Stage applicability and order involve the planting and its other milestones, so the API checks them.
+
+```text
+PLANTING --- reaches === MILESTONE
+           1         N
+```
+
+Every planting added through the API has at least `planted`. Migration `0024` gave existing plantings `planted`, dated `planted_at`, and completed ones `crop_completed`, dated `ended_at`, both credited to whoever added the planting.
+
+#### Milestone View
+
+Records that a person has seen a milestone's congratulatory message, so it pops up once for each person who can view the planting.
+
+```text
+MILESTONE_VIEW
+--------------------------------
+milestone_id                 -> MILESTONE
+user_id                      -> PROFILE
+seen_at
+
+primary key (milestone_id, user_id)
+```
+
+- When someone opens a planting with milestones they haven't seen, the app shows the message for the latest one and records all of them as seen. Someone who first opens a planting late in the season gets one message, not a stack of them.
+- The person who marks a stage sees its message right away, and it is recorded as seen for them.
+- Unmarking a stage deletes its views. Marking it again is a new milestone, so it pops up again.
+- Milestones the migration added have no views, so they pop up like any other. Plantings that existed then were test data.
+
+```text
+MILESTONE --- seen by --- MILESTONE_VIEW
+            1         N
 ```
 
 ---
@@ -703,7 +808,19 @@ created_at
 updated_at
 ```
 
-A harvest records only the amount collected. One-time crops (carrots) work the same way as repeat crops: record each harvest, then mark the planting `completed`.
+A harvest records only the amount collected. One-time crops (carrots) work the same way as repeat crops: record each harvest, then mark the planting `completed`. A `completed` planting can still be harvested, so the last pick can be recorded after it is marked finished.
+
+- `harvested_at` is a calendar day, stored at noon UTC like `PLANTING.planted_at`. It can't be after today or before the planting's day; the API checks this.
+- `destination` is free text, such as "Cafeteria" or "Donated". The app offers common destinations as suggestions.
+- `yield_quantity` and `yield_unit` follow [Units](#units): the value is stored exactly, and any unit is allowed.
+
+The database enforces these rules:
+
+- `yield_quantity` is greater than 0.
+- `yield_unit` is not empty or only whitespace.
+- Deleting the planting deletes its harvests.
+
+A planting's first harvest reaches its `first_harvest` stage, and its second reaches `continued_harvest` where that stage applies (see [Milestone](#14-milestone)). The milestone and the harvest are saved together.
 
 ```text
 PLANTING --- produces === HARVEST
@@ -755,9 +872,9 @@ created_at
 
 **Constraint:** exactly one of `planting_id`, `growth_observation_id`, and `harvest_id` is set. The uploader is `STORED_FILE.uploaded_by_user_id`.
 
-Only `planting_id` exists so far, and it is required. The other two, and this constraint, arrive with the growth observation and harvest tables.
+The database enforces that exactly one of the three is set. Deleting the observation or harvest deletes its photos.
 
-A stored file with no photo pointing at it is a pending upload. A photo's file is stored at `plantings/<planting_id>/<random id>.<extension>`, so a pending file can still be traced to its planting.
+A stored file with no photo pointing at it is a pending upload. A photo's file is stored at `plantings/<planting_id>/<random id>.<extension>`, so a pending file can still be traced to its planting. An observation's or harvest's photo is stored under its planting the same way, so deleting a planting, bed or garden finds every file to remove.
 
 ```text
 STORED_FILE --- backs === PHOTO
@@ -783,39 +900,39 @@ Classroom features sit on top of garden records. Students record real observatio
 
 ### 18. Classroom
 
-A single class, such as `Biology Period 2`, within one educational organization.
+A single class, such as `Biology Period 2`, within one educational organization. A class groups people (its educators and students) and the gardens it uses. It never gives anyone access to a garden: that still comes only from organization roles and garden overrides.
 
 ```text
 CLASSROOM
 --------------------------------
 id
 organization_id              -> ORGANIZATION
-student_role_id              -> RESOURCE_ROLE
 
 name
 section_label                optional, such as "Period 2"
+description                  optional
+color                        one of a fixed set of card colours, default green
 status                       active | archived
+archived_at                  optional, set exactly when status is archived
 
 created_by_user_id           -> PROFILE
 created_at
 updated_at
 ```
 
-`student_role_id` is the classroom's default access for students on its shared resources (typically `Contributor`). Each shared resource can override it (see [Classroom Resource](#20-classroom-resource)).
+- Ending a class archives it. An archived class keeps its members, gardens, activities, and submissions; students no longer see it. Deleting a class removes it and everything that belongs only to it (its memberships, its garden list, and later its activities and submissions). Garden records are never deleted with a class.
+- `color` is checked by the API against its list of colours, so a new colour needs no migration.
 
 #### Constraints
 
-- The organization must be `educational`.
+- The organization must be `educational`. This spans tables, so the API checks it.
 - The creator must be an active member whose role has `manage_classrooms`. The creator becomes the classroom's first educator.
-- `student_role_id` must be built-in or belong to the organization.
-- Classrooms are independent: one classroom's members, resources, activities, and files are not visible through another.
+- `status = archived` exactly when `archived_at` is set (a check constraint).
+- Classrooms are independent: one classroom's members, activities, and files are not visible through another.
 
 ```text
 ORGANIZATION --- has --- CLASSROOM
                1     N
-
-RESOURCE_ROLE --- default_for --- CLASSROOM
-                1             N
 ```
 
 ---
@@ -832,18 +949,18 @@ classroom_id                 -> CLASSROOM
 organization_membership_id   -> ORGANIZATION_MEMBERSHIP
 
 role                         educator | student
-status                       active | removed
-joined_at
 
 created_at
-updated_at
 ```
+
+- Removing someone from a class deletes the row. Removing someone from the organization, or their leaving, deletes all their classroom memberships, the same way their garden overrides are deleted.
+- Educator and student are places in a class, not organization roles. What an educator may do is decided by the API, from this row and the member's organization role.
 
 #### Constraints
 
-- `(classroom_id, organization_membership_id)` is unique: no duplicate class membership.
-- The organization membership must belong to the classroom's organization, and must be `active` for the classroom membership to grant anything.
-- An `educator` needs an organization role with `manage_classrooms`. A `student` needs one with `submit_activity`.
+- `(classroom_id, organization_membership_id)` is unique: no duplicate class membership, and nobody is both an educator and a student of one class.
+- The organization membership must belong to the classroom's organization, and must be `active` for the classroom membership to count.
+- An `educator` needs an organization role with `teach_classes` (Manager or Contributor). This is checked when they're added, and again on every request, so someone moved to Viewer stops acting as an educator at once. A `student` can hold any role.
 
 ```text
 CLASSROOM --- has === CLASSROOM_MEMBERSHIP
@@ -855,61 +972,51 @@ ORGANIZATION_MEMBERSHIP --- has === CLASSROOM_MEMBERSHIP
 
 ---
 
-### 20. Classroom Resource
+### 20. Classroom Garden
 
-Makes a garden bed or planting available to a classroom.
+A garden of the organization that a classroom uses. It's a grouping: it shows the class where its work happens, and changes nobody's access.
 
 ```text
-CLASSROOM_RESOURCE
+CLASSROOM_GARDEN
 --------------------------------
-id
 classroom_id                 -> CLASSROOM
-
-garden_bed_id                optional -> GARDEN_BED
-planting_id                  optional -> PLANTING
-
-resource_role_id             optional -> RESOURCE_ROLE (null = classroom's student_role)
+garden_id                    -> GARDEN
 
 added_by_user_id             -> PROFILE
 created_at
+
+primary key (classroom_id, garden_id)
 ```
 
 #### Constraints
 
-- Exactly one of `garden_bed_id` and `planting_id` is set. Which one is set tells you the kind of resource.
-- The same bed or planting is shared with a given classroom at most once.
-- The resource's garden must belong to the classroom's organization. Personal gardens cannot be shared with a class.
-- `added_by_user_id` must be an active educator of the classroom.
-- `resource_role_id`, when set, must be built-in or belong to the organization.
-
-Sharing grants the classroom's students access through step 4 of the [authorization rule](#authorization-rule). Sharing a bed covers every planting in it. No permission rows are created, so students joining or leaving the class need no extra bookkeeping.
+- The garden must belong to the classroom's organization. Personal gardens can't be used by a class.
+- `added_by_user_id` must be an active member whose role has `manage_classrooms`.
+- Classes use whole gardens, never single beds or plantings, because access is decided per garden.
 
 ```text
-CLASSROOM --- shares === CLASSROOM_RESOURCE
-            1        N
+CLASSROOM --- uses === CLASSROOM_GARDEN
+            1      N
 
-GARDEN_BED --- shared_via --- CLASSROOM_RESOURCE
-             1            N
-
-PLANTING --- shared_via --- CLASSROOM_RESOURCE
-           1            N
-
-RESOURCE_ROLE --- overrides_for --- CLASSROOM_RESOURCE
-                1               N
+GARDEN --- used_by --- CLASSROOM_GARDEN
+         1         N
 ```
+
+> **Overruled (2026-11-12):** this replaces `CLASSROOM_RESOURCE`, which shared single beds or plantings with a class and gave its students access to them, with a `student_role` on the classroom and an optional role per resource.
 
 ---
 
 ### 21. Classroom Activity
 
-An activity created by an educator, optionally about one shared bed or planting.
+An activity created by an educator, optionally about one bed or planting in one of the class's gardens. Its columns are settled when activities are built (Feature 8 Story 4).
 
 ```text
 CLASSROOM_ACTIVITY
 --------------------------------
 id
 classroom_id                 -> CLASSROOM
-classroom_resource_id        optional -> CLASSROOM_RESOURCE
+garden_bed_id                optional -> GARDEN_BED
+planting_id                  optional -> PLANTING
 
 title
 instructions
@@ -928,14 +1035,14 @@ updated_at
 
 - `is_assigned_to_whole_class`: every active student in the class is assigned, including students who join later. Otherwise the educator picks students individually.
 - `allows_resubmission`: students may submit new versions until the activity is `closed`. Otherwise a student can resubmit only when an educator grants it (see [Activity Assignment](#23-activity-assignment)).
-- **Constraint:** `classroom_resource_id`, when set, belongs to the same classroom.
+- **Constraint:** at most one of `garden_bed_id` and `planting_id` is set, and it must be in one of the class's gardens.
 
 ```text
 CLASSROOM --- has === CLASSROOM_ACTIVITY
             1     N
 
-CLASSROOM_RESOURCE --- used_by --- CLASSROOM_ACTIVITY
-                     1         N
+GARDEN_BED / PLANTING --- referenced_by --- CLASSROOM_ACTIVITY
+                        1               N
 ```
 
 ---
@@ -1035,7 +1142,7 @@ updated_at
 #### Constraints
 
 - `(activity_assignment_id, version)` is unique.
-- `planting_id` is required when a version is created. The planting must be a classroom resource of the activity's classroom, or be in a bed that is.
+- `planting_id` is required when a version is created. The planting must be in one of the activity's classroom's gardens.
 
 ```text
 ACTIVITY_ASSIGNMENT --- has --- ACTIVITY_SUBMISSION
@@ -1133,12 +1240,12 @@ STORED_FILE --- backs === CLASSROOM_FILE
 
 ## Lifecycle and Deletion
 
-- Deleting a garden or bed requires confirmation and removes everything under it: beds, plantings, observations, measurements, milestones, harvests, photos, and any classroom sharing of those resources (`ON DELETE CASCADE`). The photos' files are removed from Storage by the application.
-- Classroom submissions survive the deletion of the garden records they used. `ACTIVITY_SUBMISSION.planting_id` and `CLASSROOM_ACTIVITY.classroom_resource_id` become null (`ON DELETE SET NULL`), and the deleted observations drop out of `SUBMISSION_OBSERVATION`. Submission status, timestamps, and `SUBMISSION_EVIDENCE` files are kept.
+- Deleting a garden or bed requires confirmation and removes everything under it: beds, plantings, observations, measurements, milestones, harvests, photos, and a deleted garden's place on any class (`ON DELETE CASCADE`). The photos' files are removed from Storage by the application.
+- Classroom submissions survive the deletion of the garden records they used. `ACTIVITY_SUBMISSION.planting_id` and `CLASSROOM_ACTIVITY`'s bed or planting become null (`ON DELETE SET NULL`), and the deleted observations drop out of `SUBMISSION_OBSERVATION`. Submission status, timestamps, and `SUBMISSION_EVIDENCE` files are kept.
 - A `completed` planting is read-only for students. Educators and managers can still edit it.
-- An `archived` classroom keeps its activities, submissions, and shared resources, but no longer grants access through step 4 of the authorization rule.
+- An `archived` classroom keeps its members, gardens, activities, and submissions. Students no longer see it.
 - Removing a membership (`status = removed`) keeps the user's past records; their `*_user_id` references remain.
-- Removing an organization membership also ends access through every classroom membership that points at it, because step 4 requires both to be active.
+- Removing an organization membership, or leaving, deletes every classroom membership that points at it.
 
 ---
 

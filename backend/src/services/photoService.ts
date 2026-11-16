@@ -8,7 +8,7 @@ import {
   plantingFolder,
   removePhotoFiles,
 } from "../lib/photoStorage.js";
-import { inTransaction } from "../repositories/executor.js";
+import { inTransaction, type Executor } from "../repositories/executor.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
 import {
   findPhotoDetails,
@@ -64,34 +64,33 @@ export async function startPhotoUpload(
   });
 }
 
-// Step 3 of adding a photo, after the file is uploaded: checks the file is what was promised and
-// attaches it. A file that isn't is removed, so it can't be used or take up space.
-export async function attachPhoto(
-  userId: string,
-  plantingId: string,
-  input: { storedFileId: string; caption?: string },
-) {
-  const file = await inTransaction(async (tx) => {
-    await requirePlantingCapability(tx, {
-      plantingId,
-      userId,
-      capability: "upload_photo",
-      denied: UPLOAD_DENIED,
-    });
-    const found = await findStoredFile(tx, input.storedFileId);
-    if (
-      !found ||
-      found.uploadedByUserId !== userId ||
-      !found.storageObjectKey.startsWith(plantingFolder(plantingId))
-    ) {
-      throw httpError(404, UPLOAD_NOT_FOUND);
-    }
-    if (await storedFileHasPhoto(tx, found.id)) {
-      throw httpError(409, "This photo has already been added.");
-    }
-    return found;
-  });
+export const PHOTO_ALREADY_ADDED = "This photo has already been added.";
 
+type PendingFile = NonNullable<Awaited<ReturnType<typeof findStoredFile>>>;
+
+// A pending upload this person may attach to this planting, or one of its observations. Only the
+// person who started an upload can use it, and only for the planting it was started for; anyone
+// else is told it doesn't exist. The caller has already checked the person may add photos.
+export async function findAttachableFile(
+  tx: Executor,
+  request: { userId: string; plantingId: string; storedFileId: string },
+) {
+  const found = await findStoredFile(tx, request.storedFileId);
+  if (
+    !found ||
+    found.uploadedByUserId !== request.userId ||
+    !found.storageObjectKey.startsWith(plantingFolder(request.plantingId))
+  ) {
+    throw httpError(404, UPLOAD_NOT_FOUND);
+  }
+  if (await storedFileHasPhoto(tx, found.id)) throw httpError(409, PHOTO_ALREADY_ADDED);
+  return found;
+}
+
+// Checks the file has arrived in Storage and is what was promised. Called outside a transaction,
+// since it asks Storage. A file that isn't what was promised is removed, so it can't be used or take
+// up space.
+export async function requireUploadedAsPromised(file: PendingFile) {
   const uploaded = await findUploadedPhoto(file.storageObjectKey);
   if (!uploaded) throw httpError(409, "The photo hasn't finished uploading.");
 
@@ -104,6 +103,36 @@ export async function attachPhoto(
     await inTransaction((tx) => removeStoredFiles(tx, [file.id]));
     throw httpError(400, "The uploaded file doesn't match the photo's details.");
   }
+}
+
+// Swaps where each photo's file is stored for a new link to view it. Links aren't kept, so a client
+// asks again once one has expired. A file Storage can't find gets a null url.
+export async function withViewUrls<T extends { storageObjectKey: string }>(photos: T[]) {
+  const urls = await createPhotoViewUrls(photos.map((item) => item.storageObjectKey));
+  return photos.map(({ storageObjectKey, ...item }) => ({
+    ...item,
+    url: urls.get(storageObjectKey) ?? null,
+  }));
+}
+
+// Step 3 of adding a photo, after the file is uploaded: checks the file is what was promised and
+// attaches it.
+export async function attachPhoto(
+  userId: string,
+  plantingId: string,
+  input: { storedFileId: string; caption?: string },
+) {
+  const file = await inTransaction(async (tx) => {
+    await requirePlantingCapability(tx, {
+      plantingId,
+      userId,
+      capability: "upload_photo",
+      denied: UPLOAD_DENIED,
+    });
+    return findAttachableFile(tx, { userId, plantingId, storedFileId: input.storedFileId });
+  });
+
+  await requireUploadedAsPromised(file);
 
   return inTransaction(async (tx) => {
     const created = await insertPhoto(tx, {
@@ -111,7 +140,7 @@ export async function attachPhoto(
       plantingId,
       caption: input.caption,
     });
-    if (!created) throw httpError(409, "This photo has already been added.");
+    if (!created) throw httpError(409, PHOTO_ALREADY_ADDED);
     return created;
   });
 }
@@ -132,14 +161,7 @@ export async function listPhotos(
     });
     return listPhotosOfPlanting(tx, plantingId, page);
   });
-  const urls = await createPhotoViewUrls(found.items.map((item) => item.storageObjectKey));
-  return {
-    items: found.items.map(({ storageObjectKey, ...item }) => ({
-      ...item,
-      url: urls.get(storageObjectKey) ?? null,
-    })),
-    next: found.next,
-  };
+  return { items: await withViewUrls(found.items), next: found.next };
 }
 
 // Whoever can edit plantings may delete a photo, and so may the person who added it, since a role

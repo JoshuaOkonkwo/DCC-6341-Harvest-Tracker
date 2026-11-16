@@ -10,11 +10,13 @@ type CropFieldProps = {
   onChangeText: (text: string) => void;
   error?: string;
   maxLength?: number;
+  // Moves on to the next field when Return (Next) is pressed.
+  onNext?: () => void;
 };
 
 // The crop, typed freely, with common crops suggested under it as it's typed. Tapping a
 // suggestion fills the field.
-export function CropField({ value, onChangeText, error, maxLength }: CropFieldProps) {
+export function CropField({ value, onChangeText, error, maxLength, onNext }: CropFieldProps) {
   const suggestions = cropSuggestions(value);
 
   return (
@@ -27,6 +29,7 @@ export function CropField({ value, onChangeText, error, maxLength }: CropFieldPr
         value={value}
         onChangeText={onChangeText}
         error={error}
+        onNext={onNext}
       />
       {suggestions.length > 0 ? (
         <View style={styles.suggestions}>

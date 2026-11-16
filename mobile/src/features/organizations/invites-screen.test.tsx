@@ -15,9 +15,30 @@ const createInvite = jest.mocked(api.createInvite);
 const revokeInvite = jest.mocked(api.revokeInvite);
 
 const roles: Role[] = [
-  { id: "role-manager", name: "Manager", description: "Full control", kind: "membership" },
-  { id: "role-member", name: "Member", description: "Can view", kind: "membership" },
-  { id: "role-viewer", name: "Viewer", description: "Only view", kind: "access" },
+  {
+    id: "role-manager",
+    name: "Manager",
+    description: "Full control",
+    membership: true,
+    accessLevel: false,
+    assignable: true,
+  },
+  {
+    id: "role-member",
+    name: "Member",
+    description: "Can view",
+    membership: true,
+    accessLevel: false,
+    assignable: true,
+  },
+  {
+    id: "role-viewer",
+    name: "Viewer",
+    description: "Only view",
+    membership: false,
+    accessLevel: true,
+    assignable: true,
+  },
 ];
 
 function invite(overrides: Partial<Invite> = {}): Invite {
@@ -173,15 +194,13 @@ describe("InvitesScreen: creating an invite", () => {
 
   it("shows the server's reason when the invite is refused", async () => {
     createInvite.mockRejectedValue(
-      new ApiError(400, "The Educator role isn't available in this kind of organization."),
+      new ApiError(403, "You can only give roles at or below your own."),
     );
     await showScreen();
 
     await fireEvent.press(screen.getByRole("button", { name: "Create invite" }));
 
-    expect(
-      await screen.findByText("The Educator role isn't available in this kind of organization."),
-    ).toBeTruthy();
+    expect(await screen.findByText("You can only give roles at or below your own.")).toBeTruthy();
     expect(screen.queryByText("Invite created")).toBeNull();
   });
 });

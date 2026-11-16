@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
 import {
   capability,
   organization,
@@ -26,6 +26,7 @@ export async function listMembers(
       lastName: profile.lastName,
       roleId: resourceRole.id,
       roleName: resourceRole.name,
+      roleRank: resourceRole.rank,
       status: organizationMembership.status,
       joinedAt: organizationMembership.joinedAt,
       createdAt: organizationMembership.createdAt,
@@ -60,6 +61,7 @@ const membershipWithRole = {
   status: organizationMembership.status,
   roleId: resourceRole.id,
   roleName: resourceRole.name,
+  roleRank: resourceRole.rank,
 };
 
 export async function findMembershipByUser(
@@ -78,29 +80,6 @@ export async function findMembershipByUser(
       ),
     );
   return membership;
-}
-
-// Whether the user is an active member whose role is the built-in Manager or Educator. A role an
-// organization made for itself doesn't count, even when it is named "Manager".
-export async function isActiveManagerOrEducator(
-  executor: Executor,
-  organizationId: string,
-  userId: string,
-) {
-  const [found] = await executor
-    .select({ id: organizationMembership.id })
-    .from(organizationMembership)
-    .innerJoin(resourceRole, eq(resourceRole.id, organizationMembership.resourceRoleId))
-    .where(
-      and(
-        eq(organizationMembership.organizationId, organizationId),
-        eq(organizationMembership.userId, userId),
-        eq(organizationMembership.status, "active"),
-        isNull(resourceRole.organizationId),
-        inArray(resourceRole.name, ["Manager", "Educator"]),
-      ),
-    );
-  return found !== undefined;
 }
 
 // Scoped to the organization, so a membership id from another organization finds nothing.
@@ -197,6 +176,7 @@ export async function findOrganizationSettings(executor: Executor, organizationI
       id: organization.id,
       organizationType: organization.organizationType,
       memberLimit: organization.memberLimit,
+      ownerUserId: organization.ownerUserId,
     })
     .from(organization)
     .where(eq(organization.id, organizationId));
@@ -213,6 +193,7 @@ export async function lockOrganization(executor: Executor, organizationId: strin
       id: organization.id,
       organizationType: organization.organizationType,
       memberLimit: organization.memberLimit,
+      ownerUserId: organization.ownerUserId,
     })
     .from(organization)
     .where(eq(organization.id, organizationId))
@@ -273,3 +254,14 @@ export async function findMembershipOrganizationId(executor: Executor, membershi
 
 export type Membership = NonNullable<Awaited<ReturnType<typeof findMembershipById>>>;
 export type LockedOrganization = NonNullable<Awaited<ReturnType<typeof lockOrganization>>>;
+
+export async function setOrganizationOwner(
+  executor: Executor,
+  organizationId: string,
+  ownerUserId: string,
+) {
+  await executor
+    .update(organization)
+    .set({ ownerUserId })
+    .where(eq(organization.id, organizationId));
+}

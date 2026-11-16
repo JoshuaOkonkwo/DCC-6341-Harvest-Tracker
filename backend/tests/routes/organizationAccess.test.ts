@@ -15,6 +15,10 @@ const services = vi.hoisted(() => ({
   lookUpOrganizationInvite: vi.fn(),
   redeemOrganizationInvite: vi.fn(),
   leaveOrganization: vi.fn(),
+  transferOwnership: vi.fn(),
+  listGardenRoleAccess: vi.fn(),
+  setGardenRoleAccess: vi.fn(),
+  removeGardenRoleAccess: vi.fn(),
   listGardenOverrides: vi.fn(),
   setGardenOverride: vi.fn(),
   removeGardenOverride: vi.fn(),
@@ -27,6 +31,7 @@ vi.mock("../../src/services/organizationMemberService.js", () => ({
   removeMember: services.removeMember,
   reinstateMember: services.reinstateMember,
   leaveOrganization: services.leaveOrganization,
+  transferOwnership: services.transferOwnership,
 }));
 vi.mock("../../src/services/organizationInviteService.js", () => ({
   createOrganizationInvite: services.createOrganizationInvite,
@@ -42,6 +47,9 @@ vi.mock("../../src/services/gardenPermissionService.js", () => ({
   listGardenOverrides: services.listGardenOverrides,
   setGardenOverride: services.setGardenOverride,
   removeGardenOverride: services.removeGardenOverride,
+  listGardenRoleAccess: services.listGardenRoleAccess,
+  setGardenRoleAccess: services.setGardenRoleAccess,
+  removeGardenRoleAccess: services.removeGardenRoleAccess,
 }));
 
 import organizationAccessRouter from "../../src/routes/organizationAccess.js";
@@ -156,14 +164,14 @@ describe("GET /organizations/:organizationId/members", () => {
 
 describe("PATCH /organization-members/:membershipId", () => {
   it("changes a member's role", async () => {
-    services.changeMemberRole.mockResolvedValue({ id: MEMBERSHIP, roleName: "Educator" });
+    services.changeMemberRole.mockResolvedValue({ id: MEMBERSHIP, roleName: "Contributor" });
 
     const res = await request(makeApp("u1"))
       .patch(`/api/v1/organization-members/${MEMBERSHIP}`)
       .send({ roleId: ROLE });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id: MEMBERSHIP, roleName: "Educator" });
+    expect(res.body).toEqual({ id: MEMBERSHIP, roleName: "Contributor" });
     expect(services.changeMemberRole).toHaveBeenCalledWith("u1", MEMBERSHIP, ROLE);
   });
 
@@ -320,6 +328,17 @@ describe("garden permissions", () => {
     expect(services.setGardenOverride).toHaveBeenCalledWith("u1", GARDEN, MEMBERSHIP, ROLE);
   });
 
+  it("PUT takes a null role, for no access", async () => {
+    services.setGardenOverride.mockResolvedValue({ membershipId: MEMBERSHIP, roleName: null });
+
+    const res = await request(makeApp("u1"))
+      .put(`/api/v1/gardens/${GARDEN}/permissions/${MEMBERSHIP}`)
+      .send({ roleId: null });
+
+    expect(res.status).toBe(200);
+    expect(services.setGardenOverride).toHaveBeenCalledWith("u1", GARDEN, MEMBERSHIP, null);
+  });
+
   it.each([
     ["no role", {}],
     ["a role id that isn't a uuid", { roleId: "Viewer" }],
@@ -357,14 +376,14 @@ describe("garden permissions", () => {
 describe("GET /organizations/:organizationId/roles", () => {
   it("lists the roles that can be chosen", async () => {
     services.listOrganizationRoles.mockResolvedValue([
-      { id: ROLE, name: "Member", description: "Can view", kind: "membership" },
+      { id: ROLE, name: "Viewer", description: "Can view", kind: "membership" },
     ]);
 
     const res = await request(makeApp("u1")).get(`/api/v1/organizations/${ORG}/roles`);
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      items: [{ id: ROLE, name: "Member", description: "Can view", kind: "membership" }],
+      items: [{ id: ROLE, name: "Viewer", description: "Can view", kind: "membership" }],
       nextCursor: null,
     });
     expect(services.listOrganizationRoles).toHaveBeenCalledWith("u1", ORG);
@@ -474,5 +493,77 @@ describe("joining and leaving", () => {
 
     expect(res.status).toBe(400);
     expect(services.leaveOrganization).not.toHaveBeenCalled();
+  });
+});
+
+describe("ownership and garden access by role", () => {
+  const USER = "66666666-6666-4666-8666-666666666666";
+
+  it("transfers ownership to a member", async () => {
+    services.transferOwnership.mockResolvedValue({ id: MEMBERSHIP, roleName: "Manager" });
+
+    const res = await request(makeApp(USER))
+      .post(`/api/v1/organizations/${ORG}/transfer-ownership`)
+      .send({ membershipId: MEMBERSHIP });
+
+    expect(res.status).toBe(200);
+    expect(services.transferOwnership).toHaveBeenCalledWith(USER, ORG, MEMBERSHIP);
+  });
+
+  it.each([
+    ["no member", {}],
+    ["a member id that isn't a uuid", { membershipId: "nope" }],
+    ["an unknown field", { membershipId: MEMBERSHIP, roleId: ROLE }],
+  ])("refuses a transfer with %s", async (_name, body) => {
+    const res = await request(makeApp(USER))
+      .post(`/api/v1/organizations/${ORG}/transfer-ownership`)
+      .send(body);
+
+    expect(res.status).toBe(400);
+    expect(services.transferOwnership).not.toHaveBeenCalled();
+  });
+
+  it("lists what each role gets on a garden, in one page", async () => {
+    const access = [{ roleId: ROLE, roleName: "Viewer", override: null, canChange: true }];
+    services.listGardenRoleAccess.mockResolvedValue(access);
+
+    const res = await request(makeApp(USER)).get(`/api/v1/gardens/${GARDEN}/role-access`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ items: access, nextCursor: null });
+  });
+
+  it("sets a role's access on a garden, with null for no access", async () => {
+    services.setGardenRoleAccess.mockResolvedValue({ roleId: ROLE });
+
+    const res = await request(makeApp(USER))
+      .put(`/api/v1/gardens/${GARDEN}/role-access/${ROLE}`)
+      .send({ accessRoleId: null });
+
+    expect(res.status).toBe(200);
+    expect(services.setGardenRoleAccess).toHaveBeenCalledWith(USER, GARDEN, ROLE, null);
+  });
+
+  it.each([
+    ["nothing", {}],
+    ["an access role that isn't a uuid", { accessRoleId: "Viewer" }],
+  ])("refuses setting a role's access with %s", async (_name, body) => {
+    const res = await request(makeApp(USER))
+      .put(`/api/v1/gardens/${GARDEN}/role-access/${ROLE}`)
+      .send(body);
+
+    expect(res.status).toBe(400);
+    expect(services.setGardenRoleAccess).not.toHaveBeenCalled();
+  });
+
+  it("removes a role's override on a garden", async () => {
+    services.removeGardenRoleAccess.mockResolvedValue(undefined);
+
+    const res = await request(makeApp(USER)).delete(
+      `/api/v1/gardens/${GARDEN}/role-access/${ROLE}`,
+    );
+
+    expect(res.status).toBe(204);
+    expect(services.removeGardenRoleAccess).toHaveBeenCalledWith(USER, GARDEN, ROLE);
   });
 });

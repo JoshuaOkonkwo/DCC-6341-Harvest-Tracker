@@ -4,14 +4,14 @@ import { eq } from "drizzle-orm";
 import { garden, organization, planting } from "../../src/db/schema/index.js";
 import { getDashboardSummary } from "../../src/services/dashboardService.js";
 import { createFixtures } from "./support/fixtures.js";
-import { addBed } from "./support/beds.js";
+import { addBed, nextCell } from "./support/beds.js";
 const fixtures = createFixtures();
 afterEach(() => fixtures.cleanup());
 it("gates cards on personal gardens and counts only active community members", async () => {
   const caller = await fixtures.user();
   const { organization } = await fixtures.organizationWithManager(caller);
-  await fixtures.member(organization.id, await fixtures.user(), "Member", "invited");
-  await fixtures.member(organization.id, await fixtures.user(), "Member", "removed");
+  await fixtures.member(organization.id, await fixtures.user(), "Viewer", "invited");
+  await fixtures.member(organization.id, await fixtures.user(), "Viewer", "removed");
   await fixtures.member(organization.id, await fixtures.user());
   await fixtures.organizationGarden(organization.id, caller);
   expect(await getDashboardSummary(caller, "UTC")).toMatchObject({
@@ -52,6 +52,7 @@ async function plant(
   await db.insert(planting).values(
     statuses.map((status) => ({
       gardenBedId: bed.id,
+      ...nextCell(bed.id),
       cropName: "Basil",
       plantedAt: new Date(),
       initialQuantity: "10",
@@ -102,7 +103,7 @@ it("does not expose organizations through invited, removed or absent memberships
   await personal(caller);
   for (const status of ["invited", "removed"] as const) {
     const { organization } = await fixtures.organizationWithManager(owner);
-    await fixtures.member(organization.id, caller, "Member", status);
+    await fixtures.member(organization.id, caller, "Viewer", status);
   }
   await fixtures.organizationWithManager(owner);
   expect((await getDashboardSummary(caller, "UTC")).community).toBeNull();
@@ -126,14 +127,14 @@ it("selects only active organizations by name, then id, and scopes their aggrega
   await fixtures.organizationGarden(otherOrganization.id, owner);
   await fixtures.organizationGarden(otherOrganization.id, owner);
   await fixtures.member(otherOrganization.id, await fixtures.user());
-  await fixtures.member(expected.id, await fixtures.user(), "Member", "invited");
-  await fixtures.member(expected.id, await fixtures.user(), "Member", "removed");
+  await fixtures.member(expected.id, await fixtures.user(), "Viewer", "invited");
+  await fixtures.member(expected.id, await fixtures.user(), "Viewer", "removed");
   const excluded = await fixtures.organizationWithManager(owner);
   await db
     .update(organization)
     .set({ name: "Aardvark" })
     .where(eq(organization.id, excluded.organization.id));
-  await fixtures.member(excluded.organization.id, caller, "Member", "removed");
+  await fixtures.member(excluded.organization.id, caller, "Viewer", "removed");
   expect((await getDashboardSummary(caller, "UTC")).community).toEqual({
     id: expected.id,
     name: "Alpha",

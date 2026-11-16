@@ -14,7 +14,7 @@ import {
   listPhotos,
   startPhotoUpload,
 } from "../../src/services/photoService.js";
-import { addBed } from "./support/beds.js";
+import { addBed, nextCell } from "./support/beds.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 
@@ -63,6 +63,7 @@ async function addPlanting(bedId: string, userId: string) {
     .insert(planting)
     .values({
       gardenBedId: bedId,
+      ...nextCell(bedId),
       cropName: "Tomato",
       plantedAt: new Date("2026-03-15T12:00:00Z"),
       initialQuantity: "6",
@@ -83,20 +84,20 @@ async function personalSetup() {
   return { ownerId, bed, plantingRow: await addPlanting(bed.id, ownerId) };
 }
 
-// An educational organization with one person in each of these roles.
+// An organization with one person in each of these roles. The garden is hidden from Contributors,
+// so noAccess is a member who can't see it.
 async function organizationSetup() {
   const managerId = await fixtures.user("Maya", "Lopez");
-  const { organization } = await fixtures.organizationWithManager(managerId, {
-    organizationType: "educational",
-  });
+  const { organization } = await fixtures.organizationWithManager(managerId);
   const member = await fixtures.user("Sam", "Chen");
-  const student = await fixtures.user("Stu", "Dent");
+  const noAccess = await fixtures.user("Stu", "Dent");
   const outsider = await fixtures.user("Sue", "Stranger");
   const contributor = await fixtures.user("Priya", "Nair");
-  await fixtures.member(organization.id, member, "Member");
-  await fixtures.member(organization.id, student, "Student");
-  const contributorMembership = await fixtures.member(organization.id, contributor, "Member");
+  await fixtures.member(organization.id, member, "Viewer");
+  await fixtures.member(organization.id, noAccess, "Contributor");
+  const contributorMembership = await fixtures.member(organization.id, contributor, "Viewer");
   const garden = await fixtures.organizationGarden(organization.id, managerId);
+  await fixtures.hideGardenFromRole(garden.id, "Contributor");
   await setGardenPermission(db, organization.id, {
     organizationMembershipId: contributorMembership.id,
     gardenId: garden.id,
@@ -104,7 +105,7 @@ async function organizationSetup() {
   });
   const bed = await addBed(managerId, garden.id, { name: "Bed A" });
   const plantingRow = await addPlanting(bed.id, managerId);
-  return { managerId, member, student, outsider, contributor, bed, plantingRow };
+  return { managerId, member, noAccess, outsider, contributor, bed, plantingRow };
 }
 
 const PNG_DETAILS = {
@@ -253,7 +254,7 @@ describe("adding a photo", () => {
   });
 
   it("follows the caller's capabilities on the planting's garden", async () => {
-    const { managerId, member, student, outsider, contributor, plantingRow } =
+    const { managerId, member, noAccess, outsider, contributor, plantingRow } =
       await organizationSetup();
 
     const allowed = await Promise.all([
@@ -262,7 +263,7 @@ describe("adding a photo", () => {
     ]);
     const statuses = await Promise.all([
       errorStatus(startPhotoUpload(member, plantingRow.id, PNG_DETAILS)),
-      errorStatus(startPhotoUpload(student, plantingRow.id, PNG_DETAILS)),
+      errorStatus(startPhotoUpload(noAccess, plantingRow.id, PNG_DETAILS)),
       errorStatus(startPhotoUpload(outsider, plantingRow.id, PNG_DETAILS)),
       errorStatus(startPhotoUpload(outsider, MISSING_ID, PNG_DETAILS)),
     ]);
@@ -313,12 +314,12 @@ describe("listPhotos", () => {
   });
 
   it("shows photos to anyone with view, and no one else", async () => {
-    const { managerId, member, student, outsider, plantingRow } = await organizationSetup();
+    const { managerId, member, noAccess, outsider, plantingRow } = await organizationSetup();
     await addPhoto(managerId, plantingRow.id);
 
     const seen = await listPhotos(member, plantingRow.id, PAGE);
     const statuses = await Promise.all([
-      errorStatus(listPhotos(student, plantingRow.id, PAGE)),
+      errorStatus(listPhotos(noAccess, plantingRow.id, PAGE)),
       errorStatus(listPhotos(outsider, plantingRow.id, PAGE)),
     ]);
 
@@ -350,15 +351,15 @@ describe("deletePhoto", () => {
     expect(await fileExists(objectKey)).toBe(false);
   });
 
-  it("lets a contributor delete their own photo, but not someone else's", async () => {
+  it("lets a Contributor delete any photo, since they can edit plantings", async () => {
     const { managerId, contributor, plantingRow } = await organizationSetup();
     const own = await addPhoto(contributor, plantingRow.id);
     const others = await addPhoto(managerId, plantingRow.id);
 
     await deletePhoto(contributor, own.id);
-    const status = await errorStatus(deletePhoto(contributor, others.id));
+    await deletePhoto(contributor, others.id);
 
-    expect(status).toBe(403);
+    expect((await listPhotos(managerId, plantingRow.id, PAGE)).items).toEqual([]);
   });
 
   it("lets someone who can edit plantings delete anyone's photo", async () => {
@@ -371,12 +372,12 @@ describe("deletePhoto", () => {
   });
 
   it("refuses people who can only view, and hides the photo from people who can't", async () => {
-    const { managerId, member, student, outsider, plantingRow } = await organizationSetup();
+    const { managerId, member, noAccess, outsider, plantingRow } = await organizationSetup();
     const added = await addPhoto(managerId, plantingRow.id);
 
     const statuses = await Promise.all([
       errorStatus(deletePhoto(member, added.id)),
-      errorStatus(deletePhoto(student, added.id)),
+      errorStatus(deletePhoto(noAccess, added.id)),
       errorStatus(deletePhoto(outsider, added.id)),
       errorStatus(deletePhoto(outsider, MISSING_ID)),
     ]);

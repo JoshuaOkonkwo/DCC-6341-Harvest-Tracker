@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { ErrorNote } from "@/components/ui/error-note";
-import { TextField } from "@/components/ui/text-field";
+import { OptionPicker } from "@/components/ui/option-picker";
+import { TextField, type TextFieldInput } from "@/components/ui/text-field";
 import { useAction } from "@/hooks/use-action";
 
 import { CropField } from "./crop-field";
+import { CROP_CATEGORIES, PLANTING_METHODS } from "./crop-types";
 import { PhotoField } from "./photo-field";
 import type { PickedPhoto } from "./photo-picker";
 import {
@@ -25,6 +27,8 @@ import { UnitField } from "./unit-field";
 const EMPTY: PlantingFields = {
   cropName: "",
   variety: "",
+  cropCategory: undefined,
+  plantingMethod: undefined,
   plantedOn: "",
   initialQuantity: "",
   initialQuantityUnit: "",
@@ -54,9 +58,10 @@ export function PlantingFormView({
   const [fields, setFields] = useState(initial);
   const [photo, setPhoto] = useState<PickedPhoto>();
   const [errors, setErrors] = useState<PlantingFieldErrors>({});
+  const varietyInput = useRef<TextFieldInput>(null);
   const submitting = useAction();
 
-  function fieldProps(name: keyof PlantingFields) {
+  function fieldProps(name: Exclude<keyof PlantingFields, "cropCategory" | "plantingMethod">) {
     return {
       value: fields[name],
       onChangeText: (text: string) => setFields((current) => ({ ...current, [name]: text })),
@@ -76,14 +81,37 @@ export function PlantingFormView({
 
   return (
     <View style={styles.form}>
-      <CropField maxLength={MAX_CROP_LENGTH} {...fieldProps("cropName")} />
+      <CropField
+        maxLength={MAX_CROP_LENGTH}
+        {...fieldProps("cropName")}
+        onNext={() => varietyInput.current?.focus()}
+      />
       <TextField
+        ref={varietyInput}
         label="Variety"
         optional
         placeholder="e.g. Cherokee Purple"
         maxLength={MAX_VARIETY_LENGTH}
         {...fieldProps("variety")}
       />
+      <View style={styles.choice}>
+        <OptionPicker
+          label="Crop type"
+          options={CROP_CATEGORIES}
+          value={fields.cropCategory}
+          onChange={(cropCategory) => setFields((current) => ({ ...current, cropCategory }))}
+        />
+        {errors.cropCategory ? <ErrorNote message={errors.cropCategory} /> : null}
+      </View>
+      <View style={styles.choice}>
+        <OptionPicker
+          label="Started from"
+          options={PLANTING_METHODS}
+          value={fields.plantingMethod}
+          onChange={(plantingMethod) => setFields((current) => ({ ...current, plantingMethod }))}
+        />
+        {errors.plantingMethod ? <ErrorNote message={errors.plantingMethod} /> : null}
+      </View>
       <DateField label="Date planted" {...fieldProps("plantedOn")} />
       <TextField
         label="Quantity"
@@ -117,4 +145,5 @@ export function PlantingFormView({
 
 const styles = StyleSheet.create({
   form: { gap: 16 },
+  choice: { gap: 6 },
 });

@@ -12,7 +12,7 @@ import {
   listGardenBeds,
   updateGardenBed,
 } from "../../src/services/gardenBedService.js";
-import { createGarden, getGarden, updateGarden } from "../../src/services/gardenService.js";
+import { createGarden } from "../../src/services/gardenService.js";
 import { addBed } from "./support/beds.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
@@ -35,20 +35,20 @@ async function personalGardenSetup() {
   return { ownerId, garden };
 }
 
-// An educational organization with a manager and one person in each of these roles.
+// An organization with a manager and one person in each of these roles. The garden is hidden from
+// Contributors, so noAccess is a member who can't see it.
 async function organizationGardenSetup() {
   const managerId = await fixtures.user("Maya", "Lopez");
-  const { organization } = await fixtures.organizationWithManager(managerId, {
-    organizationType: "educational",
-  });
+  const { organization } = await fixtures.organizationWithManager(managerId);
   const people = {
     member: await fixtures.user("Sam", "Chen"),
-    student: await fixtures.user("Stu", "Dent"),
+    noAccess: await fixtures.user("Stu", "Dent"),
     outsider: await fixtures.user("Sue", "Stranger"),
   };
-  const memberMembership = await fixtures.member(organization.id, people.member, "Member");
-  await fixtures.member(organization.id, people.student, "Student");
+  const memberMembership = await fixtures.member(organization.id, people.member, "Viewer");
+  await fixtures.member(organization.id, people.noAccess, "Contributor");
   const garden = await fixtures.organizationGarden(organization.id, managerId);
+  await fixtures.hideGardenFromRole(garden.id, "Contributor");
   return { organization, managerId, garden, memberMembership, ...people };
 }
 
@@ -86,28 +86,29 @@ describe("createGardenBed", () => {
     expect(bed.gardenId).toBe(garden.id);
   });
 
-  it("refuses people who can see the garden but can't create beds on it", async () => {
+  it("refuses Viewers, and lets a Contributor override add beds", async () => {
     const { member, garden, organization } = await organizationGardenSetup();
     const contributor = await fixtures.user("Priya", "Nair");
-    const contributorMembership = await fixtures.member(organization.id, contributor, "Member");
+    const contributorMembership = await fixtures.member(organization.id, contributor, "Viewer");
     await setGardenPermission(db, organization.id, {
       organizationMembershipId: contributorMembership.id,
       gardenId: garden.id,
       resourceRoleId: await roleId("Contributor"),
     });
 
-    const asMember = await errorStatus(addBed(member, garden.id, { name: "Nope" }));
-    const asContributor = await errorStatus(addBed(contributor, garden.id, { name: "Nope" }));
+    const asViewer = await errorStatus(addBed(member, garden.id, { name: "Nope" }));
+    const asContributor = await addBed(contributor, garden.id, { name: "Yes" });
 
-    expect([asMember, asContributor]).toEqual([403, 403]);
+    expect(asViewer).toBe(403);
+    expect(asContributor.name).toBe("Yes");
   });
 
   it("tells people who can't see the garden that it doesn't exist", async () => {
-    const { student, outsider, garden } = await organizationGardenSetup();
+    const { noAccess, outsider, garden } = await organizationGardenSetup();
     const { ownerId: someoneElse, garden: personal } = await personalGardenSetup();
 
     const statuses = await Promise.all([
-      errorStatus(addBed(student, garden.id, { name: "Nope" })),
+      errorStatus(addBed(noAccess, garden.id, { name: "Nope" })),
       errorStatus(addBed(outsider, garden.id, { name: "Nope" })),
       errorStatus(addBed(outsider, personal.id, { name: "Nope" })),
       errorStatus(addBed(someoneElse, MISSING_ID, { name: "Nope" })),
@@ -171,19 +172,19 @@ describe("getGardenBedByQrIdentifier", () => {
   it("follows a garden override, and stops working when it is removed", async () => {
     const { managerId, organization, garden } = await organizationGardenSetup();
     const bed = await addBed(managerId, garden.id, { name: "Bed A" });
-    const studentId = await fixtures.user("Priya", "Nair");
-    const membership = await fixtures.member(organization.id, studentId, "Student");
+    const noAccessId = await fixtures.user("Priya", "Nair");
+    const membership = await fixtures.member(organization.id, noAccessId, "Contributor");
     await setGardenPermission(db, organization.id, {
       organizationMembershipId: membership.id,
       gardenId: garden.id,
       resourceRoleId: await roleId("Contributor"),
     });
 
-    const found = await getGardenBedByQrIdentifier(studentId, bed.qrIdentifier);
+    const found = await getGardenBedByQrIdentifier(noAccessId, bed.qrIdentifier);
     await removeGardenPermission(db, organization.id, membership.id, garden.id);
 
     expect(found.id).toBe(bed.id);
-    expect(await errorStatus(getGardenBedByQrIdentifier(studentId, bed.qrIdentifier))).toBe(404);
+    expect(await errorStatus(getGardenBedByQrIdentifier(noAccessId, bed.qrIdentifier))).toBe(404);
   });
 
   it("never opens a bed in someone else's personal garden", async () => {
@@ -202,11 +203,11 @@ describe("getGardenBedByQrIdentifier", () => {
   });
 
   it("answers the same for a bed the caller can't see as for a code that doesn't exist", async () => {
-    const { managerId, student, outsider, garden } = await organizationGardenSetup();
+    const { managerId, noAccess, outsider, garden } = await organizationGardenSetup();
     const bed = await addBed(managerId, garden.id, { name: "Greenhouse bed" });
 
     const statuses = await Promise.all([
-      errorStatus(getGardenBedByQrIdentifier(student, bed.qrIdentifier)),
+      errorStatus(getGardenBedByQrIdentifier(noAccess, bed.qrIdentifier)),
       errorStatus(getGardenBedByQrIdentifier(outsider, bed.qrIdentifier)),
       errorStatus(getGardenBedByQrIdentifier(outsider, MISSING_ID)),
     ]);
@@ -239,16 +240,16 @@ describe("getGardenBed", () => {
   });
 
   it("gives the same answer for a bed someone can't see as for one that doesn't exist", async () => {
-    const { managerId, student, outsider, garden } = await organizationGardenSetup();
+    const { managerId, noAccess, outsider, garden } = await organizationGardenSetup();
     const bed = await addBed(managerId, garden.id, { name: "Bed A" });
 
-    const asStudent = await errorMessage(getGardenBed(student, bed.id));
+    const asNoAccess = await errorMessage(getGardenBed(noAccess, bed.id));
     const asOutsider = await errorMessage(getGardenBed(outsider, bed.id));
     const missing = await errorMessage(getGardenBed(outsider, MISSING_ID));
 
-    expect(asStudent).toBe("Garden bed not found.");
-    expect(asOutsider).toBe(asStudent);
-    expect(missing).toBe(asStudent);
+    expect(asNoAccess).toBe("Garden bed not found.");
+    expect(asOutsider).toBe(asNoAccess);
+    expect(missing).toBe(asNoAccess);
     expect(await errorStatus(getGardenBed(outsider, bed.id))).toBe(404);
   });
 
@@ -293,12 +294,12 @@ describe("listGardenBeds", () => {
   });
 
   it("lets anyone who can view the garden see its beds, and hides it from everyone else", async () => {
-    const { managerId, member, student, outsider, garden } = await organizationGardenSetup();
+    const { managerId, member, noAccess, outsider, garden } = await organizationGardenSetup();
     await addBed(managerId, garden.id, { name: "Bed A" });
 
     const asMember = await listGardenBeds(member, garden.id, { limit: 10 });
     const statuses = await Promise.all(
-      [student, outsider].map((id) => errorStatus(listGardenBeds(id, garden.id, { limit: 10 }))),
+      [noAccess, outsider].map((id) => errorStatus(listGardenBeds(id, garden.id, { limit: 10 }))),
     );
 
     expect(asMember.items).toHaveLength(1);
@@ -393,144 +394,5 @@ describe("deleteGardenBed", () => {
 
     expect(await errorStatus(deleteGardenBed(outsider, bed.id))).toBe(404);
     expect((await getGardenBed(managerId, bed.id)).id).toBe(bed.id);
-  });
-});
-
-// A 3 by 4 grid: rows 1 to 3, columns 1 to 4.
-async function smallGardenSetup() {
-  const ownerId = await fixtures.user("Maya", "Lopez");
-  const garden = await createGarden(ownerId, { name: "Back yard", gridRows: 3, gridColumns: 4 });
-  fixtures.trackGarden(garden.id);
-  return { ownerId, garden };
-}
-
-describe("placing a bed on the garden's grid", () => {
-  it("puts a new bed in the cell it is given", async () => {
-    const { ownerId, garden } = await smallGardenSetup();
-
-    const placed = await addBed(ownerId, garden.id, {
-      name: "Bed A",
-      gridRow: 2,
-      gridColumn: 4,
-    });
-
-    expect(placed).toMatchObject({ gridRow: 2, gridColumn: 4 });
-    expect(await getGardenBed(ownerId, placed.id)).toMatchObject({ gridRow: 2, gridColumn: 4 });
-  });
-
-  it("accepts the corners of the grid and refuses cells outside it", async () => {
-    const { ownerId, garden } = await smallGardenSetup();
-
-    await addBed(ownerId, garden.id, { name: "First", gridRow: 1, gridColumn: 1 });
-    await addBed(ownerId, garden.id, { name: "Last", gridRow: 3, gridColumn: 4 });
-    const tooLow = await errorStatus(
-      addBed(ownerId, garden.id, { name: "X", gridRow: 4, gridColumn: 1 }),
-    );
-    const tooWide = await errorMessage(
-      addBed(ownerId, garden.id, { name: "X", gridRow: 1, gridColumn: 5 }),
-    );
-
-    expect(tooLow).toBe(400);
-    expect(tooWide).toBe("That spot is outside the garden's 3 by 4 grid.");
-  });
-
-  it("refuses a cell that already has a bed", async () => {
-    const { ownerId, garden } = await smallGardenSetup();
-    await addBed(ownerId, garden.id, { name: "Bed A", gridRow: 2, gridColumn: 2 });
-
-    const attempt = () => addBed(ownerId, garden.id, { name: "Bed B", gridRow: 2, gridColumn: 2 });
-
-    expect(await errorStatus(attempt())).toBe(409);
-    expect(await errorMessage(attempt())).toBe("That spot already has a bed.");
-    expect((await listGardenBeds(ownerId, garden.id, { limit: 10 })).items).toHaveLength(1);
-  });
-
-  it("gives the cell to one of two people who ask for it at the same moment, and tells the other", async () => {
-    const { ownerId, garden } = await smallGardenSetup();
-    const place = (name: string) => addBed(ownerId, garden.id, { name, gridRow: 1, gridColumn: 1 });
-
-    const results = await Promise.allSettled([place("Bed A"), place("Bed B")]);
-
-    const rejected = results.filter((result) => result.status === "rejected");
-    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-    expect(rejected).toHaveLength(1);
-    expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({ status: 409 });
-  });
-
-  it("never leaves a bed outside the grid when a resize and a placement happen at the same moment", async () => {
-    const { ownerId } = await smallGardenSetup();
-
-    // Each round is a fresh 3 by 4 garden: shrink it to one row while a bed is put in row 3.
-    for (let round = 0; round < 5; round++) {
-      const garden = await createGarden(ownerId, { name: "Round", gridRows: 3, gridColumns: 4 });
-      fixtures.trackGarden(garden.id);
-
-      const [shrink, place] = await Promise.allSettled([
-        updateGarden(ownerId, garden.id, { gridRows: 1 }),
-        addBed(ownerId, garden.id, { name: "Late", gridRow: 3, gridColumn: 1 }),
-      ]);
-
-      // One wins and the other is told no, whichever got there first.
-      expect([shrink.status, place.status].sort()).toEqual(["fulfilled", "rejected"]);
-      const after = await getGarden(ownerId, garden.id);
-      const beds = (await listGardenBeds(ownerId, garden.id, { limit: 10 })).items;
-      for (const bed of beds) expect(bed.gridRow).toBeLessThanOrEqual(after.gridRows);
-    }
-  });
-
-  it("moves a bed to a free cell, and keeps it in place when asked for its own cell", async () => {
-    const { ownerId, garden } = await smallGardenSetup();
-    const bed = await addBed(ownerId, garden.id, {
-      name: "Bed A",
-      gridRow: 1,
-      gridColumn: 1,
-    });
-
-    const moved = await updateGardenBed(ownerId, bed.id, { gridRow: 3, gridColumn: 2 });
-    const same = await updateGardenBed(ownerId, bed.id, { gridRow: 3, gridColumn: 2 });
-
-    expect(moved).toMatchObject({ gridRow: 3, gridColumn: 2 });
-    expect(same).toMatchObject({ gridRow: 3, gridColumn: 2 });
-  });
-
-  it("leaves the position alone when only the name changes", async () => {
-    const { ownerId, garden } = await smallGardenSetup();
-    const bed = await addBed(ownerId, garden.id, {
-      name: "Bed A",
-      gridRow: 2,
-      gridColumn: 3,
-    });
-
-    const renamed = await updateGardenBed(ownerId, bed.id, { name: "Bed Z" });
-
-    expect(renamed).toMatchObject({ name: "Bed Z", gridRow: 2, gridColumn: 3 });
-  });
-
-  it("refuses to move a bed outside the grid or onto another bed", async () => {
-    const { ownerId, garden } = await smallGardenSetup();
-    const bed = await addBed(ownerId, garden.id, { name: "A", gridRow: 1, gridColumn: 1 });
-    await addBed(ownerId, garden.id, { name: "B", gridRow: 2, gridColumn: 2 });
-
-    const outside = await errorStatus(
-      updateGardenBed(ownerId, bed.id, { gridRow: 9, gridColumn: 1 }),
-    );
-    const taken = await errorStatus(
-      updateGardenBed(ownerId, bed.id, { gridRow: 2, gridColumn: 2 }),
-    );
-
-    expect([outside, taken]).toEqual([400, 409]);
-    expect(await getGardenBed(ownerId, bed.id)).toMatchObject({ gridRow: 1, gridColumn: 1 });
-  });
-
-  it("places beds only for people who may create or edit beds", async () => {
-    const { managerId, garden, member } = await organizationGardenSetup();
-    const bed = await addBed(managerId, garden.id, { name: "Bed A" });
-
-    const create = await errorStatus(
-      addBed(member, garden.id, { name: "B", gridRow: 1, gridColumn: 1 }),
-    );
-    const move = await errorStatus(updateGardenBed(member, bed.id, { gridRow: 1, gridColumn: 1 }));
-
-    expect([create, move]).toEqual([403, 403]);
   });
 });

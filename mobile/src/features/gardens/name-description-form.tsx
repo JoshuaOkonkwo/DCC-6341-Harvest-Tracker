@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/error-note";
-import { TextField } from "@/components/ui/text-field";
+import { TextField, type TextFieldInput } from "@/components/ui/text-field";
+import { Toggle } from "@/components/ui/toggle";
 import { useAction } from "@/hooks/use-action";
 
 import {
@@ -17,16 +18,19 @@ import {
   type Noun,
 } from "./garden-form";
 
-// What a form hands on: the name and description, and the size of the grid when it asked for one.
-export type FormValues = NameAndDescription & Partial<GridSize>;
+// What a form hands on: the name and description, and the size of the grid and whether it's public
+// when it asked for them.
+export type FormValues = NameAndDescription & Partial<GridSize> & { isPublic?: boolean };
 
 type NameDescriptionFormProps = {
   // What is being named, for the wording of its error messages.
   noun: Noun;
   initialName?: string;
   initialDescription?: string;
-  // Gives the form rows and columns fields, starting from this size. Only a garden has a grid.
+  // Gives the form rows and columns fields, starting from this size. Only a bed has a grid.
   gridSize?: { rows: number; columns: number };
+  // Gives the form a Public switch, starting from this. Only a garden can be public.
+  initialPublic?: boolean;
   submitLabel: string;
   // Gets the trimmed name, the description unless it is empty, and the grid size when the form has
   // one. If it rejects, the reason is shown and what was typed stays.
@@ -43,16 +47,20 @@ export function NameDescriptionForm({
   initialName = "",
   initialDescription = "",
   gridSize,
+  initialPublic,
   submitLabel,
   onSubmit,
   onCancel,
 }: NameDescriptionFormProps) {
+  const [isPublic, setIsPublic] = useState(initialPublic ?? false);
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [rows, setRows] = useState(String(gridSize?.rows ?? ""));
   const [columns, setColumns] = useState(String(gridSize?.columns ?? ""));
   const [errors, setErrors] = useState<Errors>({});
   const submitting = useAction();
+  const descriptionInput = useRef<TextFieldInput>(null);
+  const columnsInput = useRef<TextFieldInput>(null);
 
   async function submit() {
     const checked = validateNameAndDescription({ name, description }, noun);
@@ -66,7 +74,11 @@ export function NameDescriptionForm({
       return;
     }
     setErrors({});
-    const values: FormValues = { ...checked.values, ...(size && "values" in size && size.values) };
+    const values: FormValues = {
+      ...checked.values,
+      ...(size && "values" in size && size.values),
+      ...(initialPublic === undefined ? {} : { isPublic }),
+    };
     await submitting.run(() => onSubmit(values));
   }
 
@@ -78,8 +90,10 @@ export function NameDescriptionForm({
         value={name}
         onChangeText={setName}
         error={errors.name}
+        onNext={() => descriptionInput.current?.focus()}
       />
       <TextField
+        ref={descriptionInput}
         label="Description"
         optional
         multiline
@@ -99,10 +113,12 @@ export function NameDescriptionForm({
               value={rows}
               onChangeText={setRows}
               error={errors.rows}
+              onNext={() => columnsInput.current?.focus()}
             />
           </View>
           <View style={styles.sizeField}>
             <TextField
+              ref={columnsInput}
               label="Columns"
               helper={`From 1 to ${MAX_GRID_SIZE}`}
               keyboardType="number-pad"
@@ -114,6 +130,14 @@ export function NameDescriptionForm({
           </View>
         </View>
       ) : null}
+      {initialPublic === undefined ? null : (
+        <Toggle
+          label="Public"
+          description="Anyone signed in can view it with its link or QR code. Only people with access can change it."
+          value={isPublic}
+          onChange={setIsPublic}
+        />
+      )}
       {submitting.error ? <ErrorNote message={submitting.error} /> : null}
       <Button label={submitLabel} loading={submitting.busy} onPress={submit} />
       {onCancel ? (

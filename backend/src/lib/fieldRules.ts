@@ -13,3 +13,53 @@ export const gridSizeField = z.int().min(1).max(MAX_GRID_SIZE);
 // A row or column of the grid, counted from 1. Whether it fits the garden's grid is checked against
 // the garden, not here.
 export const gridPositionField = z.int().min(1);
+
+// The earliest time zone (UTC+14) is the first to reach each new day.
+const EARLIEST_OFFSET_MS = 14 * 60 * 60 * 1000;
+
+// Today somewhere on Earth, as "YYYY-MM-DD": the day in the earliest time zone.
+function latestToday() {
+  return new Date(Date.now() + EARLIEST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+// Zod runs this check even when the text failed the date-time check, so text that isn't a date is
+// left to that check's error.
+function notAfterToday(value: string) {
+  const time = Date.parse(value);
+  return Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) <= latestToday();
+}
+
+// A calendar day that has already come, such as a planting's or a harvest's date, sent as a
+// date-time with a time zone, such as "2026-03-15T12:00:00.000Z". The day is what matters (the app
+// sends noon UTC). Today is counted in the earliest time zone, so nobody's today is refused.
+export const pastDayField = z.iso
+  .datetime({ offset: true })
+  .refine(notAfterToday, "Can't be in the future");
+
+// An amount greater than 0, such as a planting's quantity or a harvest's yield. Kept as text so it
+// is stored exactly, such as "6" or "2.5".
+export const positiveAmountField = z
+  .string()
+  .trim()
+  .max(20)
+  .regex(/^\d+(\.\d+)?$/, "Must be a number such as 6 or 2.5")
+  .refine((value) => Number(value) > 0, "Must be greater than 0");
+
+// A unit for an amount. Any unit is allowed (see "Units" in docs/data-model.md).
+export const unitField = z.string().trim().min(1).max(50);
+
+// A class's card colour. The app keeps the same list (mobile/src/features/classrooms/colors.ts).
+export const CLASSROOM_COLORS = [
+  "green",
+  "teal",
+  "blue",
+  "indigo",
+  "plum",
+  "rose",
+  "amber",
+  "slate",
+] as const;
+export const classroomColorField = z.enum(CLASSROOM_COLORS);
+
+// A class's section, such as "Period 2".
+export const sectionLabelField = z.string().trim().min(1).max(50);

@@ -29,7 +29,7 @@ async function simpleOrganization(organizationType: "standard" | "educational" =
   const managerId = await fixtures.user("Maya", "Lopez");
   const { organization } = await fixtures.organizationWithManager(managerId, { organizationType });
   const memberUserId = await fixtures.user("Sam", "Chen");
-  await fixtures.member(organization.id, memberUserId, "Member");
+  await fixtures.member(organization.id, memberUserId, "Viewer");
   return { organization, managerId, memberUserId };
 }
 
@@ -39,7 +39,7 @@ describe("createOrganizationInvite", () => {
     const before = Date.now();
 
     const invite = await createOrganizationInvite(managerId, organization.id, {
-      resourceRoleId: await roleId("Member"),
+      resourceRoleId: await roleId("Viewer"),
       maxUses: 3,
     });
 
@@ -64,7 +64,7 @@ describe("createOrganizationInvite", () => {
     const before = Date.now();
 
     const invite = await createOrganizationInvite(managerId, organization.id, {
-      resourceRoleId: await roleId("Member"),
+      resourceRoleId: await roleId("Viewer"),
       expiresIn,
     });
 
@@ -77,41 +77,32 @@ describe("createOrganizationInvite", () => {
     const { organization, managerId } = await simpleOrganization();
 
     const invite = await createOrganizationInvite(managerId, organization.id, {
-      resourceRoleId: await roleId("Member"),
+      resourceRoleId: await roleId("Viewer"),
       expiresIn: "never",
     });
 
     expect(invite.expiresAt).toBeNull();
   });
 
-  it("only offers roles that suit the kind of organization", async () => {
-    const standard = await simpleOrganization("standard");
+  it("offers the same roles in an educational organization as in a standard one", async () => {
     const educational = await simpleOrganization("educational");
 
-    const educatorInStandard = await errorStatus(
-      createOrganizationInvite(standard.managerId, standard.organization.id, {
-        resourceRoleId: await roleId("Educator"),
-      }),
-    );
-    const viewerPreset = await errorStatus(
-      createOrganizationInvite(standard.managerId, standard.organization.id, {
-        resourceRoleId: await roleId("Viewer"),
-      }),
-    );
-    const educatorInEducational = await createOrganizationInvite(
-      educational.managerId,
-      educational.organization.id,
-      { resourceRoleId: await roleId("Educator") },
+    const roleIds = await Promise.all(["Manager", "Contributor", "Viewer"].map(roleId));
+    const invites = await Promise.all(
+      roleIds.map((resourceRoleId) =>
+        createOrganizationInvite(educational.managerId, educational.organization.id, {
+          resourceRoleId,
+        }),
+      ),
     );
 
-    expect([educatorInStandard, viewerPreset]).toEqual([400, 400]);
-    expect(educatorInEducational.token).toBeTruthy();
+    expect(invites.map((invite) => invite.resourceRoleId)).toEqual(roleIds);
   });
 
   it("refuses callers who can't manage members, and outsiders", async () => {
     const { organization, memberUserId } = await simpleOrganization();
     const other = await simpleOrganization();
-    const input = { resourceRoleId: await roleId("Member") };
+    const input = { resourceRoleId: await roleId("Viewer") };
 
     const asMember = await errorStatus(
       createOrganizationInvite(memberUserId, organization.id, input),
@@ -127,7 +118,7 @@ describe("createOrganizationInvite", () => {
 describe("listOrganizationInvites", () => {
   it("lets a manager see the invites, including revoked ones, and nobody else", async () => {
     const { organization, managerId, memberUserId } = await simpleOrganization();
-    const input = { resourceRoleId: await roleId("Member") };
+    const input = { resourceRoleId: await roleId("Viewer") };
     const first = await createOrganizationInvite(managerId, organization.id, input);
     const second = await createOrganizationInvite(managerId, organization.id, input);
     await revokeOrganizationInvite(managerId, first.id);
@@ -147,7 +138,7 @@ describe("revokeOrganizationInvite", () => {
   it("revokes an invite", async () => {
     const { organization, managerId } = await simpleOrganization();
     const invite = await createOrganizationInvite(managerId, organization.id, {
-      resourceRoleId: await roleId("Member"),
+      resourceRoleId: await roleId("Viewer"),
     });
 
     const revoked = await revokeOrganizationInvite(managerId, invite.id);
@@ -159,7 +150,7 @@ describe("revokeOrganizationInvite", () => {
     const { organization, managerId, memberUserId } = await simpleOrganization();
     const other = await simpleOrganization();
     const invite = await createOrganizationInvite(managerId, organization.id, {
-      resourceRoleId: await roleId("Member"),
+      resourceRoleId: await roleId("Viewer"),
     });
 
     const asMember = await errorStatus(revokeOrganizationInvite(memberUserId, invite.id));
@@ -177,7 +168,7 @@ describe("what an outsider can learn about invites", () => {
     const { organization, managerId } = await simpleOrganization();
     const other = await simpleOrganization();
     const invite = await createOrganizationInvite(managerId, organization.id, {
-      resourceRoleId: await roleId("Member"),
+      resourceRoleId: await roleId("Viewer"),
     });
 
     const existsElsewhere = await errorMessage(
@@ -197,7 +188,7 @@ describe("a caller who loses the capability while waiting for the organization l
     const { organization } = await simpleOrganization();
     const secondManagerId = await fixtures.user("Priya", "Nair");
     const secondManager = await fixtures.member(organization.id, secondManagerId, "Manager");
-    const member = await roleId("Member");
+    const member = await roleId("Viewer");
     let releaseHolder!: () => void;
     let holderHasLock!: () => void;
     const holderMayFinish = new Promise<void>((resolve) => (releaseHolder = resolve));

@@ -6,6 +6,8 @@ import {
   getPlanting,
   listPlantingPhotos,
   listPlantings,
+  movePlantings,
+  sendPhotoFile,
   updatePlanting,
   uploadPlantingPhoto,
 } from "./api";
@@ -31,6 +33,8 @@ const PHOTO: PickedPhoto = {
 const VALUES = {
   cropName: "Tomato",
   variety: undefined,
+  cropCategory: "fruiting" as const,
+  plantingMethod: "seed" as const,
   plantedAt: "2026-03-15T12:00:00.000Z",
   initialQuantity: "6",
   initialQuantityUnit: "plants",
@@ -47,15 +51,46 @@ describe("plantings", () => {
   it("lists a bed's plantings", async () => {
     await listPlantings("b1", { cursor: "c1" });
 
-    expect(request).toHaveBeenCalledWith("/garden-beds/b1/plantings", { query: { cursor: "c1" } });
+    expect(request).toHaveBeenCalledWith("/garden-beds/b1/plantings", {
+      query: { cursor: "c1", limit: undefined },
+    });
   });
 
-  it("creates a planting in a bed", async () => {
-    await createPlanting("b1", VALUES);
+  it("creates a planting in a cell of a bed", async () => {
+    await createPlanting("b1", { ...VALUES, gridRow: 2, gridColumn: 3 });
 
     expect(request).toHaveBeenCalledWith("/garden-beds/b1/plantings", {
       method: "POST",
-      body: VALUES,
+      body: { ...VALUES, gridRow: 2, gridColumn: 3 },
+    });
+  });
+
+  it("can ask for more plantings in one page, so a whole grid arrives in few requests", async () => {
+    await listPlantings("b1", { limit: 100 });
+
+    expect(request).toHaveBeenCalledWith("/garden-beds/b1/plantings", {
+      query: { cursor: undefined, limit: 100 },
+    });
+  });
+
+  it("finishes a planting", async () => {
+    await updatePlanting("p1", { status: "completed" });
+
+    expect(request).toHaveBeenCalledWith("/plantings/p1", {
+      method: "PATCH",
+      body: { status: "completed" },
+    });
+  });
+
+  it("moves several plantings at once", async () => {
+    const moves = [{ plantingId: "p1", gridRow: 1, gridColumn: 2 }];
+
+    const expectedPositions = [{ plantingId: "p1", gridRow: 1, gridColumn: 1 }];
+    await movePlantings("b1", moves, expectedPositions);
+
+    expect(request).toHaveBeenCalledWith("/garden-beds/b1/planting-positions", {
+      method: "PATCH",
+      body: { moves, expectedPositions },
     });
   });
 
@@ -121,5 +156,27 @@ describe("photos", () => {
     await expect(uploadPlantingPhoto("p1", PHOTO)).rejects.toThrow("couldn't be uploaded");
 
     expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("sendPhotoFile", () => {
+  it("sends the file without attaching it, and gives its id", async () => {
+    await expect(sendPhotoFile("p1", PHOTO)).resolves.toBe("f1");
+
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith("/plantings/p1/photo-uploads", {
+      method: "POST",
+      body: { filename: "tomato.png", mediaType: "image/png", byteSize: 1024 },
+    });
+    expect(mockUpload).toHaveBeenCalledWith("https://signed", {
+      httpMethod: "PUT",
+      headers: { "Content-Type": "image/png" },
+    });
+  });
+
+  it("fails when Storage refuses the file", async () => {
+    mockUpload.mockResolvedValue({ status: 400, body: "", headers: {} });
+
+    await expect(sendPhotoFile("p1", PHOTO)).rejects.toThrow("couldn't be uploaded");
   });
 });

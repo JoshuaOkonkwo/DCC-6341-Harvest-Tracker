@@ -51,7 +51,8 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
   }
 
   const org = organization.data;
-  const canManage = org.capabilities.includes("manage_members");
+  const canManageMembers = org.capabilities.includes("manage_members");
+  const canChangeSettings = org.capabilities.includes("manage_organization");
   const open = (page: "members" | "invites" | "settings") =>
     router.push(`/organizations/${organizationId}/${page}`);
 
@@ -90,19 +91,23 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
         </View>
       </Card>
 
-      {canManage ? (
+      {canManageMembers || canChangeSettings ? (
         <>
           <Text accessibilityRole="header" style={styles.heading}>
             Manage
           </Text>
           <LinkGroup>
-            <LinkRow
-              label="Members"
-              value={String(org.memberCount)}
-              onPress={() => open("members")}
-            />
-            <LinkRow label="Invites" onPress={() => open("invites")} />
-            <LinkRow label="Organization settings" onPress={() => open("settings")} />
+            {canManageMembers ? (
+              <LinkRow
+                label="Members"
+                value={String(org.memberCount)}
+                onPress={() => open("members")}
+              />
+            ) : null}
+            {canManageMembers ? <LinkRow label="Invites" onPress={() => open("invites")} /> : null}
+            {canChangeSettings ? (
+              <LinkRow label="Organization settings" onPress={() => open("settings")} />
+            ) : null}
           </LinkGroup>
         </>
       ) : (
@@ -112,7 +117,14 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
       )}
 
       {leaving.error ? <ErrorNote message={leaving.error} /> : null}
-      {confirmingLeave ? (
+      {org.isOwner ? (
+        <View style={styles.ownerLeave}>
+          <Button label="Leave organization" variant="destructive" disabled onPress={() => {}} />
+          <Text style={styles.ownerNote}>
+            {"You're the owner. To leave, first make another member the owner from Members."}
+          </Text>
+        </View>
+      ) : confirmingLeave ? (
         <ConfirmPanel
           question={`Leave ${org.name}? You'll lose access to its gardens. Your records stay, and you can come back with an invite.`}
           confirmLabel="Yes, leave"
@@ -148,4 +160,6 @@ const styles = StyleSheet.create({
   },
   heading: { color: Palette.forest, fontSize: 16, fontWeight: "700", marginTop: 8 },
   note: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
+  ownerLeave: { gap: 8 },
+  ownerNote: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19, textAlign: "center" },
 });

@@ -32,7 +32,7 @@ See [api.md](api.md) for the request, response, and error contract.
 - **Secrets stay on the backend.** The mobile app holds only public values: the Supabase URL, the publishable key, and the API's base URL. Database credentials and the Supabase secret (service-role) key exist only in backend configuration.
 - **PostgreSQL is the source of truth.** Schema changes go through Drizzle schema definitions and committed migrations, never manual edits to a deployed database.
 - **Files live in private Storage buckets.** PostgreSQL stores only file metadata and relationships.
-- **Classrooms build on organizations.** A classroom belongs to an educational organization and reuses its membership and permission model, with classroom-level permissions applying only to resources shared with that classroom.
+- **Classrooms build on organizations.** A classroom belongs to an educational organization and groups its members and gardens. It reuses the organization's membership and permission model and never changes anyone's access to a garden.
 - **Data formats:** dates are ISO 8601 strings with an explicit offset, identifiers are UUID strings, and quantities are a decimal value with an explicit unit.
 - **Versioning:** application endpoints live under `/api/v1`. Breaking changes need a new version or a coordinated update of the mobile app — older app versions stay installed on users' phones. The `/health` check sits outside the versioned prefix.
 

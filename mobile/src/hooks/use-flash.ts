@@ -38,6 +38,11 @@ export function bedFlashKey(gardenBedId: string) {
   return `garden-bed:${gardenBedId}`;
 }
 
+// The key for messages meant for a planting's page.
+export function plantingFlashKey(plantingId: string) {
+  return `planting:${plantingId}`;
+}
+
 // The key for messages meant for an organization's page.
 export function organizationFlashKey(organizationId: string) {
   return `organization:${organizationId}`;
@@ -45,3 +50,8 @@ export function organizationFlashKey(organizationId: string) {
 
 // The key for messages meant for the Organizations tab.
 export const ORGANIZATIONS_FLASH_KEY = "organizations";
+
+// The key for messages meant for a class's page.
+export function classroomFlashKey(classroomId: string) {
+  return `classroom:${classroomId}`;
+}

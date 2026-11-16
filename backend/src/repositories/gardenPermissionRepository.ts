@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   garden,
   gardenPermission,
+  gardenRoleOverride,
   organizationMembership,
   profile,
   resourceRole,
@@ -11,13 +12,13 @@ import type { Executor } from "./executor.js";
 type GardenPermissionInput = {
   organizationMembershipId: string;
   gardenId: string;
-  resourceRoleId: string;
+  // null takes the garden away from them.
+  resourceRoleId: string | null;
 };
 
-// Permission rows are never updated, so a new role replaces the old row.
-// Nothing is written, and false is returned, unless the membership and the garden both belong to
-// the organization and the role is built-in or the organization's own. That also rules out
-// personal gardens, which never have permission rows.
+// A new role replaces the old one. Nothing is written, and false is returned, unless the membership
+// and the garden both belong to the organization and the role, when there is one, is built-in or
+// the organization's own. That also rules out personal gardens, which never have permission rows.
 export async function setGardenPermission(
   executor: Executor,
   organizationId: string,
@@ -30,13 +31,6 @@ export async function setGardenPermission(
       garden,
       and(eq(garden.id, input.gardenId), eq(garden.organizationId, organizationId)),
     )
-    .innerJoin(
-      resourceRole,
-      and(
-        eq(resourceRole.id, input.resourceRoleId),
-        or(isNull(resourceRole.organizationId), eq(resourceRole.organizationId, organizationId)),
-      ),
-    )
     .where(
       and(
         eq(organizationMembership.id, input.organizationMembershipId),
@@ -44,6 +38,18 @@ export async function setGardenPermission(
       ),
     );
   if (!allowed) return false;
+  if (input.resourceRoleId) {
+    const [role] = await executor
+      .select({ id: resourceRole.id })
+      .from(resourceRole)
+      .where(
+        and(
+          eq(resourceRole.id, input.resourceRoleId),
+          or(isNull(resourceRole.organizationId), eq(resourceRole.organizationId, organizationId)),
+        ),
+      );
+    if (!role) return false;
+  }
 
   await executor
     .insert(gardenPermission)
@@ -77,7 +83,7 @@ export async function listGardenPermissions(
       eq(organizationMembership.id, gardenPermission.organizationMembershipId),
     )
     .innerJoin(profile, eq(profile.id, organizationMembership.userId))
-    .innerJoin(resourceRole, eq(resourceRole.id, gardenPermission.resourceRoleId))
+    .leftJoin(resourceRole, eq(resourceRole.id, gardenPermission.resourceRoleId))
     .where(and(eq(gardenPermission.gardenId, gardenId), eq(garden.organizationId, organizationId)));
 }
 
@@ -125,4 +131,49 @@ export async function findGardenOrganizationId(executor: Executor, gardenId: str
     .from(garden)
     .where(eq(garden.id, gardenId));
   return row?.organizationId;
+}
+
+// The role overrides on a garden: what everyone holding a role acts as there. accessRoleId is null
+// for no access.
+export async function listGardenRoleOverrides(executor: Executor, gardenId: string) {
+  return executor
+    .select({
+      roleId: gardenRoleOverride.resourceRoleId,
+      accessRoleId: gardenRoleOverride.accessRoleId,
+      accessRoleName: resourceRole.name,
+    })
+    .from(gardenRoleOverride)
+    .leftJoin(resourceRole, eq(resourceRole.id, gardenRoleOverride.accessRoleId))
+    .where(eq(gardenRoleOverride.gardenId, gardenId));
+}
+
+export async function setGardenRoleOverride(
+  executor: Executor,
+  input: { gardenId: string; resourceRoleId: string; accessRoleId: string | null },
+) {
+  await executor
+    .insert(gardenRoleOverride)
+    .values(input)
+    .onConflictDoUpdate({
+      target: [gardenRoleOverride.gardenId, gardenRoleOverride.resourceRoleId],
+      set: { accessRoleId: input.accessRoleId, createdAt: sql`now()` },
+    });
+}
+
+// Returns whether there was an override to remove.
+export async function removeGardenRoleOverride(
+  executor: Executor,
+  gardenId: string,
+  resourceRoleId: string,
+) {
+  const removed = await executor
+    .delete(gardenRoleOverride)
+    .where(
+      and(
+        eq(gardenRoleOverride.gardenId, gardenId),
+        eq(gardenRoleOverride.resourceRoleId, resourceRoleId),
+      ),
+    )
+    .returning({ gardenId: gardenRoleOverride.gardenId });
+  return removed.length > 0;
 }

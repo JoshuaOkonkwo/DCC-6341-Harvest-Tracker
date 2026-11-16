@@ -8,8 +8,17 @@ import { GardenBedScreen } from "./garden-bed-screen";
 import type { GardenBedDetail } from "./types";
 
 jest.mock("./api");
-// The list has its own tests.
-jest.mock("@/features/plantings/planting-list", () => ({ PlantingList: () => null }));
+// The plantings have their own tests. Only what the screen passes them is checked here.
+const mockBedPlantings = jest.fn((_props: BedPlantingsProps) => null);
+jest.mock("@/features/plantings/bed-plantings", () => ({
+  BedPlantings: (props: BedPlantingsProps) => mockBedPlantings(props),
+}));
+type BedPlantingsProps = {
+  editing?: boolean;
+  onEditingDone?: (message?: string) => void;
+  onEditDetails?: () => void;
+};
+const plantingsProps = () => mockBedPlantings.mock.lastCall![0];
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
 const mockPush = jest.fn();
@@ -38,8 +47,8 @@ function bed(overrides: Partial<GardenBedDetail> = {}): GardenBedDetail {
     name: "Bed A",
     description: "Sunny",
     qrIdentifier: "qr-1",
-    gridRow: 2,
-    gridColumn: 3,
+    gridRows: 3,
+    gridColumns: 4,
     createdByUserId: "u-1",
     createdAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-10-01T00:00:00.000Z",
@@ -72,11 +81,23 @@ describe("GardenBedScreen: messages from the planting screens", () => {
   });
 });
 
-describe("GardenBedScreen: where the bed sits", () => {
-  it("says which cell of the garden's grid the bed is in", async () => {
+describe("GardenBedScreen: its grid", () => {
+  it("says the size of the bed's grid", async () => {
     await showScreen();
 
-    expect(screen.getByText("Row 2, column 3")).toBeTruthy();
+    expect(screen.getByText("3 × 4 grid")).toBeTruthy();
+  });
+
+  it("can resize the grid from the edit form, and says which planting is in the way", async () => {
+    updateGardenBed.mockRejectedValue(new ApiError(409, "Move or delete Tomato first."));
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await fireEvent.changeText(screen.getByLabelText("Rows"), "1");
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(updateGardenBed).toHaveBeenCalledWith("b-1", { gridRows: 1 });
+    expect(await screen.findByText("Move or delete Tomato first.")).toBeTruthy();
   });
 });
 
@@ -125,11 +146,19 @@ describe("GardenBedScreen: viewing", () => {
     expect(screen.queryByText("Loading bed…")).toBeNull();
   });
 
-  it("gives the reason when the bed can't be shown, and lets the person try again", async () => {
+  it("says when the bed is gone or out of reach, with a way back", async () => {
     getGardenBed.mockRejectedValueOnce(new ApiError(404, "Garden bed not found."));
     await render(<GardenBedScreen gardenBedId="b-1" />);
 
     expect(await screen.findByText("Garden bed not found.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Go back" })).toBeTruthy();
+  });
+
+  it("gives the reason when the bed can't be loaded, and lets the person try again", async () => {
+    getGardenBed.mockRejectedValueOnce(new ApiError(0, "Can't reach the server."));
+    await render(<GardenBedScreen gardenBedId="b-1" />);
+
+    expect(await screen.findByText("Can't reach the server.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Edit bed" })).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 
@@ -293,5 +322,50 @@ describe("GardenBedScreen: deleting", () => {
     ).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+});
+
+describe("GardenBedScreen: editing", () => {
+  it("opens arranging for someone who can move plantings, with a way to the details", async () => {
+    getGardenBed.mockResolvedValue(bed({ capabilities: ["view", "edit_bed", "edit_planting"] }));
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    expect(plantingsProps().editing).toBe(true);
+    await act(async () => plantingsProps().onEditDetails!());
+
+    expect(screen.getByLabelText("Name").props.value).toBe("Bed A");
+  });
+
+  it("goes back to viewing, with the message, when arranging is done", async () => {
+    getGardenBed.mockResolvedValue(bed({ capabilities: ["view", "edit_planting"] }));
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await act(async () => plantingsProps().onEditingDone!("Plantings moved."));
+
+    expect(screen.getByText("Plantings moved.")).toBeTruthy();
+    expect(plantingsProps().editing).toBe(false);
+  });
+
+  it("goes straight to the details for someone who can edit the bed but not move plantings", async () => {
+    getGardenBed.mockResolvedValue(bed({ capabilities: ["view", "edit_bed"] }));
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+
+    expect(screen.getByLabelText("Name")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit details" })).toBeNull();
+  });
+
+  it("lets someone who can only move plantings arrange them, without the details or deleting the bed", async () => {
+    getGardenBed.mockResolvedValue(bed({ capabilities: ["view", "edit_planting"] }));
+    await showScreen();
+
+    expect(screen.queryByRole("button", { name: "Delete bed" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+
+    expect(plantingsProps().editing).toBe(true);
+    expect(plantingsProps().onEditDetails).toBeUndefined();
   });
 });

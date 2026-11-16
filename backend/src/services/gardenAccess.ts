@@ -1,61 +1,55 @@
 import { httpError } from "../lib/httpError.js";
 import type { Executor } from "../repositories/executor.js";
-import { findGarden, findRoleOnGarden } from "../repositories/gardenRepository.js";
-import { isActiveManagerOrEducator } from "../repositories/organizationMemberRepository.js";
-import { getRoleCapabilityKeys } from "../repositories/resourceRoleRepository.js";
+import { findAccessOnGarden, findGarden } from "../repositories/gardenRepository.js";
+import { getCapabilityKeysByRole } from "../repositories/resourceRoleRepository.js";
 import { GARDEN_CAPABILITIES, onlyGardenCapabilities } from "./gardenCapabilities.js";
 
-type GardenOwnership = { id: string; ownerUserId: string | null; organizationId: string | null };
+type GardenTarget = {
+  id: string;
+  ownerUserId: string | null;
+  organizationId: string | null;
+  isPublic: boolean;
+};
 
-// What a user may do on a garden. The owner of a personal garden has full control, and nobody else
-// has anything on it, including the managers of any organization. On an organization garden it is
-// the capabilities of the user's role, or of their override for that garden. See the authorization
-// rule in docs/data-model.md.
+// What a user may do on a garden. See the authorization rule in docs/data-model.md.
+// - A personal garden: its owner can do everything. Nobody else can, including the managers of any
+//   organization.
+// - An organization garden: the organization's owner can do everything. A member has the garden
+//   capabilities of the role they act as there (their own override, then their role's override, then
+//   their role). A member whose role manages permissions also gets manage_permissions, so the app can
+//   offer to change who can access the garden.
+// - A public garden can also be viewed by anyone signed in.
 export async function capabilitiesOnGarden(
   executor: Executor,
-  target: GardenOwnership,
+  target: GardenTarget,
   userId: string,
 ) {
-  if (target.ownerUserId) return target.ownerUserId === userId ? [...GARDEN_CAPABILITIES] : [];
-  if (!target.organizationId) return [];
-  const roleId = await findRoleOnGarden(
-    executor,
-    { id: target.id, organizationId: target.organizationId },
-    userId,
-  );
-  if (!roleId) return [];
-  return onlyGardenCapabilities(await getRoleCapabilityKeys(executor, roleId));
-}
-
-// Who may edit or delete a garden itself, as opposed to using what is in it: the owner of a personal
-// garden, or an active Manager or Educator of the garden's organization. This goes by the role in
-// the organization, so a garden override doesn't change it.
-export async function canManageGarden(executor: Executor, target: GardenOwnership, userId: string) {
-  if (target.ownerUserId) return target.ownerUserId === userId;
-  if (!target.organizationId) return false;
-  return isActiveManagerOrEducator(executor, target.organizationId, userId);
+  let capabilities: string[] = [];
+  if (target.ownerUserId) {
+    if (target.ownerUserId === userId) return [...GARDEN_CAPABILITIES];
+  } else if (target.organizationId) {
+    const access = await findAccessOnGarden(
+      executor,
+      { id: target.id, organizationId: target.organizationId },
+      userId,
+    );
+    if (access?.isOrganizationOwner) return [...GARDEN_CAPABILITIES, "manage_permissions"];
+    if (access) {
+      const roleIds = [access.membershipRoleId, ...(access.roleId ? [access.roleId] : [])];
+      const keysByRole = await getCapabilityKeysByRole(executor, roleIds);
+      capabilities = access.roleId
+        ? onlyGardenCapabilities(keysByRole.get(access.roleId) ?? [])
+        : [];
+      if (keysByRole.get(access.membershipRoleId)?.includes("manage_permissions")) {
+        capabilities.push("manage_permissions");
+      }
+    }
+  }
+  if (target.isPublic && !capabilities.includes("view")) capabilities.unshift("view");
+  return capabilities;
 }
 
 const GARDEN_NOT_FOUND = "Garden not found.";
-
-// Finds a garden the user may edit or delete (see canManageGarden). Anyone who can't view the garden
-// is told it doesn't exist, the same answer as for a garden that doesn't, so private gardens aren't
-// revealed. Someone who can see it but may not manage it gets a 403. A manager's access follows
-// their role, so one whose garden override takes away `view` can still manage a garden they can no
-// longer open.
-export async function requireGardenManager(
-  executor: Executor,
-  request: { gardenId: string; userId: string; denied: string },
-) {
-  const found = await findGarden(executor, request.gardenId);
-  if (!found) throw httpError(404, GARDEN_NOT_FOUND);
-  const capabilities = await capabilitiesOnGarden(executor, found, request.userId);
-  if (await canManageGarden(executor, found, request.userId)) {
-    return { garden: found, capabilities };
-  }
-  if (!capabilities.includes("view")) throw httpError(404, GARDEN_NOT_FOUND);
-  throw httpError(403, request.denied);
-}
 
 // Finds a garden the user is allowed to see and checks they hold the capability on it. Anyone who
 // can't view the garden is told it doesn't exist, the same answer as for a garden that doesn't, so

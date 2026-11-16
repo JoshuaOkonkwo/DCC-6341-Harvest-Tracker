@@ -1,9 +1,11 @@
 import { ActivityIndicator, View, Text, Pressable } from "react-native";
 import { Stack, type Href } from "expo-router";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { ThemedText } from "@/components/themed-text";
+import { ToastHost } from "@/components/ui/toast";
 
 function RootNavigator() {
   const { session, isLoading, profileStatus, retryProfile, pendingDestination } = useAuth();
@@ -84,6 +86,9 @@ function RootNavigator() {
         <Stack.Screen name="garden-beds/[gardenBedId]/plantings/new" />
         <Stack.Screen name="plantings/[plantingId]/index" />
         <Stack.Screen name="plantings/[plantingId]/edit" />
+        <Stack.Screen name="plantings/[plantingId]/observations/new" />
+        <Stack.Screen name="plantings/[plantingId]/harvests/new" />
+        <Stack.Screen name="harvests/[harvestId]/edit" />
         <Stack.Screen name="scan" />
         <Stack.Screen name="organizations/new" />
         <Stack.Screen name="organizations/join" />
@@ -92,6 +97,14 @@ function RootNavigator() {
         <Stack.Screen name="organizations/[organizationId]/settings" />
         <Stack.Screen name="organizations/[organizationId]/members" />
         <Stack.Screen name="organizations/[organizationId]/invites" />
+        <Stack.Screen name="organizations/[organizationId]/classrooms/new" />
+        <Stack.Screen name="classrooms/[classroomId]/index" />
+        <Stack.Screen name="classrooms/[classroomId]/people" />
+        <Stack.Screen name="classrooms/[classroomId]/add-students" />
+        <Stack.Screen name="classrooms/[classroomId]/add-educators" />
+        <Stack.Screen name="classrooms/[classroomId]/gardens" />
+        <Stack.Screen name="classrooms/[classroomId]/add-gardens" />
+        <Stack.Screen name="classrooms/[classroomId]/settings" />
       </Stack.Protected>
 
       {/* Pages a link from outside the app can open. They're open to everyone because a guard would
@@ -104,8 +117,13 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <RootNavigator />
-    </AuthProvider>
+    // Dragging plantings needs the gesture handler at the root of the app.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <RootNavigator />
+      </AuthProvider>
+      {/* After the navigator, so toasts show over every screen and its header. */}
+      <ToastHost />
+    </GestureHandlerRootView>
   );
 }

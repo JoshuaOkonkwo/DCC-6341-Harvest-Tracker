@@ -14,7 +14,7 @@ afterEach(() => fixtures.cleanup());
 async function setup() {
   const managerId = await fixtures.user();
   const { organization } = await fixtures.organizationWithManager(managerId);
-  const role = await findBuiltInRole(db, "Member");
+  const role = await findBuiltInRole(db, "Viewer");
   if (!role) throw new Error("Built-in role Member is missing");
   return { managerId, organization, role };
 }
@@ -95,7 +95,7 @@ describe("listInvites", () => {
 
     expect(firstPage.items.map((i) => i.id)).toEqual([newest.id, middle.id]);
     expect(firstPage.items[1]?.revokedAt).toBeInstanceOf(Date);
-    expect(firstPage.items[0]?.roleName).toBe("Member");
+    expect(firstPage.items[0]?.roleName).toBe("Viewer");
     expect(firstPage.next).not.toBeNull();
     expect(secondPage.items.map((i) => i.id)).toEqual([oldest.id]);
     expect(secondPage.next).toBeNull();

@@ -7,7 +7,7 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
 import { SectionHeader } from "@/components/ui/section-header";
-import { SuccessNote } from "@/components/ui/success-note";
+import { showToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 
 import { getPlanting, updatePlanting, uploadPlantingPhoto } from "./api";
@@ -19,18 +19,16 @@ import type { PlantingDetail } from "./types";
 
 type EditPlantingScreenProps = { plantingId: string; photoFailed?: boolean };
 
-// One planting's details, edited in place, and its photos. Only what changed is sent.
+// One planting's details and its photos. Only what changed is sent. Saving goes back to the planting
+// and says the changes are saved in a toast, seen however far down it is scrolled; a failure stays
+// here, with the reason.
 export function EditPlantingScreen({ plantingId, photoFailed }: EditPlantingScreenProps) {
   const router = useRouter();
   const load = useCallback(() => getPlanting(plantingId), [plantingId]);
   const loaded = useResource(load);
-  // The planting as the server returned it after a save, which is newer than what was first loaded.
+  // The planting as the server returned it after a save whose photo then failed, so trying again
+  // doesn't send the same changes twice.
   const [saved, setSaved] = useState<PlantingDetail>();
-  const [justSaved, setJustSaved] = useState(false);
-  const [photoFailedNote, setPhotoFailedNote] = useState(Boolean(photoFailed));
-  // Bumped after a save, to clear the chosen photo and show what the server now holds.
-  const [formVersion, setFormVersion] = useState(0);
-  const [photosVersion, setPhotosVersion] = useState(0);
   const planting = saved ?? loaded.data;
 
   if (loaded.error && !planting) {
@@ -49,8 +47,14 @@ export function EditPlantingScreen({ plantingId, photoFailed }: EditPlantingScre
     );
   }
 
+  // Opened in place of the new planting screen after its photo failed, there is no planting
+  // underneath to go back to, so it is opened instead.
+  function leave() {
+    if (!photoFailed && router.canGoBack()) router.back();
+    else router.replace(`/plantings/${plantingId}`);
+  }
+
   async function save(values: PlantingValues, photo: PickedPhoto | undefined) {
-    setJustSaved(false);
     const changes = plantingChangesFrom(planting!, values);
     if (Object.keys(changes).length > 0) {
       setSaved(await updatePlanting(plantingId, changes));
@@ -62,27 +66,25 @@ export function EditPlantingScreen({ plantingId, photoFailed }: EditPlantingScre
         const reason = failure instanceof Error ? ` ${failure.message}` : "";
         throw new Error(`Your other changes are saved, but the photo wasn't added.${reason}`);
       }
-      setPhotosVersion((version) => version + 1);
     }
-    setPhotoFailedNote(false);
-    setJustSaved(true);
-    setFormVersion((version) => version + 1);
+    showToast("Changes saved.");
+    leave();
   }
 
   return (
     <Screen>
-      {justSaved ? <SuccessNote message="Changes saved." /> : null}
-      {photoFailedNote ? (
+      {photoFailed ? (
         <ErrorNote message="The planting was saved, but its photo wasn't added. Choose it again below and save." />
       ) : null}
 
       <Card>
         <PlantingFormView
-          key={formVersion}
           gardenBedId={planting.gardenBedId}
           initial={{
             cropName: planting.cropName,
             variety: planting.variety ?? "",
+            cropCategory: planting.cropCategory,
+            plantingMethod: planting.plantingMethod,
             plantedOn: plantedOnFrom(planting.plantedAt),
             initialQuantity: planting.initialQuantity,
             initialQuantityUnit: planting.initialQuantityUnit,
@@ -90,12 +92,12 @@ export function EditPlantingScreen({ plantingId, photoFailed }: EditPlantingScre
           }}
           submitLabel="Save changes"
           onSubmit={save}
-          onCancel={() => router.back()}
+          onCancel={leave}
         />
       </Card>
 
       <SectionHeader title="Photos" />
-      <PlantingPhotos key={photosVersion} plantingId={plantingId} />
+      <PlantingPhotos plantingId={plantingId} />
     </Screen>
   );
 }

@@ -9,14 +9,13 @@ import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.j
 import { createGarden } from "../../src/services/gardenService.js";
 import { attachPhoto, startPhotoUpload } from "../../src/services/photoService.js";
 import {
-  createPlanting,
   deletePlanting,
   getPlanting,
   listPlantings,
   listUnits,
   updatePlanting,
 } from "../../src/services/plantingService.js";
-import { addBed } from "./support/beds.js";
+import { addBed, createPlanting } from "./support/beds.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 
@@ -88,21 +87,20 @@ async function personalSetup() {
   return { ownerId, garden, bed };
 }
 
-// An educational organization with one person in each of these roles, and a Contributor override
-// on its garden for a Member.
+// An organization with one person in each of these roles, and a Contributor override on its garden
+// for a Viewer. The garden is hidden from Contributors, so noAccess is a member who can't see it.
 async function organizationSetup() {
   const managerId = await fixtures.user("Maya", "Lopez");
-  const { organization } = await fixtures.organizationWithManager(managerId, {
-    organizationType: "educational",
-  });
+  const { organization } = await fixtures.organizationWithManager(managerId);
   const member = await fixtures.user("Sam", "Chen");
-  const student = await fixtures.user("Stu", "Dent");
+  const noAccess = await fixtures.user("Stu", "Dent");
   const outsider = await fixtures.user("Sue", "Stranger");
   const contributor = await fixtures.user("Priya", "Nair");
-  await fixtures.member(organization.id, member, "Member");
-  await fixtures.member(organization.id, student, "Student");
-  const contributorMembership = await fixtures.member(organization.id, contributor, "Member");
+  await fixtures.member(organization.id, member, "Viewer");
+  await fixtures.member(organization.id, noAccess, "Contributor");
+  const contributorMembership = await fixtures.member(organization.id, contributor, "Viewer");
   const garden = await fixtures.organizationGarden(organization.id, managerId);
+  await fixtures.hideGardenFromRole(garden.id, "Contributor");
   await setGardenPermission(db, organization.id, {
     organizationMembershipId: contributorMembership.id,
     gardenId: garden.id,
@@ -113,7 +111,7 @@ async function organizationSetup() {
     organizationId: organization.id,
     managerId,
     member,
-    student,
+    noAccess,
     outsider,
     contributor,
     contributorMembershipId: contributorMembership.id,
@@ -185,19 +183,19 @@ describe("createPlanting", () => {
     expect(created.createdByUserId).toBe(managerId);
   });
 
-  it("refuses people who can see the bed but can't add plantings", async () => {
+  it("refuses Viewers, and lets a Contributor add plantings", async () => {
     const { member, contributor, bed } = await organizationSetup();
 
     expect(await errorStatus(createPlanting(member, bed.id, TOMATO))).toBe(403);
-    expect(await errorStatus(createPlanting(contributor, bed.id, TOMATO))).toBe(403);
+    expect((await createPlanting(contributor, bed.id, TOMATO)).cropName).toBe("Tomato");
   });
 
   it("tells people who can't see the bed that it doesn't exist", async () => {
-    const { student, outsider, bed } = await organizationSetup();
+    const { noAccess, outsider, bed } = await organizationSetup();
     const personal = await personalSetup();
 
     for (const attempt of [
-      () => createPlanting(student, bed.id, TOMATO),
+      () => createPlanting(noAccess, bed.id, TOMATO),
       () => createPlanting(outsider, bed.id, TOMATO),
       () => createPlanting(outsider, personal.bed.id, TOMATO),
       () => createPlanting(outsider, MISSING_ID, TOMATO),
@@ -248,7 +246,7 @@ describe("listPlantings", () => {
   });
 
   it("lets anyone who can view the garden see them, and hides them from everyone else", async () => {
-    const { managerId, member, contributor, student, outsider, bed } = await organizationSetup();
+    const { managerId, member, contributor, noAccess, outsider, bed } = await organizationSetup();
     const created = await plant(managerId, bed.id);
 
     for (const viewer of [managerId, member, contributor]) {
@@ -256,7 +254,7 @@ describe("listPlantings", () => {
         created.id,
       ]);
     }
-    expect(await errorStatus(listPlantings(student, bed.id, PAGE))).toBe(404);
+    expect(await errorStatus(listPlantings(noAccess, bed.id, PAGE))).toBe(404);
     expect(await errorStatus(listPlantings(outsider, bed.id, PAGE))).toBe(404);
   });
 });
@@ -279,16 +277,16 @@ describe("getPlanting", () => {
     const seen = await getPlanting(contributor, created.id);
 
     expect(seen.capabilities).toEqual(
-      expect.arrayContaining(["view", "add_observation", "add_harvest", "upload_photo"]),
+      expect.arrayContaining(["view", "add_observation", "edit_planting", "upload_photo"]),
     );
-    expect(seen.capabilities).not.toContain("edit_planting");
+    expect(seen.capabilities).not.toContain("edit_garden");
   });
 
   it("says 404 the same way for a planting the caller can't see and one that doesn't exist", async () => {
-    const { managerId, student, outsider, bed } = await organizationSetup();
+    const { managerId, noAccess, outsider, bed } = await organizationSetup();
     const created = await plant(managerId, bed.id);
 
-    expect(await errorStatus(getPlanting(student, created.id))).toBe(404);
+    expect(await errorStatus(getPlanting(noAccess, created.id))).toBe(404);
     expect(await errorStatus(getPlanting(outsider, created.id))).toBe(404);
     expect(await errorMessage(getPlanting(outsider, created.id))).toBe(
       await errorMessage(getPlanting(outsider, MISSING_ID)),
@@ -335,7 +333,7 @@ describe("updatePlanting", () => {
     expect(updated.notes).toBeNull();
   });
 
-  it("lets a manager edit, and refuses people who can only view or contribute", async () => {
+  it("lets a manager and a Contributor edit, and refuses people who can only view", async () => {
     const { managerId, member, contributor, bed } = await organizationSetup();
     const created = await plant(managerId, bed.id);
 
@@ -343,16 +341,16 @@ describe("updatePlanting", () => {
       "Basil",
     );
     expect(await errorStatus(updatePlanting(member, created.id, { cropName: "Kale" }))).toBe(403);
-    expect(await errorStatus(updatePlanting(contributor, created.id, { cropName: "Kale" }))).toBe(
-      403,
+    expect((await updatePlanting(contributor, created.id, { cropName: "Kale" })).cropName).toBe(
+      "Kale",
     );
   });
 
   it("says 404 to people who can't see the planting, and leaves it alone", async () => {
-    const { managerId, student, outsider, bed } = await organizationSetup();
+    const { managerId, noAccess, outsider, bed } = await organizationSetup();
     const created = await plant(managerId, bed.id);
 
-    expect(await errorStatus(updatePlanting(student, created.id, { cropName: "Kale" }))).toBe(404);
+    expect(await errorStatus(updatePlanting(noAccess, created.id, { cropName: "Kale" }))).toBe(404);
     expect(await errorStatus(updatePlanting(outsider, created.id, { cropName: "Kale" }))).toBe(404);
     expect(await errorStatus(updatePlanting(managerId, MISSING_ID, { cropName: "Kale" }))).toBe(
       404,
@@ -413,15 +411,14 @@ describe("deletePlanting", () => {
     ).toHaveLength(1);
   });
 
-  it("lets a manager delete, refuses viewers and contributors, and hides it from others", async () => {
-    const { managerId, member, contributor, student, outsider, bed } = await organizationSetup();
+  it("lets a Contributor delete, refuses Viewers, and hides it from others", async () => {
+    const { managerId, member, contributor, noAccess, outsider, bed } = await organizationSetup();
     const created = await plant(managerId, bed.id);
 
     expect(await errorStatus(deletePlanting(member, created.id))).toBe(403);
-    expect(await errorStatus(deletePlanting(contributor, created.id))).toBe(403);
-    expect(await errorStatus(deletePlanting(student, created.id))).toBe(404);
+    expect(await errorStatus(deletePlanting(noAccess, created.id))).toBe(404);
     expect(await errorStatus(deletePlanting(outsider, created.id))).toBe(404);
-    await deletePlanting(managerId, created.id);
+    await deletePlanting(contributor, created.id);
     expect(await errorStatus(deletePlanting(managerId, created.id))).toBe(404);
   });
 });
@@ -461,18 +458,12 @@ describe("listUnits", () => {
   });
 
   it("includes the organization's other gardens the caller can see, and none they can't", async () => {
-    const { organizationId, managerId, contributor, contributorMembershipId, bed } =
-      await organizationSetup();
+    const { organizationId, managerId, contributor, bed } = await organizationSetup();
     const visible = await fixtures.organizationGarden(organizationId, managerId);
     const hidden = await fixtures.organizationGarden(organizationId, managerId);
-    // The Contributor holds the Member role across the organization, which can view `visible`.
-    // An override with the Student role, which has no view, hides `hidden` from them. The manager
-    // can see both.
-    await setGardenPermission(db, organizationId, {
-      organizationMembershipId: contributorMembershipId,
-      gardenId: hidden.id,
-      resourceRoleId: await roleId("Student"),
-    });
+    // The Contributor holds the Viewer role across the organization, which can view `visible`.
+    // Hiding `hidden` from Viewers hides it from them. The manager can see both.
+    await fixtures.hideGardenFromRole(hidden.id, "Viewer");
     const visibleBed = await addBed(managerId, visible.id, { name: "V" });
     const hiddenBed = await addBed(managerId, hidden.id, { name: "H" });
     await plant(managerId, visibleBed.id, { initialQuantityUnit: "crowns" });
@@ -501,9 +492,9 @@ describe("listUnits", () => {
   });
 
   it("is hidden from people who can't see the bed", async () => {
-    const { student, outsider, bed } = await organizationSetup();
+    const { noAccess, outsider, bed } = await organizationSetup();
 
-    expect(await errorStatus(listUnits(student, bed.id))).toBe(404);
+    expect(await errorStatus(listUnits(noAccess, bed.id))).toBe(404);
     expect(await errorStatus(listUnits(outsider, bed.id))).toBe(404);
   });
 });

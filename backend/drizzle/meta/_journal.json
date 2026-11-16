@@ -106,6 +106,104 @@
       "when": 1793849801076,
       "tag": "0014_create-rate-limit-table",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1794274720513,
+      "tag": "0015_create-growth-observation-tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1794338674798,
+      "tag": "0016_add-owner-public-gardens-and-role-overrides",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1794338680476,
+      "tag": "0017_move-to-fixed-roles-and-owners",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794338704703,
+      "tag": "0018_require-organization-owner",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794341145269,
+      "tag": "0019_add-bed-grid-size-and-planting-cells",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794341146378,
+      "tag": "0020_backfill-planting-cells",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1794341167449,
+      "tag": "0021_move-grid-to-plantings",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1794421305827,
+      "tag": "0022_add-observation-photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794696830393,
+      "tag": "0023_add-growth-stage-milestones",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794696844440,
+      "tag": "0024_backfill-growth-stages",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794716276631,
+      "tag": "0025_one-set-of-roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794716277988,
+      "tag": "0026_create-classroom-tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1794716279354,
+      "tag": "0027_allow-no-access-for-one-person",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1794750660100,
+      "tag": "0028_create-harvest-table",
+      "breakpoints": true
     }
   ]
 }

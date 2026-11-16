@@ -22,26 +22,27 @@ export type OrganizationChanges = {
   organizationType?: "standard" | "educational";
 };
 
-// Creates the organization and the creator's active Manager membership atomically.
+// Creates the organization atomically with the creator as its owner, holding the top role, Manager.
 export async function createOrganizationWithManager(userId: string, input: NewOrganization) {
   return db.transaction(async (tx) => {
+    const topRole = "Manager";
     const [managerRole] = await tx
       .select({ id: resourceRole.id })
       .from(resourceRole)
       .where(
         and(
           isNull(resourceRole.organizationId),
-          eq(resourceRole.name, "Manager"),
+          eq(resourceRole.name, topRole),
           eq(resourceRole.isMembershipRole, true),
         ),
       );
     if (!managerRole) {
-      throw new Error("Built-in Manager role is missing");
+      throw new Error(`Built-in ${topRole} role is missing`);
     }
 
     const [org] = await tx
       .insert(organization)
-      .values({ ...input, createdByUserId: userId })
+      .values({ ...input, createdByUserId: userId, ownerUserId: userId })
       .returning();
     if (!org) {
       throw new Error("Failed to create organization");
@@ -82,6 +83,7 @@ const organizationWithRole = {
   description: organization.description,
   isPublic: organization.isPublic,
   memberLimit: organization.memberLimit,
+  ownerUserId: organization.ownerUserId,
   createdByUserId: organization.createdByUserId,
   createdAt: organization.createdAt,
   updatedAt: organization.updatedAt,

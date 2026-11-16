@@ -176,3 +176,36 @@ describe("UnitField: custom units", () => {
     expect(screen.queryByText("Choose a unit")).toBeNull();
   });
 });
+
+describe("UnitField: other standard units", () => {
+  const HARVEST_GROUPS = [
+    { label: "Weight", units: ["kg", "lb"] },
+    { label: "Count", units: ["bunches"] },
+  ];
+
+  it("shows the groups it's given instead of the planting units", async () => {
+    const onChange = jest.fn();
+    await render(<UnitField groups={HARVEST_GROUPS} value="" onChange={onChange} />);
+
+    expect(screen.queryByRole("radio", { name: "seeds" })).toBeNull();
+    await fireEvent.press(screen.getByRole("radio", { name: "bunches" }));
+
+    expect(onChange).toHaveBeenCalledWith("bunches");
+  });
+
+  it("treats a planting unit as custom when it isn't one of the given groups", async () => {
+    await render(<UnitField groups={HARVEST_GROUPS} value="seeds" onChange={jest.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Clear unit seeds" })).toBeTruthy();
+  });
+
+  it("doesn't ask for a garden's units without a bed", async () => {
+    await render(<UnitField groups={HARVEST_GROUPS} value="" onChange={jest.fn()} />);
+
+    await openPicker();
+
+    expect(listUsedUnits).not.toHaveBeenCalled();
+    expect(screen.queryByText("Used in this garden")).toBeNull();
+    expect(screen.getByLabelText("Search or type a new unit")).toBeTruthy();
+  });
+});

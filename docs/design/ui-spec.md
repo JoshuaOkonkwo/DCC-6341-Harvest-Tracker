@@ -84,7 +84,7 @@ Use the app's typeface consistently. Body copy is sentence case; hierarchy comes
 | Dialog title          | 24 px; bold 700                             | Organization created     |
 | Page title            | 22 px; medium 500                           | Educator dashboard       |
 | Summary value         | 22 px                                       | 12 lb                    |
-| Brand/feature heading | 20 px                                       | Classroom Mode           |
+| Brand/feature heading | 20 px                                       | A focus area             |
 | Form introduction     | 18 px; bold 700                             | What are you growing?    |
 | Section heading       | 16 px; bold 700                             | Today at a glance        |
 | Body and field value  | 14 px; line height 1.5                      | Supporting copy          |
@@ -114,7 +114,8 @@ Use the primary button for the main task on a screen; keep secondary actions qui
 | Card           | Spec                                                                                                  | Use for                                   |
 | -------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | Everyday card  | White, 16 px radius, 16 px padding, 12–14 px icon-to-text gap, optional `#DDE8DF` border and soft shadow | Everyday information (garden snapshot)    |
-| Feature card   | Deep green, 24 px radius, white headings, soft-green supporting text, subtle ambient circles          | A focus area (Classroom Mode)             |
+| Feature card   | Deep green, 24 px radius, white headings, soft-green supporting text, subtle ambient circles          | A focus area                              |
+| Class card     | The class's colour, 16 px radius, white name and student count, a white role badge                   | A class in a list                         |
 | Community card | Deep green, 16 px radius, organization name plus membership context ("48 members · 6 gardens")       | The current organization                  |
 
 ### Tab bar
@@ -122,17 +123,20 @@ Use the primary button for the main task on a screen; keep secondary actions qui
 - White, 78 px high, green top divider.
 - Selected item: `#DCEEDB` pill, dark-green icon, bold label. Inactive items: `#91A198`.
 - **Personal tabs:** Home, Gardens, Statistics, Organizations, Profile.
-- **Classroom tabs:** Home, Classrooms, Gardens, Profile — compact 11 px labels.
 
-### Garden grid
+### Class colours
 
-A garden shows its beds on a grid of up to 13 by 13 cells (`features/gardens/garden-grid.tsx`).
+A class picks one card colour: green `#3F7B59`, teal `#2C6B6E`, blue `#365D8C`, indigo `#4A4D8A`, plum `#6B4573`, rose `#8C4558`, amber `#80561D`, or slate `#4C5A63` (`mobile/src/features/classrooms/colors.ts`). Each keeps white text at 5:1 contrast or better. The class page's header and the class's card use it. The colour picker is a row of round swatches announced as a radio group, with a tick on the chosen one, so it never relies on colour alone.
 
-- **Cells:** square, 4 px apart, 10 px radius. A cell is never smaller than 44 px (the touch target), so a grid too wide for the screen scrolls sideways instead of shrinking.
-- **A bed:** `#DCEEDB` fill with a `#3F7B59` border, and its name in bold dark green, up to two lines. A screen reader hears "Open Bed A, row 2, column 3".
-- **An empty cell:** `#EDF6EC` fill with a `#DDE8DF` border. Where the person can add beds it shows a green "+" and is pressable ("Add bed at row 2, column 3"); otherwise it is plain.
-- Position is never shown by colour alone: every cell has a text label for screen readers, and a bed's name is on the cell.
-- Every bed has a cell, so every bed is on the grid and nothing is listed outside it. A bed is only added by pressing an empty cell.
+### Bed grid
+
+A bed shows its unfinished plantings on a grid of up to 13 by 13 cells (`features/plantings/planting-grid.tsx`), or as a list.
+
+- **Cells:** square, 4 px apart, 10 px radius. A cell is never smaller than 44 px (the touch target), so a grid too wide for the screen scrolls sideways instead of shrinking, with a "Scroll sideways" hint.
+- **A planting:** a white card with a 1.5 px `#3F7B59` border and a soft shadow, and its crop in bold dark green, up to two lines. A screen reader hears "Open Tomato, row 2, column 3".
+- **An empty cell:** no fill and a dashed `#BFD3C3` outline. Where the person can add plantings it shows a green "+" and is pressable ("Add planting at row 2, column 3"); otherwise its outline is `#DDE8DF` and it is plain.
+- **Arranging** (`features/plantings/arrange-grid.tsx`): plantings wiggle gently, not under Reduce Motion. A chosen planting gets a 3 px `#28533B` border, and the cell a drag is over gets a `#DCEEDB` fill. Each planting has a round red × badge on its corner to delete it.
+- Position is never shown by colour alone: every cell has a text label for screen readers, and a planting's crop is on the cell.
 
 ## 5. Forms and validation
 
@@ -155,7 +159,11 @@ Confirm the result, explain what it means, and offer one way forward — no comp
 - **Content:** 24 px bold title, 16 px semibold outcome line, supporting context below.
 - **Action:** one 56 px primary button.
 
-Example: **Organization created** — "You are the manager of this organization." — **Continue**
+Example: **Organization created** — "You're the owner of this organization." — **Continue**
+
+### Toasts
+
+A short success message after saving and going back, such as "Changes saved." after editing a planting (`components/ui/toast.tsx`). It appears 8 px below the status bar, over the screen and its header, so it's seen however far the screen is scrolled. It looks like a success note with a soft shadow, fades in, stays 2.5 seconds, and fades out. It never takes taps, and screen readers announce it. Errors never use a toast: they stay on the screen until the person acts on them.
 
 ## 7. Imagery and icons
 

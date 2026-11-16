@@ -68,35 +68,30 @@ describe("gardens", () => {
     expect(request).toHaveBeenCalledWith("/gardens/g1");
   });
 
-  it("creates a personal garden from a name, description and grid size", async () => {
-    await createGarden({
-      name: "Back yard",
-      description: "By the shed",
-      gridRows: 4,
-      gridColumns: 6,
-    });
+  it("creates a personal garden from a name and description", async () => {
+    await createGarden({ name: "Back yard", description: "By the shed" });
 
     expect(request).toHaveBeenCalledWith("/gardens", {
       method: "POST",
-      body: { name: "Back yard", description: "By the shed", gridRows: 4, gridColumns: 6 },
+      body: { name: "Back yard", description: "By the shed" },
     });
   });
 
   it("leaves the description out when there isn't one", async () => {
-    await createGarden({ name: "Back yard", gridRows: 5, gridColumns: 5 });
+    await createGarden({ name: "Back yard" });
 
     expect(request).toHaveBeenCalledWith("/gardens", {
       method: "POST",
-      body: { name: "Back yard", gridRows: 5, gridColumns: 5 },
+      body: { name: "Back yard" },
     });
   });
 
-  it("changes a garden, including its size, and can clear its description", async () => {
-    await updateGarden("g1", { name: "Front yard", description: null, gridRows: 8 });
+  it("changes a garden, including whether it's public, and can clear its description", async () => {
+    await updateGarden("g1", { name: "Front yard", description: null, isPublic: true });
 
     expect(request).toHaveBeenCalledWith("/gardens/g1", {
       method: "PATCH",
-      body: { name: "Front yard", description: null, gridRows: 8 },
+      body: { name: "Front yard", description: null, isPublic: true },
     });
   });
 
@@ -109,11 +104,11 @@ describe("gardens", () => {
 
 describe("organization gardens", () => {
   it("creates a garden for an organization", async () => {
-    await createGarden({ name: "North plot", organizationId: "o1", gridRows: 3, gridColumns: 3 });
+    await createGarden({ name: "North plot", organizationId: "o1" });
 
     expect(request).toHaveBeenCalledWith("/gardens", {
       method: "POST",
-      body: { name: "North plot", organizationId: "o1", gridRows: 3, gridColumns: 3 },
+      body: { name: "North plot", organizationId: "o1" },
     });
   });
 });
@@ -125,34 +120,26 @@ describe("garden beds", () => {
     expect(request).toHaveBeenCalledWith("/gardens/g1/garden-beds", { query: { cursor: "c1" } });
   });
 
-  it("can ask for more beds in one page, so a whole grid arrives in few requests", async () => {
-    await listGardenBeds("g1", { limit: 100 });
-
-    expect(request).toHaveBeenCalledWith("/gardens/g1/garden-beds", {
-      query: { cursor: undefined, limit: 100 },
-    });
-  });
-
-  it("adds a bed to a garden, in a cell of its grid", async () => {
+  it("adds a bed to a garden, with the size of its grid", async () => {
     await createGardenBed("g1", {
       name: "Bed A",
       description: "Sunny",
-      gridRow: 2,
-      gridColumn: 3,
+      gridRows: 2,
+      gridColumns: 3,
     });
 
     expect(request).toHaveBeenCalledWith("/gardens/g1/garden-beds", {
       method: "POST",
-      body: { name: "Bed A", description: "Sunny", gridRow: 2, gridColumn: 3 },
+      body: { name: "Bed A", description: "Sunny", gridRows: 2, gridColumns: 3 },
     });
   });
 
-  it("moves a bed to another cell", async () => {
-    await updateGardenBed("b1", { gridRow: 1, gridColumn: 2 });
+  it("resizes a bed's grid", async () => {
+    await updateGardenBed("b1", { gridRows: 1, gridColumns: 2 });
 
     expect(request).toHaveBeenCalledWith("/garden-beds/b1", {
       method: "PATCH",
-      body: { gridRow: 1, gridColumn: 2 },
+      body: { gridRows: 1, gridColumns: 2 },
     });
   });
 

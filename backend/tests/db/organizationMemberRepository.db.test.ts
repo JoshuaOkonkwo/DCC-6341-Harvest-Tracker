@@ -21,7 +21,7 @@ describe("listMembers", () => {
     const managerId = await fixtures.user("Maya", "Lopez");
     const { organization } = await fixtures.organizationWithManager(managerId);
     const memberId = await fixtures.user("Sam", "Chen");
-    await fixtures.member(organization.id, memberId, "Member");
+    await fixtures.member(organization.id, memberId, "Viewer");
 
     const { items } = await listMembers(db, organization.id, { limit: 10 });
 
@@ -30,7 +30,7 @@ describe("listMembers", () => {
     ).toEqual(
       [
         [managerId, "Maya", "Lopez", "Manager", "active"],
-        [memberId, "Sam", "Chen", "Member", "active"],
+        [memberId, "Sam", "Chen", "Viewer", "active"],
       ].sort(),
     );
   });
@@ -39,7 +39,7 @@ describe("listMembers", () => {
     const managerId = await fixtures.user();
     const { organization } = await fixtures.organizationWithManager(managerId);
     const removedId = await fixtures.user("Sam", "Chen");
-    await fixtures.member(organization.id, removedId, "Member", "removed");
+    await fixtures.member(organization.id, removedId, "Viewer", "removed");
 
     const { items } = await listMembers(db, organization.id, { limit: 10 });
 
@@ -50,8 +50,8 @@ describe("listMembers", () => {
     const managerId = await fixtures.user();
     const { organization } = await fixtures.organizationWithManager(managerId);
     const removedId = await fixtures.user("Sam", "Chen");
-    await fixtures.member(organization.id, removedId, "Member", "removed");
-    await fixtures.member(organization.id, await fixtures.user("Priya", "Nair"), "Member");
+    await fixtures.member(organization.id, removedId, "Viewer", "removed");
+    await fixtures.member(organization.id, await fixtures.user("Priya", "Nair"), "Viewer");
 
     const { items } = await listMembers(db, organization.id, { limit: 10, status: "removed" });
 
@@ -84,7 +84,7 @@ describe("finding a membership", () => {
     const managerId = await fixtures.user();
     const { organization } = await fixtures.organizationWithManager(managerId);
     const invitedId = await fixtures.user("Sam", "Chen");
-    await fixtures.member(organization.id, invitedId, "Educator", "invited");
+    await fixtures.member(organization.id, invitedId, "Contributor", "invited");
     const strangerId = await fixtures.user("Priya", "Nair");
 
     const manager = await findMembershipByUser(db, organization.id, managerId);
@@ -92,7 +92,7 @@ describe("finding a membership", () => {
     const stranger = await findMembershipByUser(db, organization.id, strangerId);
 
     expect([manager?.roleName, manager?.status]).toEqual(["Manager", "active"]);
-    expect([invited?.roleName, invited?.status]).toEqual(["Educator", "invited"]);
+    expect([invited?.roleName, invited?.status]).toEqual(["Contributor", "invited"]);
     expect(stranger).toBeUndefined();
   });
 
@@ -120,7 +120,7 @@ describe("updating a membership", () => {
     const managerId = await fixtures.user();
     const { organization } = await fixtures.organizationWithManager(managerId);
     const memberId = await fixtures.user("Sam", "Chen");
-    const membership = await fixtures.member(organization.id, memberId, "Member");
+    const membership = await fixtures.member(organization.id, memberId, "Viewer");
     const manager = await findBuiltInRole(db, "Manager");
 
     const updated = await updateMembershipRole(db, organization.id, membership.id, manager!.id);
@@ -137,7 +137,7 @@ describe("updating a membership", () => {
     const otherManagerId = await fixtures.user("Sam", "Chen");
     const { managerMembership: otherMembership } =
       await fixtures.organizationWithManager(otherManagerId);
-    const member = await findBuiltInRole(db, "Member");
+    const member = await findBuiltInRole(db, "Viewer");
 
     const updated = await updateMembershipRole(db, organization.id, otherMembership.id, member!.id);
 
@@ -151,7 +151,7 @@ describe("updating a membership", () => {
     const managerId = await fixtures.user();
     const { organization } = await fixtures.organizationWithManager(managerId);
     const memberId = await fixtures.user("Sam", "Chen");
-    const membership = await fixtures.member(organization.id, memberId, "Member", "invited");
+    const membership = await fixtures.member(organization.id, memberId, "Viewer", "invited");
     expect(membership.joinedAt).toBeNull();
 
     const activated = await updateMembershipStatus(db, organization.id, membership.id, "active");
@@ -178,6 +178,7 @@ describe("lockOrganization", () => {
       id: organization.id,
       organizationType: "educational",
       memberLimit: 5,
+      ownerUserId: managerId,
     });
   });
 
@@ -214,8 +215,8 @@ describe("membership counts", () => {
   it("counts only active members whose role has the capability, and can leave one member out", async () => {
     const managerId = await fixtures.user();
     const { organization, managerMembership } = await fixtures.organizationWithManager(managerId);
-    await fixtures.member(organization.id, await fixtures.user("A", "One"), "Member");
-    await fixtures.member(organization.id, await fixtures.user("B", "Two"), "Educator", "invited");
+    await fixtures.member(organization.id, await fixtures.user("A", "One"), "Viewer");
+    await fixtures.member(organization.id, await fixtures.user("B", "Two"), "Manager", "invited");
     await fixtures.member(organization.id, await fixtures.user("C", "Three"), "Manager", "removed");
     const secondManager = await fixtures.member(
       organization.id,
@@ -243,9 +244,9 @@ describe("membership counts", () => {
   it("counts invited and active memberships toward the member limit, but not removed ones", async () => {
     const managerId = await fixtures.user();
     const { organization } = await fixtures.organizationWithManager(managerId, { memberLimit: 10 });
-    await fixtures.member(organization.id, await fixtures.user("A", "One"), "Member", "invited");
-    await fixtures.member(organization.id, await fixtures.user("B", "Two"), "Member", "removed");
-    await fixtures.member(organization.id, await fixtures.user("C", "Three"), "Member");
+    await fixtures.member(organization.id, await fixtures.user("A", "One"), "Viewer", "invited");
+    await fixtures.member(organization.id, await fixtures.user("B", "Two"), "Viewer", "removed");
+    await fixtures.member(organization.id, await fixtures.user("C", "Three"), "Viewer");
 
     expect(await countMembershipsTowardLimit(db, organization.id)).toBe(3);
   });

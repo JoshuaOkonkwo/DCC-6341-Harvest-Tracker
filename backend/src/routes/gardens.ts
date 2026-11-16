@@ -1,12 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
-import {
-  descriptionField,
-  gridPositionField,
-  gridSizeField,
-  nameField,
-} from "../lib/fieldRules.js";
+import { descriptionField, gridSizeField, nameField } from "../lib/fieldRules.js";
 import { pageOf, parseBody, parseId, parsePage } from "../lib/requestInput.js";
 import { requireSomeField } from "../lib/validation.js";
 import { createGardenBed, listGardenBeds } from "../services/gardenBedService.js";
@@ -26,8 +21,7 @@ const createGardenBody = z.strictObject({
   name: nameField,
   description: descriptionField.optional(),
   organizationId: z.uuid().optional(),
-  gridRows: gridSizeField,
-  gridColumns: gridSizeField,
+  isPublic: z.boolean().optional(),
 });
 
 // Every field is optional, but at least one must be sent. null clears the description. A garden
@@ -36,20 +30,19 @@ const updateGardenBody = requireSomeField(
   z.strictObject({
     name: nameField.optional(),
     description: descriptionField.nullable().optional(),
-    gridRows: gridSizeField.optional(),
-    gridColumns: gridSizeField.optional(),
+    isPublic: z.boolean().optional(),
   }),
 );
 
 // The garden list can be narrowed to one organization. Paging options are read separately.
 const gardenListFilter = z.object({ organizationId: z.uuid().optional() });
 
-// Every bed sits in a cell of its garden's grid, so the row and column are required.
+// A bed's plantings sit on a grid, so its size is required.
 const createGardenBedBody = z.strictObject({
   name: nameField,
   description: descriptionField.optional(),
-  gridRow: gridPositionField,
-  gridColumn: gridPositionField,
+  gridRows: gridSizeField,
+  gridColumns: gridSizeField,
 });
 
 const router = Router();

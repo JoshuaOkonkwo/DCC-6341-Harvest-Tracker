@@ -142,29 +142,29 @@ describe("updateOrganization settings", () => {
 });
 
 describe("updateOrganization permission", () => {
-  it("lets any role with manage_members change the settings, such as an Educator", async () => {
+  it("lets any role with manage_organization change the settings, such as a Manager", async () => {
     const { org } = await createOrganization({ organizationType: "educational" });
-    const educatorId = await createUser();
-    await addBuiltInMember(org.id, educatorId, "Educator");
+    const secondManagerId = await createUser();
+    await addBuiltInMember(org.id, secondManagerId, "Manager");
 
-    const updated = await updateOrganization(educatorId, org.id, { memberLimit: 30 });
+    const updated = await updateOrganization(secondManagerId, org.id, { memberLimit: 30 });
 
     expect(updated.memberLimit).toBe(30);
   });
 
-  it("refuses roles without manage_members, such as Member and Student", async () => {
+  it("refuses roles without manage_organization, such as Viewer and Contributor", async () => {
     const { org } = await createOrganization({ organizationType: "educational" });
     const memberId = await createUser();
-    await addBuiltInMember(org.id, memberId, "Member");
-    const studentId = await createUser();
-    await addBuiltInMember(org.id, studentId, "Student");
+    await addBuiltInMember(org.id, memberId, "Viewer");
+    const contributorId = await createUser();
+    await addBuiltInMember(org.id, contributorId, "Contributor");
 
-    for (const userId of [memberId, studentId]) {
+    for (const userId of [memberId, contributorId]) {
       await expect(
         updateOrganization(userId, org.id, { name: "Taken over" }),
       ).rejects.toMatchObject({
         status: 403,
-        message: "Only a manager can change organization settings.",
+        message: "Your role can't change this organization's settings.",
       });
     }
     expect((await currentOrganization(org.id)).name).toBe(org.name);

@@ -1,6 +1,6 @@
-import { fromDateText } from "@/lib/date-text";
+import { fromDateText, toDateText } from "@/lib/date-text";
 
-import type { Planting } from "./types";
+import type { CropCategory, Planting, PlantingMethod } from "./types";
 
 // The API's limits (see docs/api.md, Plantings).
 export const MAX_CROP_LENGTH = 100;
@@ -13,6 +13,9 @@ export const MAX_NOTES_LENGTH = 2000;
 export type PlantingFields = {
   cropName: string;
   variety: string;
+  // Chosen from a few options, so nothing until one is picked.
+  cropCategory: CropCategory | undefined;
+  plantingMethod: PlantingMethod | undefined;
   plantedOn: string;
   initialQuantity: string;
   initialQuantityUnit: string;
@@ -23,6 +26,8 @@ export type PlantingFields = {
 export type PlantingValues = {
   cropName: string;
   variety: string | undefined;
+  cropCategory: CropCategory;
+  plantingMethod: PlantingMethod;
   plantedAt: string;
   initialQuantity: string;
   initialQuantityUnit: string;
@@ -32,6 +37,8 @@ export type PlantingValues = {
 export type PlantingChanges = {
   cropName?: string;
   variety?: string | null;
+  cropCategory?: CropCategory;
+  plantingMethod?: PlantingMethod;
   plantedAt?: string;
   initialQuantity?: string;
   initialQuantityUnit?: string;
@@ -52,8 +59,9 @@ export function plantedOnFrom(plantedAt: string) {
 }
 
 // Checks what the database requires (see docs/data-model.md), written as words that say how to fix
-// each one. Lengths are counted after trimming.
-export function validatePlanting(input: PlantingFields): Validated {
+// each one. Lengths are counted after trimming. A planting records what was planted, so its date
+// can't be after today.
+export function validatePlanting(input: PlantingFields, now = new Date()): Validated {
   const cropName = input.cropName.trim();
   const variety = input.variety.trim();
   const plantedOn = input.plantedOn.trim();
@@ -71,9 +79,15 @@ export function validatePlanting(input: PlantingFields): Validated {
     errors.variety = `Use ${MAX_VARIETY_LENGTH} characters or fewer for the variety.`;
   }
 
+  if (!input.cropCategory) errors.cropCategory = "Choose the crop type.";
+  if (!input.plantingMethod)
+    errors.plantingMethod = "Choose whether it started as a seed or a transplant.";
+
   if (plantedOn === "") errors.plantedOn = "Enter the date it was planted.";
   else if (!fromDateText(plantedOn)) {
     errors.plantedOn = "Enter a real date as YYYY-MM-DD, for example 2026-03-15.";
+  } else if (plantedOn > toDateText(now)) {
+    errors.plantedOn = "Choose a date that isn't in the future.";
   }
 
   if (initialQuantity === "") errors.initialQuantity = "Enter how much was planted.";
@@ -93,11 +107,15 @@ export function validatePlanting(input: PlantingFields): Validated {
     errors.notes = `Use ${MAX_NOTES_LENGTH} characters or fewer for the notes.`;
   }
 
-  if (Object.keys(errors).length > 0) return { errors };
+  if (Object.keys(errors).length > 0 || !input.cropCategory || !input.plantingMethod) {
+    return { errors };
+  }
   return {
     values: {
       cropName,
       variety: variety === "" ? undefined : variety,
+      cropCategory: input.cropCategory,
+      plantingMethod: input.plantingMethod,
       plantedAt: plantedAtFrom(plantedOn),
       initialQuantity,
       initialQuantityUnit,
@@ -111,13 +129,22 @@ export function validatePlanting(input: PlantingFields): Validated {
 export function plantingChangesFrom(
   current: Pick<
     Planting,
-    "cropName" | "variety" | "plantedAt" | "initialQuantity" | "initialQuantityUnit" | "notes"
+    | "cropName"
+    | "variety"
+    | "cropCategory"
+    | "plantingMethod"
+    | "plantedAt"
+    | "initialQuantity"
+    | "initialQuantityUnit"
+    | "notes"
   >,
   next: PlantingValues,
 ) {
   const changes: PlantingChanges = {};
   if (next.cropName !== current.cropName) changes.cropName = next.cropName;
   if (next.variety !== (current.variety ?? undefined)) changes.variety = next.variety ?? null;
+  if (next.cropCategory !== current.cropCategory) changes.cropCategory = next.cropCategory;
+  if (next.plantingMethod !== current.plantingMethod) changes.plantingMethod = next.plantingMethod;
   if (plantedOnFrom(next.plantedAt) !== plantedOnFrom(current.plantedAt)) {
     changes.plantedAt = next.plantedAt;
   }

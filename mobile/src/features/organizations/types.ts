@@ -12,6 +12,8 @@ export type Organization = {
   organizationType: OrganizationType;
   isPublic: boolean;
   memberLimit: number | null;
+  // Has every permission, can't leave or be removed, and can hand the organization to someone else.
+  ownerUserId: string;
   createdByUserId: string;
   createdAt: string;
   updatedAt: string;
@@ -21,6 +23,7 @@ export type Organization = {
 // members, which is what the member limit counts), and the caller's own role and its capabilities.
 export type OrganizationView = Organization & {
   memberCount: number;
+  isOwner: boolean;
   role: { id: string; name: string };
   capabilities: string[];
 };
@@ -36,6 +39,9 @@ export type Member = {
   roleName: string;
   status: MembershipStatus;
   joinedAt: string | null;
+  isOwner: boolean;
+  // Whether the signed-in person may change or remove this member: only people below them.
+  canChange: boolean;
 };
 
 // What a role change, removal, or reinstatement returns.
@@ -54,6 +60,8 @@ export type InviteLookup = {
   organizationName: string;
   organizationType: OrganizationType;
   roleName: string;
+  // Every built-in role can see gardens today; the app still doesn't promise gardens when one can't.
+  roleCanViewGardens: boolean;
   alreadyMember: boolean;
 };
 
@@ -71,10 +79,13 @@ export type Invite = {
   createdAt: string;
 };
 
-// `membership` roles are for a member or an invite, `access` roles (Viewer, Contributor) for a garden.
+// A fixed role, highest rank first in a list. membership: a member can hold it. accessLevel: it can
+// be given on a single garden. assignable: the signed-in person may give it (up to their own rank).
 export type Role = {
   id: string;
   name: string;
   description: string;
-  kind: "membership" | "access";
+  membership: boolean;
+  accessLevel: boolean;
+  assignable: boolean;
 };

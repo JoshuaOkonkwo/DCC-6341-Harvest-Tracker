@@ -24,7 +24,8 @@
     "db:studio": "drizzle-kit studio",
     "db:local:start": "supabase start",
     "db:local:stop": "supabase stop",
-    "db:local:reset": "supabase db reset"
+    "db:local:reset": "supabase db reset",
+    "db:local:migrate": "node scripts/with-local-supabase.mjs drizzle-kit migrate"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",

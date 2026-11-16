@@ -12,40 +12,32 @@ async function organization(organizationType: "standard" | "educational") {
     organizationType,
   });
   const memberUserId = await fixtures.user("Sam", "Chen");
-  await fixtures.member(created.id, memberUserId, "Member");
+  await fixtures.member(created.id, memberUserId, "Viewer");
   return { organization: created, managerId, memberUserId };
 }
 
-function summary(roles: { name: string; kind: string }[]) {
-  return roles.map((role) => `${role.kind}:${role.name}`).sort();
-}
-
 describe("listOrganizationRoles", () => {
-  it("offers a standard organization Manager and Member, plus the access levels", async () => {
+  it("offers a standard organization Manager, Contributor, and Viewer, highest first", async () => {
     const { organization: org, managerId } = await organization("standard");
 
     const roles = await listOrganizationRoles(managerId, org.id);
 
-    expect(summary(roles)).toEqual([
-      "access:Contributor",
-      "access:Viewer",
-      "membership:Manager",
-      "membership:Member",
+    expect(roles.map((r) => [r.name, r.membership, r.accessLevel])).toEqual([
+      ["Manager", true, false],
+      ["Contributor", true, true],
+      ["Viewer", true, true],
     ]);
   });
 
-  it("also offers an educational organization Educator and Student", async () => {
+  it("offers an educational organization the same roles", async () => {
     const { organization: org, managerId } = await organization("educational");
 
     const roles = await listOrganizationRoles(managerId, org.id);
 
-    expect(summary(roles)).toEqual([
-      "access:Contributor",
-      "access:Viewer",
-      "membership:Educator",
-      "membership:Manager",
-      "membership:Member",
-      "membership:Student",
+    expect(roles.map((r) => [r.name, r.membership, r.accessLevel])).toEqual([
+      ["Manager", true, false],
+      ["Contributor", true, true],
+      ["Viewer", true, true],
     ]);
   });
 

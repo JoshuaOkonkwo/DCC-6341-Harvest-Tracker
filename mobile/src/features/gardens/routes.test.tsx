@@ -9,6 +9,12 @@ import GardenBedQrRoute from "@/app/garden-beds/[gardenBedId]/qr";
 import NewPlantingRoute from "@/app/garden-beds/[gardenBedId]/plantings/new";
 import EditPlantingRoute from "@/app/plantings/[plantingId]/edit";
 import PlantingRoute from "@/app/plantings/[plantingId]/index";
+import NewObservationRoute from "@/app/plantings/[plantingId]/observations/new";
+import NewHarvestRoute from "@/app/plantings/[plantingId]/harvests/new";
+import EditHarvestRoute from "@/app/harvests/[harvestId]/edit";
+import { EditHarvestScreen } from "@/features/harvests/edit-harvest-screen";
+import { NewHarvestScreen } from "@/features/harvests/new-harvest-screen";
+import { NewObservationScreen } from "@/features/observations/new-observation-screen";
 import { EditPlantingScreen } from "@/features/plantings/edit-planting-screen";
 import { NewPlantingScreen } from "@/features/plantings/new-planting-screen";
 import { PlantingScreen } from "@/features/plantings/planting-screen";
@@ -44,6 +50,15 @@ jest.mock("@/features/plantings/new-planting-screen", () => ({
 jest.mock("@/features/plantings/edit-planting-screen", () => ({
   EditPlantingScreen: jest.fn(() => null),
 }));
+jest.mock("@/features/observations/new-observation-screen", () => ({
+  NewObservationScreen: jest.fn(() => null),
+}));
+jest.mock("@/features/harvests/new-harvest-screen", () => ({
+  NewHarvestScreen: jest.fn(() => null),
+}));
+jest.mock("@/features/harvests/edit-harvest-screen", () => ({
+  EditHarvestScreen: jest.fn(() => null),
+}));
 jest.mock("@/features/plantings/planting-screen", () => ({
   PlantingScreen: jest.fn(() => null),
 }));
@@ -69,7 +84,21 @@ describe("planting routes", () => {
 
     await render(<NewPlantingRoute />);
 
-    expect(lastProps(NewPlantingScreen)).toEqual({ gardenBedId: "b-1" });
+    expect(lastProps(NewPlantingScreen)).toEqual({
+      gardenBedId: "b-1",
+      row: undefined,
+      column: undefined,
+    });
+  });
+
+  it("passes the row and column of the cell the planting goes in", async () => {
+    mockParams.gardenBedId = "b-1";
+    mockParams.row = "2";
+    mockParams.column = "10";
+
+    await render(<NewPlantingRoute />);
+
+    expect(lastProps(NewPlantingScreen)).toEqual({ gardenBedId: "b-1", row: 2, column: 10 });
   });
 
   it("shows the planting in the address", async () => {
@@ -95,6 +124,30 @@ describe("planting routes", () => {
     await render(<EditPlantingRoute />);
 
     expect(lastProps(EditPlantingScreen)).toEqual({ plantingId: "p-1", photoFailed: true });
+  });
+
+  it("adds an observation to the planting in the address", async () => {
+    mockParams.plantingId = "p-1";
+
+    await render(<NewObservationRoute />);
+
+    expect(lastProps(NewObservationScreen)).toEqual({ plantingId: "p-1" });
+  });
+
+  it("records a harvest of the planting in the address", async () => {
+    mockParams.plantingId = "p-1";
+
+    await render(<NewHarvestRoute />);
+
+    expect(lastProps(NewHarvestScreen)).toEqual({ plantingId: "p-1" });
+  });
+
+  it("edits the harvest in the address", async () => {
+    mockParams.harvestId = "h-1";
+
+    await render(<EditHarvestRoute />);
+
+    expect(lastProps(EditHarvestScreen)).toEqual({ harvestId: "h-1" });
   });
 });
 
@@ -141,21 +194,7 @@ describe("garden routes", () => {
 
     await render(<NewGardenBedRoute />);
 
-    expect(lastProps(NewGardenBedScreen)).toEqual({
-      gardenId: "g-4",
-      row: undefined,
-      column: undefined,
-    });
-  });
-
-  it("passes the row and column of the cell the bed is being added to", async () => {
-    mockParams.gardenId = "g-4";
-    mockParams.row = "2";
-    mockParams.column = "10";
-
-    await render(<NewGardenBedRoute />);
-
-    expect(lastProps(NewGardenBedScreen)).toEqual({ gardenId: "g-4", row: 2, column: 10 });
+    expect(lastProps(NewGardenBedScreen)).toEqual({ gardenId: "g-4" });
   });
 
   it.each([

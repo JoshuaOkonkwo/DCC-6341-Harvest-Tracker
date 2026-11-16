@@ -1,0 +1,109 @@
+import { and, desc, eq, getTableColumns, inArray } from "drizzle-orm";
+import {
+  gardenBed,
+  growthObservation,
+  observationMeasurement,
+  planting,
+} from "../db/schema/index.js";
+import type { Executor } from "./executor.js";
+import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
+
+export type NewMeasurement = { metricName: string; value: string; unit: string };
+
+export type NewObservation = {
+  plantingId: string;
+  observedAt: Date;
+  notes?: string | null;
+  recordedByUserId: string;
+  measurements: NewMeasurement[];
+};
+
+// What a measurement looks like in a response. The observation it belongs to is the one around it.
+const measurementColumns = {
+  id: observationMeasurement.id,
+  metricName: observationMeasurement.metricName,
+  value: observationMeasurement.value,
+  unit: observationMeasurement.unit,
+};
+
+export type Measurement = { id: string; metricName: string; value: string; unit: string };
+
+// Saves the observation and its measurements. The caller runs this in a transaction, so a
+// measurement the database refuses leaves no observation behind.
+export async function insertObservation(executor: Executor, input: NewObservation) {
+  const { measurements, ...observation } = input;
+  const [created] = await executor.insert(growthObservation).values(observation).returning();
+  if (!created) throw new Error("Failed to create growth observation");
+  const saved =
+    measurements.length === 0
+      ? []
+      : await executor
+          .insert(observationMeasurement)
+          .values(measurements.map((m) => ({ ...m, growthObservationId: created.id })))
+          .returning(measurementColumns);
+  return { ...created, measurements: saved.sort(byMetricName) };
+}
+
+// An observation, with the garden it is in, since access is decided on the garden.
+export async function findObservationWithGarden(executor: Executor, observationId: string) {
+  const [found] = await executor
+    .select({ observation: getTableColumns(growthObservation), gardenId: gardenBed.gardenId })
+    .from(growthObservation)
+    .innerJoin(planting, eq(growthObservation.plantingId, planting.id))
+    .innerJoin(gardenBed, eq(planting.gardenBedId, gardenBed.id))
+    .where(eq(growthObservation.id, observationId));
+  return found;
+}
+
+// A planting's observations, most recently observed first. The page cursor holds observed_at, not
+// created_at, because that is the order: an observation can be recorded days after it was made.
+export async function listObservationsOfPlanting(
+  executor: Executor,
+  plantingId: string,
+  options: { limit: number; after?: PageCursor },
+) {
+  const rows = await executor
+    .select({
+      ...getTableColumns(growthObservation),
+      createdAtExact: createdAtText(growthObservation.observedAt),
+    })
+    .from(growthObservation)
+    .where(
+      and(
+        eq(growthObservation.plantingId, plantingId),
+        afterCursor(
+          { createdAt: growthObservation.observedAt, id: growthObservation.id },
+          options.after,
+          "desc",
+        ),
+      ),
+    )
+    .orderBy(desc(growthObservation.observedAt), desc(growthObservation.id))
+    .limit(options.limit + 1);
+  return toPage(rows, options.limit, (row) => row.id);
+}
+
+// The measurements of these observations, by observation, each list in metric name order.
+export async function listMeasurementsOf(executor: Executor, observationIds: string[]) {
+  const byObservation = new Map<string, Measurement[]>(observationIds.map((id) => [id, []]));
+  if (observationIds.length === 0) return byObservation;
+  const rows = await executor
+    .select({
+      ...measurementColumns,
+      growthObservationId: observationMeasurement.growthObservationId,
+    })
+    .from(observationMeasurement)
+    .where(inArray(observationMeasurement.growthObservationId, observationIds));
+  for (const { growthObservationId, ...measurement } of rows) {
+    byObservation.get(growthObservationId)?.push(measurement);
+  }
+  for (const list of byObservation.values()) list.sort(byMetricName);
+  return byObservation;
+}
+
+// Sorted here rather than in SQL, so a new observation and a fetched one list their measurements in
+// the same order whatever the database's collation.
+function byMetricName(a: Measurement, b: Measurement) {
+  if (a.metricName !== b.metricName) return a.metricName < b.metricName ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}

@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 
+import * as classroomsApi from "@/features/classrooms/api";
 import * as gardensApi from "@/features/gardens/api";
 import type { Garden } from "@/features/gardens/types";
 import { takeFlash } from "@/hooks/use-flash";
@@ -12,6 +13,7 @@ import type { OrganizationView } from "./types";
 
 jest.mock("./api");
 jest.mock("@/features/gardens/api");
+jest.mock("@/features/classrooms/api");
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
@@ -43,12 +45,20 @@ function view(overrides: Partial<OrganizationView> = {}): OrganizationView {
     organizationType: "standard",
     isPublic: false,
     memberLimit: 25,
+    ownerUserId: "u-1",
     createdByUserId: "u-1",
     createdAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-10-01T00:00:00.000Z",
     memberCount: 3,
+    isOwner: false,
     role: { id: "r-manager", name: "Manager" },
-    capabilities: ["manage_members", "view"],
+    capabilities: [
+      "create_garden",
+      "manage_members",
+      "manage_organization",
+      "manage_permissions",
+      "view",
+    ],
     ...overrides,
   };
 }
@@ -65,8 +75,7 @@ function garden(overrides: Partial<Garden> = {}): Garden {
     description: "By the gate",
     ownerUserId: null,
     organizationId: "o-1",
-    gridRows: 5,
-    gridColumns: 5,
+    isPublic: false,
     createdByUserId: "u-1",
     createdAt: "2026-10-02T00:00:00.000Z",
     updatedAt: "2026-10-02T00:00:00.000Z",
@@ -138,16 +147,30 @@ describe("OrganizationScreen", () => {
     getOrganization.mockResolvedValue(view({ memberCount: 1 }));
     await render(<OrganizationScreen organizationId="o-1" />);
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Invite people" }));
+    const nudge = await screen.findByTestId("invite-nudge");
+    await fireEvent.press(within(nudge).getByRole("button", { name: "Invite people" }));
 
     expect(mockPush).toHaveBeenCalledWith("/organizations/o-1/invites");
+  });
+
+  it("offers an invite shortcut in the top bar to people who can invite, and no one else", async () => {
+    getOrganization.mockResolvedValueOnce(view({ memberCount: 3 }));
+    const { unmount } = await render(<OrganizationScreen organizationId="o-1" />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Invite people" }));
+    expect(mockPush).toHaveBeenCalledWith("/organizations/o-1/invites");
+    await unmount();
+
+    getOrganization.mockResolvedValueOnce(view({ ...member, memberCount: 3 }));
+    await render(<OrganizationScreen organizationId="o-1" />);
+    await screen.findByText("You: Member");
+    expect(screen.queryByRole("button", { name: "Invite people" })).toBeNull();
   });
 
   it("doesn't nudge once there are other members, or for people who can't invite", async () => {
     getOrganization.mockResolvedValueOnce(view({ memberCount: 3 }));
     const { unmount } = await render(<OrganizationScreen organizationId="o-1" />);
     await screen.findByText("You: Manager");
-    expect(screen.queryByRole("button", { name: "Invite people" })).toBeNull();
+    expect(screen.queryByText("You're the only member so far")).toBeNull();
     await unmount();
 
     getOrganization.mockResolvedValueOnce(view({ ...member, memberCount: 1 }));
@@ -286,6 +309,15 @@ describe("leaving an organization", () => {
     expect(takeFlash("organizations")).toBe("You've left Maple Community Garden Club.");
   });
 
+  it("shows the owner Leave greyed out, with why", async () => {
+    getOrganization.mockResolvedValue(view({ isOwner: true }));
+
+    await render(<OrganizationDetailsScreen organizationId="o-1" />);
+
+    expect(await screen.findByRole("button", { name: "Leave organization" })).toBeDisabled();
+    expect(screen.getByText(/You're the owner\. To leave, first make another member/)).toBeTruthy();
+  });
+
   it("explains why a last manager can't leave, and stays on the page", async () => {
     const message =
       "You're this organization's only manager. Make another member a manager before you leave.";
@@ -310,14 +342,44 @@ describe("leaving an organization", () => {
 });
 
 describe("after joining", () => {
-  it("tells a role with no garden access where gardens will come from", async () => {
+  it("tells a member who can't see any gardens so, without offering to create one", async () => {
     listGardens.mockResolvedValue({ items: [], nextCursor: null });
     getOrganization.mockResolvedValue(
-      view({ role: { id: "r-student", name: "Student" }, capabilities: ["submit_activity"] }),
+      view({ role: { id: "r-viewer", name: "Viewer" }, capabilities: ["view"] }),
     );
 
     await render(<OrganizationScreen organizationId="o-1" />);
 
-    expect(await screen.findByText(/You'll reach gardens through your classrooms/)).toBeTruthy();
+    expect(
+      await screen.findByText("There aren't any gardens here that you can see yet."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Create garden" })).toBeNull();
+  });
+});
+
+describe("an educational organization's page", () => {
+  it("switches between its gardens and its classes", async () => {
+    listGardens.mockResolvedValue({ items: [], nextCursor: null });
+    jest.mocked(classroomsApi.listClassrooms).mockResolvedValue({ items: [], nextCursor: null });
+    getOrganization.mockResolvedValue(view({ organizationType: "educational" }));
+
+    await render(<OrganizationScreen organizationId="o-1" />);
+    await fireEvent.press(await screen.findByRole("radio", { name: "Classes" }));
+
+    expect(await screen.findByText("You're not in any classes yet.")).toBeTruthy();
+    expect(classroomsApi.listClassrooms).toHaveBeenCalledWith("o-1", {
+      scope: "mine",
+      cursor: undefined,
+    });
+  });
+
+  it("isn't offered to a standard organization", async () => {
+    listGardens.mockResolvedValue({ items: [], nextCursor: null });
+    getOrganization.mockResolvedValue(view());
+
+    await render(<OrganizationScreen organizationId="o-1" />);
+
+    await screen.findByText("Gardens");
+    expect(screen.queryByRole("radio", { name: "Classes" })).toBeNull();
   });
 });

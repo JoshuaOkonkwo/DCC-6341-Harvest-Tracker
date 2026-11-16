@@ -85,13 +85,16 @@ Frontend / UI Create an organization member and permission management interface,
 Backend / Business Logic Implement membership updates, role and permission changes, and permission validation. This story’s schema, Database setup and Authentication
 Database / Data Create queries for membership, role and permission updates Membership schema
 Security / Privacy Ensure only authorized organization managers can alter organization membership, permissions, or other protected settings. Authentication
-Testing / Verification Test viewing members; creating, expiring, and revoking invite links and join codes; removing members and changing membership status; assigning roles and permissions; ensuring there is always at least one manager; and enforcing only managers can control permissions. All tasks in this story
+Testing / Verification Test viewing members; creating, expiring, and revoking invite links and join codes; removing members and changing membership status; assigning roles and permissions; ensuring there is always at least one manager (now: the owner can't be removed or demoted); and enforcing only managers can control permissions. All tasks in this story
 
 Acceptance Criteria
 • An authorized manager can view the organization’s members
 • An authorized manager can change an organization member’s resource access permissions.
 • An authorized manager can assign each member a role: manager or member, and in educational organizations these are respectively named educator and student.
+  Note (2026-11-10): the roles are now Manager, Contributor, and Viewer, or Educator, Student, and Viewer in educational organizations.
+  Note (2026-11-12): every organization now uses Manager, Contributor, and Viewer. Educator and Student are a person's place in a class (Feature 8), not organization roles.
 • An organization can have multiple managers, but the last manager cannot be removed or given a different role.
+  Note (2026-11-10): overruled. Each organization has an owner, who can't be removed and must transfer ownership before leaving.
 • An authorized manager can alter the membership status of other users in the organization.
 • An authorized manager can set organization invitations to expire.
 • Unauthorized users cannot manage an organization or access organization management interfaces.
@@ -106,7 +109,7 @@ Frontend / UI Create an organization join flow that allows accepting an invite l
 Backend / Business Logic Implement validation of a user’s authorization to join (based on invite expiry, revocation, and member limits) and creation of membership in the schema while preventing duplicate membership; implement leaving an organization. This story’s schema, database setup and authentication
 Database / Data Add membership constraints to the database. Organization management
 Security / Privacy Reject invalid or unauthorized join attempts and prevent users from taking actions outside the permissions the organizational manager gives them. Authentication
-Testing / Verification Test organization joining, only joining when authorized, and preventing duplicate membership. Test that the last manager cannot leave an organization All tasks in this story
+Testing / Verification Test organization joining, only joining when authorized, and preventing duplicate membership. Test that the last manager cannot leave an organization (now: the owner can't leave without transferring ownership) All tasks in this story
 
 Acceptance Criteria
 • An authenticated user can join an organization when authorized to do so.
@@ -174,21 +177,21 @@ Acceptance Criteria
 Important dependencies: Plantings
 
 User Story 2
-As a grower, I want to track milestones for my plant growth so I can know when they reach important stages of development
+As a grower, I want to track my plants’ growth stages so I can recognize and celebrate their progress from planting through harvest.
 Component / Concern Task Description Dependencies
-Frontend / UI Include milestone creation and logging in the Planting creation and editing interfaces, specifying measurements that would be desired by a given date; allow milestones to be manually marked as reached. Planting creation interface
-Backend / Business Logic Automatically evaluate growth observations against applicable milestone conditions and update milestone. Mark milestones missed when their date passes, and support for manual milestone logging. This story’s schema, Growth observations logic
-Database / Data Store planting milestones, expected/actual completion information, and the state of a milestone. Planting schema
-Security / Privacy Verify that the current user has permission to modify the selected planting. Authentication, organization management
-Testing / Verification Verify automatic milestone recognition, milestones that have not yet been reached, and manual milestone logging All tasks in this story
+Frontend / UI Add the crop type (leafy green, fruiting, or root) and how it was started (seed or transplant) to the planting creation and editing interfaces. Show a timeline of the growth stages that apply on the planting screen, let authorized users mark a stage reached on a date or unmark one marked by mistake, and show a congratulation message when a stage is reached. Planting UI
+Backend / Business Logic Determine which growth stages apply to a planting from its crop type and how it was started. Mark the stages leading up to a stage along with it, keep stage dates in order, and unmark later stages along with an unmarked one. Reach Planted and Crop Completed from the planting, and First Harvest and Continued Harvest from harvest records. Track which milestones each user has seen. This story’s schema, Planting logic
+Database / Data Add the crop type and how it was started to plantings. Store reached milestones with their stage, date, and who recorded them, and which users have seen each milestone. Planting schema
+Security / Privacy Verify that only users with permission to add milestones on the planting’s garden can mark or unmark stages, and that anyone who can view the planting can see its stages. Authentication, organization management
+Testing / Verification Test which stages apply to each crop type and method, marking stages and the stages leading up to them, date order, unmarking, automatically reached stages, congratulations, and unauthorized changes. All tasks in this story
 
 Acceptance Criteria
-• A user can create a planting with milestones or add milestones to existing plantings
-• A planting can have multiple milestones.
-• A user can see which milestones are upcoming, reached, or missed reached when viewing a planting.
-• Milestones are automatically evaluated against new logs and marked as reached or missed appropriately.
-• Milestones can be manually marked as reached.
-Important dependencies: Planting growth observations
+• A planting shows the growth stages that apply to its crop type and how it was started.
+• Authorized users can mark a stage reached on a date, and the stages before it are marked with it.
+• Stages marked by mistake can be unmarked.
+• Planted, Crop Completed, and the harvest stages are reached automatically.
+• Users see a congratulation message the first time they view a planting after a stage is reached.
+Important dependencies: Plantings, Harvest records
 
 User Story 3
 As a grower, I want to visualize a planting’s growth over time against specific measurement metrics so that I can easily understand its progress.
@@ -297,6 +300,7 @@ Acceptance Criteria
 • Authorized educators can create classes, unauthorized roles cannot.
 • Approved garden resources can be associated with classes.
 • Classes remain distinct within an organization
+  Note (2026-11-12): a class groups people and the organization's whole gardens; it never gives anyone access. Only Managers create classes and choose their educators and gardens. Contributors and Managers can be educators.
 Important dependencies: Organization membership management, Gardens and Beds
 User Story 2
 As a student, I want to join classrooms in an educational organization so I can participate in class educational activities.
@@ -314,6 +318,7 @@ Acceptance Criteria
 • Organization and class membership is established in the database.
 • Duplicate class membership is prevented.
 • Invalid joins fail with clear feedback.
+  Note (2026-11-12): class invites only work for people already in the organization; they never join anyone to it.
 Important dependencies: Classroom and Joining
 
 User Story 3
@@ -331,6 +336,7 @@ Acceptance Criteria
 • Permissions can control allowed actions such as creating or modifying shared garden resources like garden beds.
 • Classroom permissions only apply to resources shared with that class, and general organization permissions still apply elsewhere.
 • Students cannot perform any actions they do not have permission to perform
+  Note (2026-11-12): classes don't give access to gardens, so classroom permissions cover class features (such as submissions), not garden resources. Garden access stays with organization roles and garden overrides.
 Important dependencies: Classroom Joining, Organization Membership Managemnet.
 
 User Story 4
