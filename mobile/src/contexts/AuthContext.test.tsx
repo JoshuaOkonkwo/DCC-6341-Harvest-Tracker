@@ -18,9 +18,17 @@ jest.mock("@/services/profile", () => ({
 type AuthListener = (event: string, session: unknown) => void;
 
 function Probe() {
-  const { isLoading, pendingDestination, rememberDestination, forgetDestination } = useAuth();
+  const {
+    profileStatus,
+    session,
+    isLoading,
+    pendingDestination,
+    rememberDestination,
+    forgetDestination,
+  } = useAuth();
   return (
     <>
+      <Text>{`profile: ${profileStatus}, token: ${session?.access_token}`}</Text>
       <Text>{isLoading ? "loading" : "ready"}</Text>
       <Text>{`pending: ${pendingDestination}`}</Text>
       <Pressable accessibilityRole="button" onPress={() => rememberDestination("/invites/ABC")}>
@@ -94,4 +102,23 @@ describe("the destination a link was opening", () => {
       expect(await AsyncStorage.getItem("auth.pendingDestination")).toBeNull(),
     );
   });
+});
+
+it("keeps a ready profile when the same user's token changes", async () => {
+  let listener: AuthListener = () => {};
+  jest.mocked(supabase.auth.onAuthStateChange).mockImplementation((callback) => {
+    listener = callback as unknown as AuthListener;
+    return { data: { subscription: { unsubscribe: jest.fn() } } } as never;
+  });
+  await render(
+    <AuthProvider>
+      <Probe />
+    </AuthProvider>,
+  );
+  const session = { user: { id: "user", user_metadata: {} }, access_token: "old" };
+  await act(async () => listener("SIGNED_IN", session));
+  await waitFor(() => expect(screen.getByText("profile: ready, token: old")).toBeTruthy());
+  await act(async () => listener("TOKEN_REFRESHED", { ...session, access_token: "new" }));
+  expect(screen.getByText("profile: ready, token: new")).toBeTruthy();
+  expect(getMyProfile).toHaveBeenCalledTimes(1);
 });

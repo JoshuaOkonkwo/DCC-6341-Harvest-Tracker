@@ -6,18 +6,8 @@ export default function HomeScreen() {
   return (
     <DashboardScreen
       onCreateGarden={() => router.push("/gardens/new")}
-      onOpenGarden={(gardenId) =>
-        router.push({
-          pathname: "/gardens",
-          params: { id: gardenId },
-        })
-      }
-      onOpenCommunity={(communityId) =>
-        router.push({
-          pathname: "/organizations",
-          params: { id: communityId },
-        })
-      }
+      onOpenGarden={(gardenId) => router.push(`/gardens/${gardenId}`)}
+      onOpenCommunity={(communityId) => router.push(`/organizations/${communityId}`)}
       onOpenProfile={() => router.push("/profile")}
       onOpenInsights={() => router.push("/statistics")}
     />

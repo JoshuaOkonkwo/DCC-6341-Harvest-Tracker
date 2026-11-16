@@ -9,7 +9,7 @@ import gardenBedsRouter from "./routes/gardenBeds.js";
 import gardensRouter from "./routes/gardens.js";
 import healthRouter from "./routes/health.js";
 import meRouter from "./routes/me.js";
-import { dashboardRouter } from "./routes/dashboard.js";
+import dashboardRouter from "./routes/dashboard.js";
 import organizationAccessRouter from "./routes/organizationAccess.js";
 import organizationsRouter from "./routes/organizations.js";
 import photosRouter from "./routes/photos.js";

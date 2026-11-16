@@ -1,21 +1,9 @@
 import { findDashboardSummary } from "../repositories/dashboardRepository.js";
-import type { DashboardSummary } from "../types/dashboard.js";
+import { inTransaction } from "../repositories/executor.js";
 
-export async function getDashboardSummary(
-  userId: string,
-  timeZone: string,
-): Promise<DashboardSummary> {
-  const dashboard = await findDashboardSummary(userId, timeZone);
-
-  if (dashboard.gardenCount === 0) {
-    return {
-      ...dashboard,
-      gardenSnapshot: null,
-      todayHarvests: [],
-      weeklyYield: [],
-      community: null,
-    };
-  }
-
-  return dashboard;
+export async function getDashboardSummary(userId: string, _timeZone: string) {
+  return inTransaction((tx) => findDashboardSummary(tx, userId), {
+    isolationLevel: "repeatable read",
+    accessMode: "read only",
+  });
 }

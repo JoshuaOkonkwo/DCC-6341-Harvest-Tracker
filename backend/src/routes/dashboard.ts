@@ -1,58 +1,28 @@
 import { Router } from "express";
-
-import { supabaseAdmin } from "../lib/supabase.js";
+import { z } from "zod";
+import { getAuthenticatedUserId } from "../lib/authUser.js";
+import { validationError } from "../lib/validation.js";
 import { getDashboardSummary } from "../services/dashboardService.js";
 
-export const dashboardRouter = Router();
-
-dashboardRouter.get("/", async (req, res, next) => {
-  res.setHeader("Cache-Control", "no-store");
-
-  const authorization = req.get("authorization");
-  const token = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
-
-  if (!token) {
-    res.status(401).json({
-      error: "Authentication required.",
-    });
-    return;
-  }
-
-  const timeZone = req.query.timeZone ?? "UTC";
-
-  if (typeof timeZone !== "string") {
-    res.status(400).json({
-      error: "Invalid time zone.",
-    });
-    return;
-  }
-
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone }).format();
-  } catch {
-    res.status(400).json({
-      error: "Invalid time zone.",
-    });
-    return;
-  }
-
-  try {
-    const {
-      data: { user },
-      error,
-    } = await supabaseAdmin.auth.getUser(token);
-
-    if (error || !user) {
-      res.status(401).json({
-        error: "Your session has expired.",
-      });
-      return;
-    }
-
-    const dashboard = await getDashboardSummary(user.id, timeZone);
-
-    res.status(200).json(dashboard);
-  } catch (error) {
-    next(error);
-  }
+const query = z.object({
+  timeZone: z
+    .string()
+    .refine((timeZone) => {
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone });
+        return true;
+      } catch {
+        return false;
+      }
+    }, "Invalid time zone.")
+    .default("UTC"),
 });
+const router = Router();
+router.get("/", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const userId = getAuthenticatedUserId(req);
+  const parsed = query.safeParse(req.query);
+  if (!parsed.success) throw validationError("Invalid dashboard query", parsed.error);
+  res.json(await getDashboardSummary(userId, parsed.data.timeZone));
+});
+export default router;

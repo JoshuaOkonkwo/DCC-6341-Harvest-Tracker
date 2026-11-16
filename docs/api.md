@@ -184,7 +184,7 @@ When the caller has no personal gardens, the endpoint still returns `200` and th
 
 Harvest records do not exist in the current schema. Expected planting yields do not populate actual harvest summaries.
 
-The endpoint reads the profile and summary within one read-only, repeatable-read transaction so the counts and snapshot are consistent. It has no request body or pagination.
+The service owns one read-only, repeatable-read transaction and passes its executor to the repository to read the profile and summary so the counts and snapshot are consistent. It has no request body or pagination.
 
 Responses follow the global error format.
 
