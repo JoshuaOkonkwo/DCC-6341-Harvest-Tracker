@@ -262,3 +262,18 @@ Link opens, signed out
 2. **Classroom discussions.** Answered (2026-11-12): discussions will be a forum for a whole organization, not per class, and come later.
 3. **Joining public organizations.** Does Join add the user immediately, or send a request for a manager to approve? Today the data model only supports joining by invite.
 4. **Student side of classes.** Viewing assignments and submitting work still need flows (Feature 8 Stories 4 and 5).
+
+## Statistics: personal garden analytics
+
+1. Open Statistics: Harvests, all personal gardens/crops/plantings, last 30 days.
+2. Narrow garden, crop, or planting selection through searchable sheets; loading more never truncates choices.
+3. Pick 7/30/90 days, one year, or apply a validated custom range. Weeks start Sunday.
+4. On Harvests, choose an output unit and switch between the in-period cumulative total and per-period bars.
+5. On Growth, choose one crop and up to three planting batches, then a recorded measurement and compatible unit.
+6. Select a plotted value, use Previous/Next, or expand the data table to read exact values and dates.
+7. Refresh on return to the tab or use Refresh. Retry failures; changing selections cancels stale responses.
+
+No personal gardens offers Create a garden. No plantings offers Open garden/Gardens. No measurements or
+harvests suggests another range/unit; exactly one selected planting also offers the respective recording
+flow. Organization/public gardens are not part of Statistics in this release. Check-ins, streaks,
+exports, lifetime totals, and inferred trend messages are outside this feature.

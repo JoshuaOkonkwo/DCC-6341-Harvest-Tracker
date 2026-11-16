@@ -776,3 +776,93 @@ Initial allowed formats: JPEG and PNG for photos and evidence, PDF for classroom
 - **Formats:** CSV and XLSX for both import and export.
 - **Imports** are previewed with row- and field-level errors before anything is written. They're all-or-nothing: if any row is invalid, nothing is imported and the errors are reported. Rows that duplicate existing records are skipped and reported.
 - **Exports** apply normal access rules and include an explicit date range and units.
+
+## Statistics (personal gardens)
+
+All five `/api/v1/statistics` endpoints require authentication and return `Cache-Control: no-store`.
+Statistics cover only gardens whose `owner_user_id` is the caller. Organization gardens, other people's
+public gardens, and their records are excluded. Records are included by garden ownership, not by the
+person who recorded them. Explicit garden or planting ids outside this scope return `404`.
+
+### Selector endpoints
+
+| Endpoint | Items |
+| --- | --- |
+| `GET /api/v1/statistics/gardens` | `{ id, label }`, owned gardens ordered by id |
+| `GET /api/v1/statistics/crops` | `{ id, label }`, crop names grouped by trimmed lowercase spelling, ordered by that spelling |
+| `GET /api/v1/statistics/plantings` | `{ id, label, crop, gardenId, plantedAt }`, newest planting first, then id descending |
+
+Each returns `{ items, nextCursor }`, takes `limit` (1-100, default 20), opaque `cursor`, and optional
+`q` (up to 100 characters, a literal case-insensitive substring search). `gardenId` optionally restricts
+crops and plantings; `crop` restricts plantings by trimmed case-insensitive name. Varieties and planting
+batches remain distinct. Planting labels include crop, variety, garden, bed, and planting date.
+Choices include completed plantings and are independent of the chart period. Cursors are bound to
+selector kind, selection, and search; changing filters starts a new page sequence.
+
+### Chart endpoints
+
+- `GET /api/v1/statistics/growth` retrieves the latest compatible observation measurement per planting
+  and date bucket. Requires `plantingIds`, one to three plantings of a single crop.
+- `GET /api/v1/statistics/harvests` retrieves bucket totals and their running sum. Omit `plantingIds`
+  for all plantings matching the personal garden/crop scope, or specify one to three.
+
+| Query | Meaning |
+| --- | --- |
+| `from`, `to` | Required inclusive `YYYY-MM-DD` calendar dates, 1-366 days; the end cannot be after today in `timeZone` |
+| `timeZone` | IANA time zone, default `UTC` |
+| `gardenId` | Optional UUID of an owned garden |
+| `crop` | Optional crop name; matched after trimming and lowercasing |
+| `plantingIds` | Optional comma-separated unique UUIDs, maximum three; required for growth |
+| `metric` | Growth measurement name, up to 100 characters; defaults to height when available, otherwise alphabetical |
+| `unit` | Output unit, up to 50 characters; defaults to kg for weight, cm for length, otherwise most used with alphabetical ties |
+
+Selected plantings must match the requested garden and crop (`400` after ownership checks).
+Invalid dates, time zones, identifiers, duplicate/excess planting ids, cursors, and unavailable metric
+or unit selections return `400`. Hidden ids return `404`; missing or invalid authentication returns
+`401`, unavailable authentication dependencies `503`, unexpected failures a generic `500`.
+
+The shared response contract is `shared/statistics.d.ts`:
+
+```text
+{
+  kind, filters, bucket: "day" | "week", metric: string | null, unit: string | null,
+  metrics: [{ id, label }], units: string[],
+  series: [{ id, label, points: [{ date, endDate, value, cumulative?, count,
+    observedAt?, observationId? }], latest: string | null, change: string | null }],
+  total: string, recordCount: number, excludedCount: number
+}
+```
+
+`filters` echoes the effective date range, time zone, selection, metric, and unit. Values, cumulative
+quantities, changes and totals are decimal strings. The API performs conversion, subtraction and sums
+using PostgreSQL numeric arithmetic, never floating-point chart coordinates. Values stored on records
+are not modified. Summary `total` applies to harvests; growth uses each series' `latest` and `change`.
+A growth series with fewer than two points has `change: null`. No measurements yields no unit/series;
+no matching events in the period yields empty growth points or zero-filled harvest buckets.
+
+Periods through 90 days use daily buckets; longer periods use weekly buckets. **Weeks begin Sunday.**
+First and last harvest buckets are clipped to the requested range. Harvest dates are calendar days,
+extracted in UTC from the stored noon-UTC date, never shifted into another day by the viewer's zone.
+Observation timestamps are assigned to dates in the requested time zone, including DST boundaries.
+
+Growth chooses the latest measurement of the selected metric and compatible unit in each planting's
+bucket, breaking ties by observation id then measurement id descending. Points retain their actual
+observation timestamps and are ordered chronologically. `count` is the number of compatible measurements
+in that bucket. Missing measurements are not zero-filled, averaged, or carried forward. `recordCount`
+counts compatible source measurements, not just displayed points. Growth metric/unit choices come from
+all recorded history of the selected plantings, so a new range does not remove the selection.
+
+Harvest points contain the bucket quantity in `value`, in-period running total in `cumulative`, and
+compatible event count in `count`. Empty buckets have zero values/counts. Earlier harvests are excluded
+from the running total. Harvest unit choices come from all history of the selected scope.
+
+Standard conversion groups: length (`mm`, `cm`, `m`, `in`, `ft`) and weight (`g`, `kg`, `oz`, `lb`).
+Standard spellings ignore case and surrounding spaces. Custom/count units combine only with an
+identical trimmed spelling: items are not bunches, heads are not weight, and `count` is not plants.
+The selected output unit includes only compatible records; `excludedCount` reports the number of
+otherwise matching records in the requested period using other units. Choosing an unavailable
+conversion is `400`, rather than silently mixing incompatible dimensions.
+
+The service owns one read-only repeatable-read transaction per response; repositories receive its
+executor. Period queries use the existing observation and harvest time indexes and never truncate
+records to a history endpoint's page size.
