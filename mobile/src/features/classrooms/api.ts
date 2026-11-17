@@ -1,9 +1,11 @@
+import type { InviteExpiry } from "@/features/organizations/types";
 import { apiRequest } from "@/lib/api";
 
 import type {
   Candidate,
   Classroom,
   ClassroomGarden,
+  ClassroomInvite,
   ClassroomMember,
   ClassroomRole,
   ClassroomScope,
@@ -103,4 +105,26 @@ export function addClassroomGardens(classroomId: string, gardenIds: string[]) {
 
 export function removeClassroomGarden(classroomId: string, gardenId: string) {
   return apiRequest<void>(`/classrooms/${classroomId}/gardens/${gardenId}`, { method: "DELETE" });
+}
+
+// Codes for joining as a student, made by the class's educators and Managers. They're redeemed
+// through the same lookup and redeem calls as an organization's (see organizations/api.ts).
+export function listClassroomInvites(classroomId: string, options: { cursor?: string } = {}) {
+  return apiRequest<Page<ClassroomInvite>>(`/classrooms/${classroomId}/invites`, {
+    query: { cursor: options.cursor },
+  });
+}
+
+export function createClassroomInvite(
+  classroomId: string,
+  input: { expiresIn: InviteExpiry; maxUses?: number },
+) {
+  return apiRequest<ClassroomInvite>(`/classrooms/${classroomId}/invites`, {
+    method: "POST",
+    body: input,
+  });
+}
+
+export function revokeClassroomInvite(classroomId: string, inviteId: string) {
+  return apiRequest<void>(`/classrooms/${classroomId}/invites/${inviteId}`, { method: "DELETE" });
 }

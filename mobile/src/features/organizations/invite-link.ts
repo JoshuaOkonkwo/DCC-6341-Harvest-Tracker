@@ -25,9 +25,9 @@ export function readInviteCode(typed: string) {
 
 // Includes the code as well as the link, for apps that don't make the link tappable. Sharing isn't
 // available everywhere (the web, for one), so callers need to show the code some other way if this
-// throws.
-export function shareInvite(token: string) {
+// throws. A class invite says which class.
+export function shareInvite(token: string, invitation = "Join us on Harvest Tracker") {
   return Share.share({
-    message: `Join us on Harvest Tracker: ${inviteLink(token)}\n\nOr enter this code in the app: ${token}`,
+    message: `${invitation}: ${inviteLink(token)}\n\nOr enter this code in the app: ${token}`,
   });
 }

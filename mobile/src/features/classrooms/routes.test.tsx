@@ -5,6 +5,7 @@ import AddClassroomGardensRoute from "@/app/classrooms/[classroomId]/add-gardens
 import AddStudentsRoute from "@/app/classrooms/[classroomId]/add-students";
 import ClassroomGardensRoute from "@/app/classrooms/[classroomId]/gardens";
 import ClassroomRoute from "@/app/classrooms/[classroomId]/index";
+import ClassroomInvitesRoute from "@/app/classrooms/[classroomId]/invites";
 import ClassroomPeopleRoute from "@/app/classrooms/[classroomId]/people";
 import ClassroomSettingsRoute from "@/app/classrooms/[classroomId]/settings";
 import NewClassroomRoute from "@/app/organizations/[organizationId]/classrooms/new";
@@ -12,6 +13,7 @@ import NewClassroomRoute from "@/app/organizations/[organizationId]/classrooms/n
 import { AddGardensScreen } from "./add-gardens-screen";
 import { AddMembersScreen } from "./add-members-screen";
 import { ClassroomGardensScreen } from "./classroom-gardens-screen";
+import { ClassroomInvitesScreen } from "./classroom-invites-screen";
 import { ClassroomScreen } from "./classroom-screen";
 import { ClassroomSettingsScreen } from "./classroom-settings-screen";
 import { NewClassroomScreen } from "./new-classroom-screen";
@@ -31,6 +33,7 @@ jest.mock("./add-members-screen", () => ({ AddMembersScreen: jest.fn(() => null)
 jest.mock("./classroom-gardens-screen", () => ({ ClassroomGardensScreen: jest.fn(() => null) }));
 jest.mock("./add-gardens-screen", () => ({ AddGardensScreen: jest.fn(() => null) }));
 jest.mock("./classroom-settings-screen", () => ({ ClassroomSettingsScreen: jest.fn(() => null) }));
+jest.mock("./classroom-invites-screen", () => ({ ClassroomInvitesScreen: jest.fn(() => null) }));
 
 function lastProps(screenComponent: unknown) {
   const calls = jest.mocked(screenComponent as jest.Mock).mock.calls;
@@ -56,6 +59,7 @@ it.each([
   ["gardens", ClassroomGardensRoute, ClassroomGardensScreen],
   ["add gardens", AddClassroomGardensRoute, AddGardensScreen],
   ["settings", ClassroomSettingsRoute, ClassroomSettingsScreen],
+  ["invites", ClassroomInvitesRoute, ClassroomInvitesScreen],
 ])("passes the class to its %s screen", async (_name, Route, Screen) => {
   mockParams.classroomId = "c-1";
 

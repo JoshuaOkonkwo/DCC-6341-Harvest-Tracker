@@ -602,11 +602,11 @@ Collections return `{ "items": [...], "nextCursor": "..." | null }` and take `?l
 | `PATCH /api/v1/organization-members/:membershipId` | Body `{ "roleId" }` changes the role, or `{ "status": "active" }` reinstates a removed member. Exactly one of the two | `manage_members` |
 | `DELETE /api/v1/organization-members/:membershipId` | Removes the member (`204`) and deletes their garden overrides | `manage_members` |
 | `POST /api/v1/organizations/:organizationId/invites` | Creates an invite (`201`) | `manage_members` |
-| `GET /api/v1/organizations/:organizationId/invites` | Lists invites, newest first, including revoked and expired ones | `manage_members` |
+| `GET /api/v1/organizations/:organizationId/invites` | Lists the organization's invites, newest first, including revoked and expired ones. Class invites are listed with their class | `manage_members` |
 | `GET /api/v1/organizations/:organizationId/roles` | Lists the fixed roles, highest rank first: `{ id, name, description, membership, accessLevel, assignable }`. `membership`: a member can hold it. `accessLevel`: it can be given on one garden (Viewer and Contributor). `assignable`: the caller may give it. Not paged | `manage_members` or `manage_permissions` |
-| `DELETE /api/v1/organization-invites/:inviteId` | Revokes the invite (`204`) | `manage_members` |
-| `POST /api/v1/organization-invites/lookup` | Body `{ "token" }` shows what an invite is for, without joining | Signed in, with a working code |
-| `POST /api/v1/organization-invites/redeem` | Body `{ "token" }` joins the organization (`201`), or returns the membership of someone already in it (`200`) | Signed in, with a working code |
+| `DELETE /api/v1/organization-invites/:inviteId` | Revokes the invite (`204`). A class's invite is revoked through its class instead, and is `404` here | `manage_members` |
+| `POST /api/v1/organization-invites/lookup` | Body `{ "token" }` shows what an invite is for, without joining. Takes an organization's code or a class's | Signed in, with a working code |
+| `POST /api/v1/organization-invites/redeem` | Body `{ "token" }` joins the organization, or with a class code the class (`201`), or answers for someone already in it (`200`) | Signed in, with a working code |
 | `DELETE /api/v1/organizations/:organizationId/membership` | The caller leaves the organization (`204`) and their garden overrides are deleted | An `active` member who isn't the owner |
 | `POST /api/v1/organizations/:organizationId/transfer-ownership` | Body `{ "membershipId" }` makes that active member the owner, and gives them the top role. The old owner keeps their role | The owner |
 | `GET /api/v1/gardens/:gardenId/permissions` | Lists the overrides on an organization garden | `manage_permissions` |
@@ -645,10 +645,11 @@ Role changes, removals, reinstatements, and joining all return the membership as
 
 The code goes in the request body, not the address, because hosts often log addresses and a code is a secret. Spaces, dashes, and lowercase are accepted, so a typed code doesn't need to be neat.
 
-Looking up an invite answers like this:
+Both kinds of code go to the same two endpoints, so the app needs only one place to type a code. The answer's `kind` says which it is. Looking up an organization's invite answers like this:
 
 ```json
 {
+  "kind": "organization",
   "organizationId": "…",
   "organizationName": "Garden Club",
   "organizationType": "standard",
@@ -657,6 +658,24 @@ Looking up an invite answers like this:
   "alreadyMember": false
 }
 ```
+
+A class's invite answers like this instead. `alreadyMember` means already in the class, as a student or an educator:
+
+```json
+{
+  "kind": "classroom",
+  "organizationId": "…",
+  "organizationName": "Maple Street Garden Club",
+  "classroomId": "…",
+  "classroomName": "Biology",
+  "sectionLabel": "Period 2",
+  "color": "green",
+  "educators": [{ "firstName": "Maya", "lastName": "Lopez" }],
+  "alreadyMember": false
+}
+```
+
+Joining answers with the organization membership, `{ "kind": "organization", id, organizationId, userId, status, roleId, roleName }`, or with the place in the class, `{ "kind": "classroom", "organizationId", "classroomId", "role" }`.
 
 Rules these endpoints enforce:
 
@@ -668,6 +687,7 @@ Rules these endpoints enforce:
 - **Rate limit:** an account gets 10 wrong codes a minute, shared between both endpoints, and then `429` until the minute is over. Only a `404` uses up a try, so someone joining normally isn't limited. A try counts from when a request starts until it's answered, so more than 10 requests sent at the same moment can get `429` even with a good code. That's far beyond a double tap, and it's what stops guesses sent all at once from getting past the limit. The count is kept in the database, so it holds however many copies of the API are running.
 - The owner can't leave: `409`. They have to transfer ownership first. An owner who is the only member can't leave at all, because organizations can't be deleted yet.
 - `roleCanViewGardens` says whether the invite's role can view gardens. Every built-in role can, so it's true today.
+- **Class codes** make the person a `student` of the class. They only work for an `active` member of the class's organization, and never join anyone to it: anyone else, including someone only `invited` or removed, gets `403` "Join *organization name* before joining this class." An archived class gets `409` "This class is archived." Neither uses up a try, because the code is right. Someone already in the class stays as they are, as a student or an educator, and the code isn't used up.
 
 #### Invite links
 
@@ -709,6 +729,9 @@ Who can do what:
 | `GET /api/v1/classrooms/:classroomId/gardens` | The class's gardens that the caller can view, by name, in one page: `{ id, name, description }`. Its educators and Managers also get `studentsWhoCantRecord`: how many of its students can't add observations there | Anyone who can see the class |
 | `POST /api/v1/classrooms/:classroomId/gardens` | Body `{ "gardenIds": [...] }` (1 to 100) adds gardens of the class's organization (`204`). Gardens already on the class are skipped | Managers |
 | `DELETE /api/v1/classrooms/:classroomId/gardens/:gardenId` | Takes the garden off the class (`204`) | Managers |
+| `POST /api/v1/classrooms/:classroomId/invites` | Creates a code for joining as a student (`201`). Body `{ "expiresIn"?, "maxUses"? }`, with the same rules as an organization's invite but no role. `409` for an archived class | Its educators, Managers |
+| `GET /api/v1/classrooms/:classroomId/invites` | The class's codes, newest first, in pages, including revoked and expired ones: `{ id, classroomId, token, expiresAt, maxUses, useCount, revokedAt, createdByUserId, createdAt }` | Its educators, Managers |
+| `DELETE /api/v1/classrooms/:classroomId/invites/:inviteId` | Revokes one of the class's codes (`204`). Any other invite is `404` | Its educators, Managers |
 
 A class looks like this. `myRole` is the caller's place in it (`educator`, `student`, or `null`), and `actions` lists what the caller may do (`edit`, `archive`, `delete`, `view_students`, `manage_students`, `manage_educators`, `manage_gardens`). The list endpoint returns the same, without `actions`.
 
@@ -745,7 +768,7 @@ Rules these endpoints enforce:
 - Adding members locks the organization, so nobody is added to a class while being removed from it.
 - Removing someone from the organization, or their leaving, takes them out of all its classes. Coming back doesn't put them back.
 - Students don't see archived classes. Archiving keeps a class's members and gardens.
-- Classroom invites (Feature 8 Story 2) aren't built yet. In Story 1, educators add existing members directly.
+- Members can also join a class themselves with a code from its educators. Codes are redeemed like an organization's; see [Joining with an invite](#joining-with-an-invite).
 
 ## Authentication and authorization
 

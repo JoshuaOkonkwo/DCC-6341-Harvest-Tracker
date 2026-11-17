@@ -19,7 +19,14 @@ const services = vi.hoisted(() => ({
   takeGardenOffClassroom: vi.fn(),
 }));
 
+const inviteServices = vi.hoisted(() => ({
+  createClassroomInvite: vi.fn(),
+  listInvitesOfClassroom: vi.fn(),
+  revokeClassroomInvite: vi.fn(),
+}));
+
 vi.mock("../../src/services/classroomService.js", () => services);
+vi.mock("../../src/services/classroomInviteService.js", () => inviteServices);
 
 import classroomsRouter from "../../src/routes/classrooms.js";
 
@@ -27,6 +34,7 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 const CLASS = "22222222-2222-4222-8222-222222222222";
 const MEMBER = "33333333-3333-4333-8333-333333333333";
 const GARDEN = "44444444-4444-4444-8444-444444444444";
+const INVITE = "55555555-5555-4555-8555-555555555555";
 
 // Fakes what the real auth middleware does: set req.user.
 function makeApp() {
@@ -42,7 +50,9 @@ function makeApp() {
 }
 
 beforeEach(() => {
-  for (const service of Object.values(services)) service.mockReset();
+  for (const service of [...Object.values(services), ...Object.values(inviteServices)]) {
+    service.mockReset();
+  }
 });
 
 describe("POST /organizations/:organizationId/classrooms", () => {
@@ -251,5 +261,76 @@ describe("class gardens", () => {
 
     expect(res.status).toBe(204);
     expect(services.takeGardenOffClassroom).toHaveBeenCalledWith("u1", CLASS, GARDEN);
+  });
+});
+
+describe("class invites", () => {
+  it("creates one with the chosen expiry and use limit", async () => {
+    inviteServices.createClassroomInvite.mockResolvedValue({ id: INVITE, token: "ABCDEFGHJK" });
+
+    const res = await request(makeApp())
+      .post(`/api/v1/classrooms/${CLASS}/invites`)
+      .send({ expiresIn: "30d", maxUses: 30 });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ id: INVITE, token: "ABCDEFGHJK" });
+    expect(inviteServices.createClassroomInvite).toHaveBeenCalledWith("u1", CLASS, {
+      expiresIn: "30d",
+      maxUses: 30,
+    });
+  });
+
+  it("creates one with the defaults from an empty body", async () => {
+    inviteServices.createClassroomInvite.mockResolvedValue({ id: INVITE });
+
+    const res = await request(makeApp()).post(`/api/v1/classrooms/${CLASS}/invites`).send({});
+
+    expect(res.status).toBe(201);
+    expect(inviteServices.createClassroomInvite).toHaveBeenCalledWith("u1", CLASS, {});
+  });
+
+  it.each([
+    ["an unknown expiry", { expiresIn: "2d" }],
+    ["a use limit of 0", { maxUses: 0 }],
+    ["a use limit that isn't whole", { maxUses: 1.5 }],
+    ["a role, which class codes don't have", { roleId: MEMBER }],
+  ])("refuses %s", async (_case, body) => {
+    const res = await request(makeApp()).post(`/api/v1/classrooms/${CLASS}/invites`).send(body);
+
+    expect(res.status).toBe(400);
+    expect(inviteServices.createClassroomInvite).not.toHaveBeenCalled();
+  });
+
+  it("lists them with paging", async () => {
+    inviteServices.listInvitesOfClassroom.mockResolvedValue({
+      items: [{ id: INVITE }],
+      next: null,
+    });
+
+    const res = await request(makeApp())
+      .get(`/api/v1/classrooms/${CLASS}/invites`)
+      .query({ limit: "5" });
+
+    expect(res.body).toEqual({ items: [{ id: INVITE }], nextCursor: null });
+    expect(inviteServices.listInvitesOfClassroom).toHaveBeenCalledWith("u1", CLASS, {
+      limit: 5,
+      after: undefined,
+    });
+  });
+
+  it("revokes one", async () => {
+    inviteServices.revokeClassroomInvite.mockResolvedValue({ id: INVITE });
+
+    const res = await request(makeApp()).delete(`/api/v1/classrooms/${CLASS}/invites/${INVITE}`);
+
+    expect(res.status).toBe(204);
+    expect(inviteServices.revokeClassroomInvite).toHaveBeenCalledWith("u1", CLASS, INVITE);
+  });
+
+  it("refuses an invite id that isn't a uuid", async () => {
+    const res = await request(makeApp()).delete(`/api/v1/classrooms/${CLASS}/invites/nope`);
+
+    expect(res.status).toBe(400);
+    expect(inviteServices.revokeClassroomInvite).not.toHaveBeenCalled();
   });
 });
