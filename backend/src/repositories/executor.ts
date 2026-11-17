@@ -5,6 +5,9 @@ import { db } from "../db/index.js";
 export type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 // Services call this instead of importing the database, so they never touch Drizzle directly.
-export function inTransaction<T>(work: (tx: Executor) => Promise<T>) {
-  return db.transaction(work);
+export function inTransaction<T>(
+  work: (tx: Executor) => Promise<T>,
+  config?: Parameters<typeof db.transaction>[1],
+) {
+  return db.transaction(work, config);
 }

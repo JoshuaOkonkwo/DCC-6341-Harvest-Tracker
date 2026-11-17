@@ -28,6 +28,7 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
   query?: Query;
+  signal?: AbortSignal;
 };
 
 function queryString(query: Query | undefined) {
@@ -54,11 +55,13 @@ export async function apiRequest<T = unknown>(path: string, options: RequestOpti
   let response: Response;
   try {
     response = await fetch(`${baseUrl}/api/v1${path}${queryString(options.query)}`, {
+      signal: options.signal,
       method: options.method ?? "GET",
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
-  } catch {
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
     throw new ApiError(0, "Can't reach the server. Check your connection and try again.");
   }
 

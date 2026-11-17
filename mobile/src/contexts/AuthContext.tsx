@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { Session } from "@supabase/supabase-js";
 
 import { supabase } from "@/lib/supabase";
@@ -27,6 +35,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   // undefined = initial Supabase session has not loaded yet
+  const sessionRef = useRef<Session | null>(null);
   const [session, setSession] = useState<Session | null | undefined>(undefined);
 
   // The status is tagged with the user it was checked for, so it reads as "idle" while signed
@@ -77,6 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         event === "TOKEN_REFRESHED" ||
         event === "USER_UPDATED"
       ) {
+        sessionRef.current = nextSession;
         setSession(nextSession);
       }
       // A link saved for this person shouldn't open for whoever signs in next.
@@ -113,7 +123,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             throw error;
           }
 
-          const metadata = session!.user.user_metadata;
+          const metadata =
+            sessionRef.current?.user.id === checkedUserId
+              ? sessionRef.current.user.user_metadata
+              : undefined;
 
           const firstName = metadata?.first_name;
           const lastName = metadata?.last_name;

@@ -48,7 +48,8 @@ Routes are RESTful and resource-oriented: plural nouns and standard HTTP methods
 
 Expected route groups:
 
-- `/me` — the authenticated user's profile and dashboard
+- `/me` — the authenticated user's profile
+- `/dashboard` — the authenticated user's dashboard summary
 - `/organizations` — organizations, and their members and invites
 - `/organization-members` and `/organization-invites` — one membership or invite by id
 - `/classrooms` and `/classroom-members` — classes, their members and gardens, and later their activities and submissions
@@ -61,6 +62,7 @@ Example routes:
 
 ```text
 GET   /api/v1/me
+GET   /api/v1/dashboard
 GET   /api/v1/garden-beds/:gardenBedId
 POST  /api/v1/garden-beds/:gardenBedId/plantings
 POST  /api/v1/classrooms/:classroomId/activities
@@ -128,6 +130,75 @@ Responses:
 - `200`: the profile already existed; it is returned unchanged
 - `400`: invalid body or unknown fields. The message names each invalid field
 - `401`: missing or invalid access token
+
+### Get your dashboard
+
+`GET /api/v1/dashboard`
+
+Returns the caller's dashboard summary as one object. Requires authentication. The response includes `Cache-Control: no-store`.
+
+| Query parameter | Required | Notes |
+| --- | --- | --- |
+| `timeZone` | no | A time zone name such as `America/New_York`. Defaults to `UTC`. Invalid names and non-string values return `400`. Determines today and the Sunday-start week in the viewer's calendar |
+
+Example response for a caller with a personal garden and active organization membership follows.
+
+```json
+{
+  "profile": {
+    "firstName": "Maya",
+    "lastName": "Chen"
+  },
+  "gardenCount": 1,
+  "gardenSnapshot": {
+    "id": "b619b6b2-1285-4c55-b4b3-418564e01b88",
+    "name": "Back yard",
+    "plantCount": 2
+  },
+  "todayHarvests": [{ "cropName": "Basil", "quantity": 0.3, "unit": "kg" }],
+  "weeklyYield": [{ "quantity": 0.8, "unit": "kg" }],
+  "community": {
+    "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "name": "Garden Club",
+    "memberCount": 3,
+    "gardenCount": 4
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `profile` | The caller's first and last name from their profile |
+| `gardenCount` | Number of personal gardens owned by the caller |
+| `gardenSnapshot` | Newest personal garden by `createdAt`, with garden id as the ascending tie-breaker. `null` when there are no personal gardens |
+| `gardenSnapshot.plantCount` | Number of active planting records across the garden's beds. Each record is a crop or batch, so this is an active planting count |
+| `todayHarvests` | Today's recorded harvest quantities from personal gardens, grouped by crop and compatible unit; e.g. `{ "cropName": "Basil", "quantity": 12, "unit": "bunches" }`. Empty when none were recorded today |
+| `weeklyYield` | Recorded harvest quantities from Sunday through today inclusive, grouped by compatible unit; e.g. `{ "quantity": 3.8, "unit": "kg" }`. Empty when none were recorded in that range |
+| `community` | One organization where the caller has an `active` membership. Selected by organization name ascending, then id ascending. `null` when none qualifies or the caller has no personal gardens |
+| `community.memberCount` | Active members only. Invited and removed memberships are excluded |
+| `community.gardenCount` | Total gardens belonging to the selected organization |
+
+The dashboard gate uses personal garden ownership. Organization gardens do not contribute to `gardenCount` or `gardenSnapshot`. The organization summary includes aggregate counts for an active member, without returning organization garden details. Its member count differs from `GET /api/v1/organizations/:organizationId`, which counts invited and active members for member-limit purposes.
+
+When the caller has no personal gardens, the endpoint still returns `200` and their profile, with `gardenCount: 0`, `gardenSnapshot: null`, `todayHarvests: []`, `weeklyYield: []`, and `community: null`. The mobile dashboard uses this result to show the first-garden message instead of cards. With a personal garden, the community card is shown only when `community` is non-null.
+
+Harvest summaries include all recorded harvests in the caller's personal gardens, including completed plantings and records entered by someone else. They exclude organization gardens and other users' personal gardens. Expected planting yields do not populate actual harvest summaries.
+
+The `timeZone` determines the current calendar date and the preceding Sunday (today itself on Sunday). Harvests are calendar dates stored at noon UTC: the stored UTC date is compared to those boundaries without shifting a harvest into another day. Future harvest dates and dates before Sunday are excluded from the weekly total.
+
+Weights (`g`, `kg`, `oz`, `lb`, ignoring case and surrounding whitespace) are converted to kg at read time. Custom/count units stay separate and combine only with an identical trimmed spelling. Crop names are grouped ignoring case and surrounding whitespace, with a deterministic recorded spelling used for display. PostgreSQL sums numeric quantities before they are returned as numbers in the existing response contract; empty groups are omitted rather than returned as zeroes.
+
+Home refreshes when focused, when returning to the foreground, on manual refresh, and once at the next local midnight while visible. The midnight timeout is rescheduled each day and on foregrounding to handle daylight-saving and device time-zone changes; it is cleared on backgrounding, blur, and unmount. There is no minute polling.
+
+The service owns one read-only, repeatable-read transaction and passes its executor to the repository to read the profile and summary so the counts and snapshot are consistent. It has no request body or pagination.
+
+Responses follow the global error format.
+
+- `200` returns the dashboard, including an empty dashboard for zero personal gardens.
+- `400` indicates an invalid `timeZone`.
+- `401` indicates a missing, invalid, or expired access token.
+- `500` indicates an unexpected error, including a missing profile in the current implementation.
+- `503` indicates an authentication dependency is unavailable, as handled by the authentication middleware.
 
 ### Create an organization
 
