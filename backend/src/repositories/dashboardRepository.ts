@@ -1,9 +1,10 @@
-import { and, asc, count, desc, eq } from "drizzle-orm";
+import { and, asc, between, count, desc, eq, inArray, min, sql, sum } from "drizzle-orm";
 
 import type { Executor } from "./executor.js";
 import {
   garden,
   gardenBed,
+  harvest,
   organization,
   organizationMembership,
   planting,
@@ -121,4 +122,78 @@ export async function findDashboardSummary(
   }
 
   return dashboard;
+}
+
+// A single query provides both cards, aggregating in PostgreSQL numeric before adapting to
+// the dashboard's existing number-valued response. Weight uses kg; custom/count units stay apart.
+export async function findDashboardHarvestTotals(
+  tx: Executor,
+  userId: string,
+  period: { today: string; weekStart: string },
+) {
+  const harvestDay = sql<string>`(${harvest.harvestedAt} at time zone 'UTC')::date`;
+  const trimmedUnit = sql<string>`btrim(${harvest.yieldUnit})`;
+  const normalizedUnit = sql<string>`lower(${trimmedUnit})`;
+  const amounts = tx.$with("dashboard_harvest_amounts").as(
+    tx
+      .select({
+        cropName: sql<string>`btrim(${planting.cropName})`.as("crop_name"),
+        day: harvestDay.as("harvest_day"),
+        unit: sql<string>`case
+        when ${inArray(normalizedUnit, ["g", "kg", "oz", "lb"])} then 'kg'
+        else ${trimmedUnit} end`.as("unit"),
+        quantity: sql<string>`${harvest.yieldQuantity} * case ${normalizedUnit}
+        when 'g' then 0.001::numeric
+        when 'oz' then 0.028349523125::numeric
+        when 'lb' then 0.45359237::numeric
+        else 1::numeric end`.as("quantity"),
+      })
+      .from(harvest)
+      .innerJoin(planting, eq(harvest.plantingId, planting.id))
+      .innerJoin(gardenBed, eq(planting.gardenBedId, gardenBed.id))
+      .innerJoin(garden, eq(gardenBed.gardenId, garden.id))
+      .where(
+        and(eq(garden.ownerUserId, userId), between(harvestDay, period.weekStart, period.today)),
+      ),
+  );
+  const todayTotals = tx
+    .select({
+      period: sql<"today" | "week">`'today'`.as("period"),
+      cropName: min(amounts.cropName).as("crop_name"),
+      unit: amounts.unit,
+      quantity: sum(amounts.quantity).as("quantity"),
+    })
+    .from(amounts)
+    .where(eq(amounts.day, period.today))
+    .groupBy(sql`lower(${amounts.cropName})`, amounts.unit);
+  const weekTotals = tx
+    .select({
+      period: sql<"today" | "week">`'week'`.as("period"),
+      cropName: sql<string | null>`null`.as("crop_name"),
+      unit: amounts.unit,
+      quantity: sum(amounts.quantity).as("quantity"),
+    })
+    .from(amounts)
+    .groupBy(amounts.unit);
+  const totals = todayTotals.unionAll(weekTotals).as("dashboard_harvest_totals");
+  const rows = await tx
+    .with(amounts)
+    .select()
+    .from(totals)
+    .orderBy(asc(totals.period), asc(totals.cropName), asc(totals.unit));
+  return {
+    todayHarvests: rows
+      .filter((row) => row.period === "today")
+      .map((row) => ({
+        cropName: row.cropName!,
+        quantity: Number(row.quantity),
+        unit: row.unit,
+      })),
+    weeklyYield: rows
+      .filter((row) => row.period === "week")
+      .map((row) => ({
+        quantity: Number(row.quantity),
+        unit: row.unit,
+      })),
+  };
 }

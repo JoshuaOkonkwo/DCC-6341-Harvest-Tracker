@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@react-native-vector-icons/ionicons";
 
 import { Card } from "@/components/ui/card";
+import { formatHarvestQuantity } from "./format";
 import type { YieldTotal } from "./types";
 
 type Props = {
@@ -28,11 +29,7 @@ export function WeeklyYieldCard({ totals }: Props) {
       ) : (
         totals.map((total) => (
           <View key={total.unit} style={styles.total}>
-            <Text style={styles.quantity}>
-              {total.quantity.toLocaleString(undefined, {
-                maximumFractionDigits: 2,
-              })}
-            </Text>
+            <Text style={styles.quantity}>{formatHarvestQuantity(total.quantity)}</Text>
 
             <Text style={styles.description}>{total.unit} yield</Text>
           </View>

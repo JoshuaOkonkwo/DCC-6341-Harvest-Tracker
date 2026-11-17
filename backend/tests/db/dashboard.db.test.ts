@@ -1,12 +1,15 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { db } from "../../src/db/index.js";
 import { eq } from "drizzle-orm";
-import { garden, organization, planting } from "../../src/db/schema/index.js";
+import { garden, organization, planting, harvest } from "../../src/db/schema/index.js";
 import { getDashboardSummary } from "../../src/services/dashboardService.js";
 import { createFixtures } from "./support/fixtures.js";
 import { addBed, nextCell } from "./support/beds.js";
 const fixtures = createFixtures();
-afterEach(() => fixtures.cleanup());
+afterEach(async () => {
+  vi.useRealTimers();
+  await fixtures.cleanup();
+});
 it("gates cards on personal gardens and counts only active community members", async () => {
   const caller = await fixtures.user();
   const { organization } = await fixtures.organizationWithManager(caller);
@@ -140,5 +143,123 @@ it("selects only active organizations by name, then id, and scopes their aggrega
     name: "Alpha",
     memberCount: 2,
     gardenCount: 1,
+  });
+});
+
+async function harvestPlanting(
+  owner: string,
+  gardenId: string,
+  cropName = "Basil",
+  completed = false,
+) {
+  const bed = await addBed(owner, gardenId, { name: "Harvest bed" });
+  const [created] = await db
+    .insert(planting)
+    .values({
+      gardenBedId: bed.id,
+      ...nextCell(bed.id),
+      cropName,
+      plantedAt: new Date("2025-01-01T12:00:00Z"),
+      initialQuantity: "100",
+      initialQuantityUnit: "plants",
+      createdByUserId: owner,
+      status: completed ? "completed" : "active",
+      endedAt: completed ? new Date("2026-01-07T12:00:00Z") : null,
+      expectedYieldQuantity: "999",
+      expectedYieldUnit: "kg",
+    })
+    .returning();
+  return created!.id;
+}
+async function recordHarvest(
+  plantingId: string,
+  userId: string,
+  day: string,
+  quantity: string,
+  unit = "kg",
+) {
+  await db.insert(harvest).values({
+    plantingId,
+    recordedByUserId: userId,
+    harvestedAt: new Date(`${day}T12:00:00Z`),
+    yieldQuantity: quantity,
+    yieldUnit: unit,
+  });
+}
+it("populates today's crops and Sunday-to-today yields across personal gardens only", async () => {
+  const caller = await fixtures.user(),
+    other = await fixtures.user();
+  const own = await personal(caller),
+    secondGarden = await personal(caller, "Second");
+  const foreign = await personal(other);
+  const { organization: org } = await fixtures.organizationWithManager(caller);
+  const shared = await fixtures.organizationGarden(org.id, caller);
+  const basil = await harvestPlanting(caller, own.id);
+  const sameCrop = await harvestPlanting(caller, secondGarden.id, " BASIL ", true);
+  const carrots = await harvestPlanting(caller, own.id, "Carrot");
+  const privatePlanting = await harvestPlanting(other, foreign.id);
+  const organizationPlanting = await harvestPlanting(caller, shared.id);
+  await recordHarvest(basil, caller, "2026-01-07", "0.1");
+  await recordHarvest(sameCrop, other, "2026-01-07", "200", " G ");
+  await recordHarvest(carrots, caller, "2026-01-07", "2", "bunches");
+  await recordHarvest(basil, caller, "2026-01-04", "0.5");
+  await recordHarvest(basil, caller, "2026-01-03", "100");
+  await recordHarvest(basil, caller, "2026-01-08", "100");
+  await recordHarvest(privatePlanting, other, "2026-01-07", "100");
+  await recordHarvest(organizationPlanting, caller, "2026-01-07", "100");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-07T18:00:00Z"));
+  const result = await getDashboardSummary(caller, "UTC");
+  expect(result.todayHarvests).toHaveLength(2);
+  expect(result.todayHarvests.find((h) => h.unit === "kg")).toMatchObject({ quantity: 0.3 });
+  expect(result.todayHarvests.find((h) => h.unit === "kg")!.cropName.toLowerCase()).toBe("basil");
+  expect(result.todayHarvests.find((h) => h.unit === "bunches")).toEqual({
+    cropName: "Carrot",
+    quantity: 2,
+    unit: "bunches",
+  });
+  expect(result.weeklyYield).toEqual([
+    { quantity: 2, unit: "bunches" },
+    { quantity: 0.8, unit: "kg" },
+  ]);
+});
+it("changes today and the Sunday boundary by viewer zone without shifting harvest calendar dates", async () => {
+  const caller = await fixtures.user(),
+    own = await personal(caller);
+  const p = await harvestPlanting(caller, own.id);
+  await recordHarvest(p, caller, "2026-01-03", "1");
+  await recordHarvest(p, caller, "2026-01-04", "2");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-04T03:00:00Z"));
+  const west = await getDashboardSummary(caller, "America/New_York");
+  expect(west.todayHarvests).toEqual([{ cropName: "Basil", quantity: 1, unit: "kg" }]);
+  expect(west.weeklyYield).toEqual([{ quantity: 1, unit: "kg" }]);
+  const east = await getDashboardSummary(caller, "Pacific/Kiritimati");
+  expect(east.todayHarvests).toEqual([{ cropName: "Basil", quantity: 2, unit: "kg" }]);
+  expect(east.weeklyYield).toEqual([{ quantity: 2, unit: "kg" }]);
+});
+it("converts weights without combining distinct custom/count units, and returns empty cards outside the week", async () => {
+  const caller = await fixtures.user(),
+    own = await personal(caller);
+  const p = await harvestPlanting(caller, own.id);
+  await recordHarvest(p, caller, "2026-01-07", "1", "lb");
+  await recordHarvest(p, caller, "2026-01-07", "16", "oz");
+  await recordHarvest(p, caller, "2026-01-07", "2", "items");
+  await recordHarvest(p, caller, "2026-01-07", "3", "Items");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-07T18:00:00Z"));
+  const result = await getDashboardSummary(caller, "UTC");
+  expect(result.weeklyYield).toHaveLength(3);
+  expect(result.weeklyYield).toEqual(
+    expect.arrayContaining([
+      { quantity: 3, unit: "Items" },
+      { quantity: 2, unit: "items" },
+      { quantity: 0.90718474, unit: "kg" },
+    ]),
+  );
+  vi.setSystemTime(new Date("2026-01-11T18:00:00Z"));
+  expect(await getDashboardSummary(caller, "UTC")).toMatchObject({
+    todayHarvests: [],
+    weeklyYield: [],
   });
 });

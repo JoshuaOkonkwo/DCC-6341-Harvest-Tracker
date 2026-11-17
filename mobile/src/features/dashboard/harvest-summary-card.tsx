@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@react-native-vector-icons/ionicons";
 
 import { Card } from "@/components/ui/card";
+import { formatHarvestQuantity } from "./format";
 import type { HarvestTotal } from "./types";
 
 type Props = {
@@ -28,11 +29,7 @@ export function HarvestSummaryCard({ harvests }: Props) {
       ) : (
         harvests.map((harvest) => (
           <View key={JSON.stringify([harvest.cropName, harvest.unit])} style={styles.total}>
-            <Text style={styles.quantity}>
-              {harvest.quantity.toLocaleString(undefined, {
-                maximumFractionDigits: 2,
-              })}
-            </Text>
+            <Text style={styles.quantity}>{formatHarvestQuantity(harvest.quantity)}</Text>
 
             <Text style={styles.description}>
               {harvest.unit} · {harvest.cropName}

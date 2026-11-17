@@ -35,3 +35,19 @@ it("forwards unexpected failures to the error handler", async () => {
   expect(result.status).toBe(500);
   expect(result.body).toEqual({ error: "Internal server error" });
 });
+
+it("passes a validated time zone and returns populated harvest cards unchanged", async () => {
+  const summary = {
+    gardenCount: 1,
+    todayHarvests: [{ cropName: "Basil", quantity: 0.3, unit: "kg" }],
+    weeklyYield: [{ quantity: 0.8, unit: "kg" }],
+  };
+  mocks.dashboard.mockResolvedValue(summary);
+  const result = await request(app)
+    .get("/api/v1/dashboard")
+    .query({ timeZone: "America/New_York" })
+    .set("Authorization", "Bearer token");
+  expect(result.status).toBe(200);
+  expect(result.body).toEqual(summary);
+  expect(mocks.dashboard).toHaveBeenCalledWith("caller", "America/New_York");
+});

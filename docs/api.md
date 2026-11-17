@@ -139,7 +139,7 @@ Returns the caller's dashboard summary as one object. Requires authentication. T
 
 | Query parameter | Required | Notes |
 | --- | --- | --- |
-| `timeZone` | no | A time zone name such as `America/New_York`. Defaults to `UTC`. Invalid names and non-string values return `400`. Currently validated but unused because harvest reporting is not implemented |
+| `timeZone` | no | A time zone name such as `America/New_York`. Defaults to `UTC`. Invalid names and non-string values return `400`. Determines today and the Sunday-start week in the viewer's calendar |
 
 Example response for a caller with a personal garden and active organization membership follows.
 
@@ -155,8 +155,8 @@ Example response for a caller with a personal garden and active organization mem
     "name": "Back yard",
     "plantCount": 2
   },
-  "todayHarvests": [],
-  "weeklyYield": [],
+  "todayHarvests": [{ "cropName": "Basil", "quantity": 0.3, "unit": "kg" }],
+  "weeklyYield": [{ "quantity": 0.8, "unit": "kg" }],
   "community": {
     "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
     "name": "Garden Club",
@@ -172,8 +172,8 @@ Example response for a caller with a personal garden and active organization mem
 | `gardenCount` | Number of personal gardens owned by the caller |
 | `gardenSnapshot` | Newest personal garden by `createdAt`, with garden id as the ascending tie-breaker. `null` when there are no personal gardens |
 | `gardenSnapshot.plantCount` | Number of active planting records across the garden's beds. Each record is a crop or batch, so this is an active planting count |
-| `todayHarvests` | Currently always `[]`. Reserved for entries shaped as `{ "cropName": "Basil", "quantity": 12, "unit": "bunches" }` when harvest recording is implemented |
-| `weeklyYield` | Currently always `[]`. Reserved for entries shaped as `{ "quantity": 3.8, "unit": "kg" }` when harvest recording is implemented |
+| `todayHarvests` | Today's recorded harvest quantities from personal gardens, grouped by crop and compatible unit; e.g. `{ "cropName": "Basil", "quantity": 12, "unit": "bunches" }`. Empty when none were recorded today |
+| `weeklyYield` | Recorded harvest quantities from Sunday through today inclusive, grouped by compatible unit; e.g. `{ "quantity": 3.8, "unit": "kg" }`. Empty when none were recorded in that range |
 | `community` | One organization where the caller has an `active` membership. Selected by organization name ascending, then id ascending. `null` when none qualifies or the caller has no personal gardens |
 | `community.memberCount` | Active members only. Invited and removed memberships are excluded |
 | `community.gardenCount` | Total gardens belonging to the selected organization |
@@ -182,7 +182,13 @@ The dashboard gate uses personal garden ownership. Organization gardens do not c
 
 When the caller has no personal gardens, the endpoint still returns `200` and their profile, with `gardenCount: 0`, `gardenSnapshot: null`, `todayHarvests: []`, `weeklyYield: []`, and `community: null`. The mobile dashboard uses this result to show the first-garden message instead of cards. With a personal garden, the community card is shown only when `community` is non-null.
 
-Harvest records do not exist in the current schema. Expected planting yields do not populate actual harvest summaries.
+Harvest summaries include all recorded harvests in the caller's personal gardens, including completed plantings and records entered by someone else. They exclude organization gardens and other users' personal gardens. Expected planting yields do not populate actual harvest summaries.
+
+The `timeZone` determines the current calendar date and the preceding Sunday (today itself on Sunday). Harvests are calendar dates stored at noon UTC: the stored UTC date is compared to those boundaries without shifting a harvest into another day. Future harvest dates and dates before Sunday are excluded from the weekly total.
+
+Weights (`g`, `kg`, `oz`, `lb`, ignoring case and surrounding whitespace) are converted to kg at read time. Custom/count units stay separate and combine only with an identical trimmed spelling. Crop names are grouped ignoring case and surrounding whitespace, with a deterministic recorded spelling used for display. PostgreSQL sums numeric quantities before they are returned as numbers in the existing response contract; empty groups are omitted rather than returned as zeroes.
+
+Home refreshes when focused, when returning to the foreground, on manual refresh, and once at the next local midnight while visible. The midnight timeout is rescheduled each day and on foregrounding to handle daylight-saving and device time-zone changes; it is cleared on backgrounding, blur, and unmount. There is no minute polling.
 
 The service owns one read-only, repeatable-read transaction and passes its executor to the repository to read the profile and summary so the counts and snapshot are consistent. It has no request body or pagination.
 

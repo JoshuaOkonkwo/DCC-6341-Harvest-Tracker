@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { useFocusEffect } from "expo-router";
 
 import { getDashboard } from "./api";
+import { millisecondsUntilMidnight } from "./midnight";
 import type { DashboardSummary } from "./types";
 
 export function useDashboard() {
@@ -47,22 +48,27 @@ export function useDashboard() {
     useCallback(() => {
       void load();
 
-      const subscription = AppState.addEventListener("change", (state) => {
-        if (state === "active") {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let active = AppState.currentState !== "background" && AppState.currentState !== "inactive";
+      function scheduleMidnight() {
+        clearTimeout(timer);
+        if (!active) return;
+        timer = setTimeout(() => {
           void load(true);
-        }
+          scheduleMidnight();
+        }, millisecondsUntilMidnight());
+      }
+      scheduleMidnight();
+      const subscription = AppState.addEventListener("change", (state) => {
+        active = state === "active";
+        if (active) void load(true);
+        scheduleMidnight();
       });
-
-      // Keeps the greeting and daily/weekly reporting period current
-      // if Home stays open across midnight.
-      const timer = setInterval(() => {
-        void load(true);
-      }, 60_000);
 
       return () => {
         controllerRef.current?.abort();
         subscription.remove();
-        clearInterval(timer);
+        clearTimeout(timer);
       };
     }, [load]),
   );
