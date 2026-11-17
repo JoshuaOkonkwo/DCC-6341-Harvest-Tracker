@@ -20,9 +20,12 @@ export type Milestone = {
   createdAt: string;
 };
 
+// A stage that applies to a planting, with its milestone once reached.
+export type StageState = { stage: GrowthStage; markedByHand: boolean; milestone: Milestone | null };
+
 // The stages that apply to a planting, in order, and the latest one the signed-in person hasn't
 // seen the congratulation for yet.
 export type PlantingStages = {
-  stages: { stage: GrowthStage; markedByHand: boolean; milestone: Milestone | null }[];
+  stages: StageState[];
   celebrate: Milestone | null;
 };

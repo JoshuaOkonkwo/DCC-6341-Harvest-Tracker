@@ -29,10 +29,10 @@ describe("STAGES", () => {
     expect(STAGES.first_harvest.message).toBe("You did it! Your hard work has produced a harvest!");
   });
 
-  it("says how each stage that follows the planting is reached", () => {
-    const automatic = ["planted", "first_harvest", "continued_harvest", "crop_completed"] as const;
-
-    for (const stage of automatic) expect(STAGES[stage].reachedBy).toBeTruthy();
-    expect(STAGES.growing.reachedBy).toBeUndefined();
+  it("describes every stage in a line short enough for a phone", () => {
+    for (const { description } of Object.values(STAGES)) {
+      expect(description.length).toBeGreaterThan(0);
+      expect(description.length).toBeLessThanOrEqual(40);
+    }
   });
 });
