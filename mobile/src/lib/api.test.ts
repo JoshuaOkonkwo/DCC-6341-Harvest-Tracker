@@ -163,3 +163,15 @@ describe("errorMessage", () => {
     expect(errorMessage("not an error")).toBe("Something went wrong. Please try again.");
   });
 });
+
+it("forwards cancellation to fetch without disguising an abort as a network error", async () => {
+  const controller = new AbortController();
+  const error = new Error("Aborted");
+  error.name = "AbortError";
+  fetchMock.mockRejectedValueOnce(error);
+  controller.abort();
+  await expect(apiRequest("/statistics/harvests", { signal: controller.signal })).rejects.toBe(
+    error,
+  );
+  expect(fetchMock.mock.calls.at(-1)![1].signal).toBe(controller.signal);
+});

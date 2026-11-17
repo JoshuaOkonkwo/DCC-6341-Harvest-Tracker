@@ -1,0 +1,216 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { router } from "expo-router";
+import { StatisticsScreen } from "./statistics-screen";
+import { getStatistics, listStatisticsChoices, type StatisticsChart } from "./api";
+jest.mock("./api", () => ({ getStatistics: jest.fn(), listStatisticsChoices: jest.fn() }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  useFocusEffect: (effect: () => void) => {
+    const React = jest.requireActual("react");
+    React.useEffect(effect, [effect]);
+  },
+}));
+const dataset: StatisticsChart = {
+  kind: "harvests",
+  filters: { from: "2026-01-01", to: "2026-01-31", timeZone: "UTC" },
+  bucket: "day",
+  metric: null,
+  unit: "kg",
+  metrics: [],
+  units: ["kg", "g"],
+  series: [
+    {
+      id: "harvests",
+      label: "Harvested",
+      latest: "2",
+      change: null,
+      points: [
+        { date: "2026-01-02", endDate: "2026-01-02", value: "2", cumulative: "2", count: 1 },
+      ],
+    },
+  ],
+  total: "2",
+  recordCount: 1,
+  excludedCount: 0,
+};
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(listStatisticsChoices).mockImplementation(async (kind) => ({
+    items:
+      kind === "gardens"
+        ? [{ id: "garden", label: "Back yard" }]
+        : kind === "crops"
+          ? [{ id: "basil", label: "Basil" }]
+          : [{ id: "plant", label: "Basil / Bed A" }],
+    nextCursor: null,
+  }));
+  jest.mocked(getStatistics).mockImplementation(async (kind, filters) =>
+    kind === "harvests"
+      ? { ...dataset, filters, unit: filters.unit ?? "kg" }
+      : {
+          ...dataset,
+          kind,
+          filters,
+          metric: "height",
+          unit: "cm",
+          metrics: [{ id: "height", label: "Height" }],
+          units: ["cm", "mm"],
+          series: [
+            {
+              id: "plant",
+              label: "Basil / Bed A",
+              points: [{ date: "2026-01-02", endDate: "2026-01-02", value: "10", count: 1 }],
+              latest: "10",
+              change: null,
+            },
+          ],
+        },
+  );
+});
+it("uses the shared page header and switches between cumulative yields and bars", async () => {
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  expect(screen.getByRole("header", { name: "Statistics" })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("radio", { name: "Per day" }));
+  expect(screen.getByText("Harvested per day")).toBeTruthy();
+  expect(screen.getByTestId("bar-harvests-0")).toBeTruthy();
+});
+it("changes period and unit and sends those filters to the API", async () => {
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await fireEvent.press(screen.getByRole("radio", { name: "7 days" }));
+  await waitFor(() => {
+    const filters = jest.mocked(getStatistics).mock.calls.at(-1)![1];
+    expect((Date.parse(filters.to) - Date.parse(filters.from)) / 86400000).toBe(6);
+  });
+  await fireEvent.press(screen.getByRole("button", { name: "Unit: kg" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "g" })).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "g" }));
+  await waitFor(() => expect(jest.mocked(getStatistics).mock.calls.at(-1)![1].unit).toBe("g"));
+});
+it("defaults growth to a crop and planting and renders measurement controls", async () => {
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await fireEvent.press(screen.getByRole("radio", { name: "Growth" }));
+  await waitFor(() => expect(screen.getByText("Growth over time")).toBeTruthy());
+  expect(screen.getByRole("button", { name: "Measurement: Height" })).toBeTruthy();
+  expect(jest.mocked(getStatistics).mock.calls.at(-1)![1]).toMatchObject({
+    crop: "basil",
+    plantingIds: "plant",
+  });
+});
+it("offers garden creation without requesting charts when there are no personal gardens", async () => {
+  jest.mocked(listStatisticsChoices).mockResolvedValue({ items: [], nextCursor: null });
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Your garden story starts here")).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Create a garden" }));
+  expect(router.push).toHaveBeenCalledWith("/gardens/new");
+  expect(getStatistics).not.toHaveBeenCalled();
+});
+it("validates custom dates before applying them", async () => {
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await fireEvent.press(screen.getByRole("radio", { name: "Custom" }));
+  await fireEvent.changeText(screen.getByLabelText("From"), "2026-02-30");
+  await fireEvent.press(screen.getByRole("button", { name: "Apply dates" }));
+  expect(screen.getByText("Use valid dates in YYYY-MM-DD format.")).toBeTruthy();
+});
+it("retains data with retry after a same-filter failure", async () => {
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  jest.mocked(getStatistics).mockRejectedValueOnce(new Error("Offline"));
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh statistics" }));
+  await waitFor(() => expect(screen.getByText("Offline")).toBeTruthy());
+  expect(screen.getByText("Cumulative yield")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.queryByText("Offline")).toBeNull());
+});
+it("shows an honest no-harvest state", async () => {
+  jest.mocked(getStatistics).mockResolvedValue({ ...dataset, recordCount: 0, total: "0" });
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("No harvest weights in this range")).toBeTruthy());
+  expect(screen.queryByTestId("line-harvests")).toBeNull();
+});
+
+it("shows one planting at a time and restores native weight defaults when switching", async () => {
+  jest.mocked(listStatisticsChoices).mockImplementation(async (kind, filters) => ({
+    items:
+      kind === "gardens"
+        ? [{ id: "garden", label: "Back yard" }]
+        : filters?.limit === 1
+          ? [{ id: "plant", label: "Basil / Bed A" }]
+          : [
+              { id: "plant", label: "Basil / Bed A" },
+              { id: "other", label: "Tomato / Bed B" },
+            ],
+    nextCursor: null,
+  }));
+  jest.mocked(getStatistics).mockImplementation(async (_, filters) => ({
+    ...dataset,
+    filters,
+    unit: filters.unit ?? (filters.plantingIds === "plant" ? "g" : "lb"),
+    units: ["g", "kg", "oz", "lb"],
+  }));
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Unit: g" })).toBeTruthy());
+  expect(screen.getAllByTestId("line-harvests")).toHaveLength(1);
+  expect(jest.mocked(getStatistics).mock.calls.at(-1)![1].plantingIds).toBe("plant");
+  await fireEvent.press(screen.getByRole("button", { name: "Unit: g" }));
+  await fireEvent.press(screen.getByRole("button", { name: "kg" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Unit: kg" })).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Planting: Basil / Bed A" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Tomato / Bed B" })).toBeTruthy());
+  expect(screen.queryByRole("button", { name: "All" })).toBeNull();
+  expect(screen.queryByText(/Choose up to three/)).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Tomato / Bed B" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Unit: lb" })).toBeTruthy());
+  expect(screen.getAllByTestId("line-harvests")).toHaveLength(1);
+  expect(jest.mocked(getStatistics).mock.calls.at(-1)![1]).toMatchObject({
+    plantingIds: "other",
+    unit: undefined,
+  });
+  await fireEvent.press(screen.getByRole("button", { name: "Planting: Tomato / Bed B" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Basil / Bed A" })).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Basil / Bed A" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Unit: g" })).toBeTruthy());
+  expect(screen.getAllByTestId("line-harvests")).toHaveLength(1);
+});
+it("reaches later plantings through selector pagination without rendering extra graphs", async () => {
+  jest.mocked(listStatisticsChoices).mockImplementation(async (kind, filters) => ({
+    items:
+      kind === "gardens"
+        ? [{ id: "garden", label: "Back yard" }]
+        : filters?.cursor
+          ? [{ id: "later", label: "Later planting" }]
+          : [{ id: "plant", label: "Basil / Bed A" }],
+    nextCursor: kind === "plantings" && !filters?.cursor ? "next-page" : null,
+  }));
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Planting: Basil / Bed A" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Load more" })).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Load more" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Later planting" })).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Later planting" }));
+  await waitFor(() =>
+    expect(jest.mocked(getStatistics).mock.calls.at(-1)![1].plantingIds).toBe("later"),
+  );
+  expect(screen.getAllByTestId("line-harvests")).toHaveLength(1);
+});
+it("shows excluded count-only harvests with a recording action and no graph", async () => {
+  jest.mocked(getStatistics).mockImplementation(async (_, filters) => ({
+    ...dataset,
+    filters,
+    unit: null,
+    units: [],
+    series: [],
+    recordCount: 0,
+    excludedCount: 2,
+  }));
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("No harvest weights in this range")).toBeTruthy());
+  expect(screen.queryByRole("image")).toBeNull();
+  expect(screen.getByText(/2 harvests were recorded without a supported weight unit/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Record a harvest" }));
+  expect(router.push).toHaveBeenCalledWith("/plantings/plant/harvests/new");
+});
