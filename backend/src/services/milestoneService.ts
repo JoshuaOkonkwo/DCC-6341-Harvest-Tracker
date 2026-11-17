@@ -5,6 +5,7 @@ import {
   stageName,
   stageOrder,
   stagesFor,
+  stagesLeadingUpTo,
   type CropCategory,
   type GrowthStage,
   type PlantingMethod,
@@ -95,8 +96,9 @@ function requireInOrder(
   }
 }
 
-// The stages that apply to the planting, in order, each with its milestone if reached, and the
-// latest milestone the caller hasn't seen, for the app to celebrate.
+// The stages that apply to the planting, in order, each with its milestone if reached, and its
+// latest milestone if the caller hasn't seen it, for the app to celebrate. Only the latest, so a
+// stage filled in below one already seen, such as after a crop type change, isn't celebrated.
 export async function listMilestones(userId: string, plantingId: string) {
   return inTransaction(async (tx) => {
     const { planting } = await requirePlantingCapability(tx, {
@@ -107,29 +109,16 @@ export async function listMilestones(userId: string, plantingId: string) {
     });
     const reached = await listMilestonesOfPlanting(tx, plantingId);
     const unseen = await listUnseenMilestones(tx, plantingId, userId);
+    const latest = reached.at(-1);
     return {
       stages: stagesFor(planting).map((stage) => ({
         stage,
         markedByHand: isManualStage(stage),
         milestone: reached.find((m) => m.stage === stage) ?? null,
       })),
-      celebrate: unseen.at(-1) ?? null,
+      celebrate: latest && unseen.some((m) => m.id === latest.id) ? latest : null,
     };
   });
-}
-
-// The stages marked by hand that a plant must have gone through to reach this one and that the
-// planting hasn't reached: those after the last stage it did reach, and before this one. Stages that
-// don't apply to the planting are left out, so a transplant never gets sprouted.
-function stagesLeadingUpTo(planting: StagePlanting, stage: GrowthStage, reached: Milestone[]) {
-  const order = stageOrder(stage);
-  const lastBefore = Math.max(
-    -1,
-    ...reached.map((m) => stageOrder(m.stage)).filter((other) => other < order),
-  );
-  return stagesFor(planting).filter(
-    (s) => isManualStage(s) && stageOrder(s) > lastBefore && stageOrder(s) < order,
-  );
 }
 
 // Marks a stage the planting reached, and the stages leading up to it that it hadn't, on the same
@@ -159,7 +148,14 @@ export async function markStage(userId: string, plantingId: string, input: MarkS
     try {
       created = await insertMilestones(
         tx,
-        [...stagesLeadingUpTo(planting, input.stage, reached), input.stage].map((stage) => ({
+        [
+          ...stagesLeadingUpTo(
+            planting,
+            input.stage,
+            reached.map((m) => m.stage),
+          ),
+          input.stage,
+        ].map((stage) => ({
           plantingId,
           stage,
           reachedAt,
@@ -184,7 +180,8 @@ export async function markStage(userId: string, plantingId: string, input: MarkS
 }
 
 // Unmarks a stage marked by mistake, and every later stage marked by hand, since a plant can't have
-// reached those without it. Stages reached automatically follow their records instead.
+// reached those without it. Stages reached automatically follow their records instead, and once the
+// planting has been harvested its stages marked by hand stay until the harvests are deleted.
 export async function unmarkMilestone(userId: string, milestoneId: string) {
   return inTransaction(async (tx) => {
     const found = await findMilestoneWithGarden(tx, milestoneId);
@@ -200,10 +197,16 @@ export async function unmarkMilestone(userId: string, milestoneId: string) {
       throw httpError(409, `${automaticReason(found.milestone.stage)} It can't be unmarked.`);
     }
     await lockPlanting(tx, found.milestone.plantingId);
+    const reached = await listMilestonesOfPlanting(tx, found.milestone.plantingId);
+    // A harvested plant went through every stage before it, so they stay while it has harvests.
+    if (reached.some((m) => m.stage === "first_harvest")) {
+      throw httpError(
+        409,
+        `${stageName(found.milestone.stage)} can't be unmarked once the planting has been harvested. Delete its harvests first.`,
+      );
+    }
     const order = stageOrder(found.milestone.stage);
-    const later = (await listMilestonesOfPlanting(tx, found.milestone.plantingId)).filter(
-      (m) => isManualStage(m.stage) && stageOrder(m.stage) > order,
-    );
+    const later = reached.filter((m) => isManualStage(m.stage) && stageOrder(m.stage) > order);
     if (!(await removeMilestone(tx, milestoneId))) throw httpError(404, MILESTONE_NOT_FOUND);
     for (const m of later) await removeMilestone(tx, m.id);
   });

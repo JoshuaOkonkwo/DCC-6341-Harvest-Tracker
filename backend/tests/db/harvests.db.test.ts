@@ -981,7 +981,7 @@ describe("deleting a harvest", () => {
 // The harvest stages follow the planting's harvests (docs/data-model.md, Milestone): the earliest
 // harvest dates first_harvest, and the second dates continued_harvest where that stage applies.
 describe("growth stages from harvests", () => {
-  async function stageOf(plantingId: string, stage: "first_harvest" | "continued_harvest") {
+  async function stageOf(plantingId: string, stage: (typeof milestone.$inferSelect)["stage"]) {
     const [row] = await db
       .select()
       .from(milestone)
@@ -1122,15 +1122,20 @@ describe("growth stages from harvests", () => {
   }
 
   it("takes continued_harvest away when the crop becomes a root crop, instead of refusing", async () => {
-    const { ownerId, planting: tomato } = await personalSetup();
-    await recordAs(ownerId, tomato.id, on("2026-06-10"));
-    await recordAs(ownerId, tomato.id, on("2026-06-18"));
+    // A leafy green, so the stages its first harvest marks also apply to a root crop.
+    const { ownerId, planting: greens } = await personalSetup();
+    await db
+      .update(planting)
+      .set({ cropCategory: "leafy_green" })
+      .where(eq(planting.id, greens.id));
+    await recordAs(ownerId, greens.id, on("2026-06-10"));
+    await recordAs(ownerId, greens.id, on("2026-06-18"));
 
-    const res = await changePlantingAs(ownerId, tomato.id, { cropCategory: "root" });
+    const res = await changePlantingAs(ownerId, greens.id, { cropCategory: "root" });
 
     expect(res.status).toBe(200);
-    expect(await stageOf(tomato.id, "first_harvest")).toBeDefined();
-    expect(await stageOf(tomato.id, "continued_harvest")).toBeUndefined();
+    expect(await stageOf(greens.id, "first_harvest")).toBeDefined();
+    expect(await stageOf(greens.id, "continued_harvest")).toBeUndefined();
   });
 
   it("reaches continued_harvest when a root crop with two harvests becomes another type", async () => {
@@ -1162,7 +1167,8 @@ describe("growth stages from harvests", () => {
 
     expect(res.status).toBe(409);
     expect(res.body.error).toBe(
-      "This planting has reached Flowering, which doesn't apply to root crops. Unmark it first.",
+      // The first harvest marked fruiting, after flowering.
+      "This planting has reached Flowering and Fruiting, which don't apply to root crops. Unmark them first.",
     );
     expect(await stageOf(tomato.id, "continued_harvest")).toBeDefined();
   });
@@ -1183,6 +1189,172 @@ describe("growth stages from harvests", () => {
       plantedAt: "2026-06-10T12:00:00.000Z",
     });
     expect(sameDay.status).toBe(200);
+  });
+
+  async function stagesOf(plantingId: string) {
+    const rows = await db.select().from(milestone).where(eq(milestone.plantingId, plantingId));
+    return rows.map((row) => row.stage).sort();
+  }
+
+  async function markAs(userId: string, plantingId: string, stage: string, day: string) {
+    const res = await request(app)
+      .post(`/api/v1/plantings/${plantingId}/milestones`)
+      .set("Authorization", `Bearer ${await tokenFor(userId)}`)
+      .send({ stage, reachedAt: `${day}T12:00:00.000Z` });
+    expect(res.status).toBe(201);
+    return res.body;
+  }
+
+  it("marks the stages leading up to the first harvest, dated by it and credited to its recorder", async () => {
+    const people = await organizationSetup();
+
+    await recordAs(people.contributor, people.planting.id, on("2026-06-10"));
+
+    expect(await stagesOf(people.planting.id)).toEqual([
+      "first_harvest",
+      "flowering",
+      "fruiting",
+      "growing",
+      "sprouted",
+      "true_leaves",
+    ]);
+    expect(await stageOf(people.planting.id, "growing")).toMatchObject({
+      reachedAt: new Date("2026-06-10T12:00:00.000Z"),
+      recordedByUserId: people.contributor,
+    });
+  });
+
+  it("marks only the stages after the last one reached, and only those that apply", async () => {
+    const { ownerId, planting: lettuce } = await personalSetup();
+    await db
+      .update(planting)
+      .set({ cropCategory: "leafy_green", plantingMethod: "transplant" })
+      .where(eq(planting.id, lettuce.id));
+    const leaves = await markAs(ownerId, lettuce.id, "true_leaves", "2026-04-02");
+
+    await recordAs(ownerId, lettuce.id, on("2026-06-10"));
+
+    expect(await stagesOf(lettuce.id)).toEqual(["first_harvest", "growing", "true_leaves"]);
+    expect(await stageOf(lettuce.id, "true_leaves")).toMatchObject({
+      id: leaves.id,
+      reachedAt: new Date("2026-04-02T12:00:00.000Z"),
+    });
+  });
+
+  it("celebrates only the first harvest, not the stages marked with it", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const viewer = await request(app)
+      .post(`/api/v1/plantings/${tomato.id}/milestone-views`)
+      .set("Authorization", `Bearer ${await tokenFor(ownerId)}`);
+    expect(viewer.status).toBe(204);
+
+    await recordAs(ownerId, tomato.id, on("2026-06-10"));
+    const res = await request(app)
+      .get(`/api/v1/plantings/${tomato.id}/milestones`)
+      .set("Authorization", `Bearer ${await tokenFor(ownerId)}`);
+
+    expect(res.body.celebrate).toMatchObject({ stage: "first_harvest" });
+  });
+
+  it("dates them by the last stage reached instead, when the harvest is dated before it", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    await markAs(ownerId, tomato.id, "growing", "2026-06-15");
+
+    await recordAs(ownerId, tomato.id, on("2026-06-10"));
+
+    for (const stage of ["flowering", "fruiting"] as const) {
+      expect(await stageOf(tomato.id, stage)).toMatchObject({
+        reachedAt: new Date("2026-06-15T12:00:00.000Z"),
+      });
+    }
+    expect(await stageOf(tomato.id, "first_harvest")).toMatchObject({
+      reachedAt: new Date("2026-06-10T12:00:00.000Z"),
+    });
+  });
+
+  it("leaves the stages marked with the first harvest when it's deleted", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const first = await recordAs(ownerId, tomato.id, on("2026-06-10"));
+
+    await deleteAs(ownerId, first.body.id);
+
+    expect(await stagesOf(tomato.id)).toEqual([
+      "flowering",
+      "fruiting",
+      "growing",
+      "sprouted",
+      "true_leaves",
+    ]);
+  });
+
+  async function unmarkAs(userId: string, milestoneId: string) {
+    return request(app)
+      .delete(`/api/v1/milestones/${milestoneId}`)
+      .set("Authorization", `Bearer ${await tokenFor(userId)}`);
+  }
+
+  it("keeps the stages marked by hand while the planting has harvests", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    await recordAs(ownerId, tomato.id, on("2026-06-10"));
+    const fruiting = await stageOf(tomato.id, "fruiting");
+
+    const res = await unmarkAs(ownerId, fruiting!.id);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe(
+      "Fruiting can't be unmarked once the planting has been harvested. Delete its harvests first.",
+    );
+    expect(await stageOf(tomato.id, "fruiting")).toBeDefined();
+  });
+
+  it("lets them be unmarked again once its harvests are deleted", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const harvested = await recordAs(ownerId, tomato.id, on("2026-06-10"));
+    await deleteAs(ownerId, harvested.body.id);
+    const fruiting = await stageOf(tomato.id, "fruiting");
+
+    expect((await unmarkAs(ownerId, fruiting!.id)).status).toBe(204);
+    expect(await stageOf(tomato.id, "fruiting")).toBeUndefined();
+  });
+
+  it("marks the stages a new crop type brings in, without celebrating them", async () => {
+    const { ownerId, planting: greens } = await personalSetup();
+    await db
+      .update(planting)
+      .set({ cropCategory: "leafy_green" })
+      .where(eq(planting.id, greens.id));
+    await recordAs(ownerId, greens.id, on("2026-06-10"));
+    const seen = await request(app)
+      .post(`/api/v1/plantings/${greens.id}/milestone-views`)
+      .set("Authorization", `Bearer ${await tokenFor(ownerId)}`);
+    expect(seen.status).toBe(204);
+
+    // Flowering and fruiting now apply, between growing and the first harvest, both on its day.
+    const res = await changePlantingAs(ownerId, greens.id, { cropCategory: "fruiting" });
+
+    expect(res.status).toBe(200);
+    for (const stage of ["flowering", "fruiting"] as const) {
+      expect(await stageOf(greens.id, stage)).toMatchObject({
+        reachedAt: new Date("2026-06-10T12:00:00.000Z"),
+        recordedByUserId: ownerId,
+      });
+    }
+    const listed = await request(app)
+      .get(`/api/v1/plantings/${greens.id}/milestones`)
+      .set("Authorization", `Bearer ${await tokenFor(ownerId)}`);
+    expect(listed.body.celebrate).toBeNull();
+  });
+
+  it("doesn't mark stages a new crop type brings in before the planting is harvested", async () => {
+    const { ownerId, planting: greens } = await personalSetup();
+    await db
+      .update(planting)
+      .set({ cropCategory: "leafy_green" })
+      .where(eq(planting.id, greens.id));
+
+    await changePlantingAs(ownerId, greens.id, { cropCategory: "fruiting" });
+
+    expect(await stagesOf(greens.id)).toEqual([]);
   });
 
   it("saves nothing, stage included, when the harvest is refused", async () => {

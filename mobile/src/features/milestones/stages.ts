@@ -1,38 +1,57 @@
 import type { GrowthStage } from "./types";
 
-// How each growth stage reads, its congratulation (docs/design/user-flows.md, Growth stages), and,
-// for the ones that follow the planting, how they're reached. The messages for Sprouted, True
-// leaves, and First harvest are the client's own.
-export const STAGES: Record<GrowthStage, { label: string; message: string; reachedBy?: string }> = {
-  planted: {
-    label: "Planted",
-    message: "Your garden journey begins! Your plant is in the ground.",
-    reachedBy: "Reached when the planting is added.",
-  },
-  sprouted: { label: "Sprouted", message: "It's growing! Your first sprout has emerged!" },
-  true_leaves: {
-    label: "True leaves",
-    message: "Look at those leaves! Your plant is growing stronger!",
-  },
-  growing: { label: "Growing", message: "Your plant is settling in and growing strong!" },
-  flowering: { label: "Flowering", message: "Flowers are blooming! Fruit may be on the way." },
-  fruiting: { label: "Fruiting", message: "Fruit is forming! Keep up the great care." },
-  first_harvest: {
-    label: "First harvest",
-    message: "You did it! Your hard work has produced a harvest!",
-    reachedBy: "Reached when the first harvest is recorded.",
-  },
-  continued_harvest: {
-    label: "Continued harvest",
-    message: "Another harvest! Your plant keeps on giving.",
-    reachedBy: "Reached when a second harvest is recorded.",
-  },
-  crop_completed: {
-    label: "Crop completed",
-    message: "What a season! You grew this plant from start to finish.",
-    reachedBy: "Reached when the planting is marked as finished.",
-  },
-};
+// How each growth stage reads: its name, a one-line description of what to look for (or, for the
+// ones that follow the planting, what reaches them), shown until it's reached, and its congratulation
+// (docs/design/user-flows.md, Growth stages). The messages for Sprouted, True leaves, and First
+// harvest are the client's own.
+export const STAGES: Record<GrowthStage, { label: string; description: string; message: string }> =
+  {
+    planted: {
+      label: "Planted",
+      description: "Added with the planting",
+      message: "Your garden journey begins! Your plant is in the ground.",
+    },
+    sprouted: {
+      label: "Sprouted",
+      description: "First shoot breaks through the soil",
+      message: "It's growing! Your first sprout has emerged!",
+    },
+    true_leaves: {
+      label: "True leaves",
+      description: "First real leaves after the seed leaves",
+      message: "Look at those leaves! Your plant is growing stronger!",
+    },
+    growing: {
+      label: "Growing",
+      description: "Putting out new stems and leaves",
+      message: "Your plant is settling in and growing strong!",
+    },
+    flowering: {
+      label: "Flowering",
+      description: "Flowers or buds have opened",
+      message: "Flowers are blooming! Fruit may be on the way.",
+    },
+    fruiting: {
+      label: "Fruiting",
+      description: "Fruit is starting to form",
+      message: "Fruit is forming! Keep up the great care.",
+    },
+    first_harvest: {
+      label: "First harvest",
+      description: "Reached by recording a harvest",
+      message: "You did it! Your hard work has produced a harvest!",
+    },
+    continued_harvest: {
+      label: "Continued harvest",
+      description: "Reached by recording a second harvest",
+      message: "Another harvest! Your plant keeps on giving.",
+    },
+    crop_completed: {
+      label: "Crop completed",
+      description: "Reached by finishing the planting",
+      message: "What a season! You grew this plant from start to finish.",
+    },
+  };
 
 // "Apr 2, 2026", in the person's own time zone: when they saw the stage.
 export function formatReachedAt(reachedAt: string) {

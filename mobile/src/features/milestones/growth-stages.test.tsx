@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import { ApiError } from "@/lib/api";
 import { toDateText } from "@/lib/date-text";
@@ -9,6 +10,11 @@ import type { Milestone, PlantingStages } from "./types";
 
 jest.mock("./api");
 jest.mock("expo-router", () => ({ useFocusEffect: jest.fn() }));
+let mockReduceMotion = false;
+jest.mock("react-native-reanimated", () => ({
+  ...jest.requireActual("react-native-reanimated"),
+  useReducedMotion: () => mockReduceMotion,
+}));
 
 const listMilestones = jest.mocked(api.listMilestones);
 const markStage = jest.mocked(api.markStage);
@@ -56,8 +62,26 @@ async function show(canMark: boolean, answer = stages()) {
 
 const button = (name: string) => screen.getByRole("button", { name });
 
+// The stages after Growing is marked, as they reload.
+function withGrowing(marked: Milestone) {
+  const after = stages();
+  after.stages[3] = { stage: "growing", markedByHand: true, milestone: marked };
+  return after;
+}
+
+// The timeline's dots and line are hidden from screen readers.
+const HIDDEN = { includeHiddenElements: true };
+
+// How filled in a dot or a line is: 1 when reached, 0 when to come.
+const dotFill = (stage: string) =>
+  StyleSheet.flatten(screen.getByTestId(`dot-${stage}`, HIDDEN).props.style).opacity;
+const lineFill = (stage: string) =>
+  StyleSheet.flatten(screen.getByTestId(`line-into-${stage}`, HIDDEN).props.style).height;
+
 beforeEach(() => {
   jest.clearAllMocks();
+  // Most tests don't wait for the timeline to fill in; the one that does turns this off.
+  mockReduceMotion = true;
   recordMilestoneViews.mockResolvedValue(undefined);
 });
 
@@ -69,8 +93,9 @@ describe("GrowthStages", () => {
     expect(screen.getByText("Planted")).toBeTruthy();
     expect(screen.getByText("True leaves")).toBeTruthy();
     expect(screen.getByText("Reached Apr 2, 2026")).toBeTruthy();
-    expect(screen.getAllByText("To come")).toHaveLength(2);
-    expect(screen.getByText("To come. Reached when the first harvest is recorded.")).toBeTruthy();
+    expect(screen.getByText("First shoot breaks through the soil")).toBeTruthy();
+    expect(screen.getByText("Reached by recording a harvest")).toBeTruthy();
+    expect(screen.queryByText(/To come/)).toBeNull();
     expect(screen.queryByText("Flowering")).toBeNull();
     expect(screen.queryByRole("button", { name: /mark|unmark/i })).toBeNull();
   });
@@ -90,6 +115,7 @@ describe("GrowthStages", () => {
     await show(true);
     const marked = milestone({ id: "m-growing", stage: "growing" });
     markStage.mockResolvedValue(marked);
+    listMilestones.mockResolvedValue(withGrowing(marked));
 
     await fireEvent.press(button("Mark Growing reached"));
     const date = screen.getByLabelText("Date growing was reached");
@@ -109,6 +135,25 @@ describe("GrowthStages", () => {
     await fireEvent.press(button("Keep growing"));
     expect(screen.queryByText("Growing!")).toBeNull();
     expect(recordMilestoneViews).not.toHaveBeenCalled();
+  });
+
+  it("waits for the stages to reload with the stage marked before celebrating it", async () => {
+    await show(true);
+    const marked = milestone({ id: "m-growing", stage: "growing" });
+    markStage.mockResolvedValue(marked);
+    let reload: (answer: PlantingStages) => void = () => undefined;
+    listMilestones.mockReturnValue(new Promise((resolve) => (reload = resolve)));
+
+    await fireEvent.press(button("Mark Growing reached"));
+    await fireEvent.press(button("Save Growing"));
+
+    // No empty dialog, and no congratulation before the timeline shows the stage.
+    expect(screen.queryByText("Growing!")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keep growing" })).toBeNull();
+
+    await act(async () => reload(withGrowing(marked)));
+
+    expect(screen.getByText("Growing!")).toBeTruthy();
   });
 
   it("refuses a date that isn't real or is in the future, without asking the server", async () => {
@@ -180,6 +225,19 @@ describe("GrowthStages", () => {
     expect(listMilestones).toHaveBeenCalledTimes(2);
   });
 
+  it("doesn't offer unmarking once the planting has been harvested", async () => {
+    const answer = stages();
+    answer.stages[4] = {
+      stage: "first_harvest",
+      markedByHand: false,
+      milestone: milestone({ id: "m-harvest", stage: "first_harvest" }),
+    };
+    await show(true, answer);
+
+    expect(screen.queryByRole("button", { name: /^Unmark/ })).toBeNull();
+    expect(button("Mark Growing reached")).toBeTruthy();
+  });
+
   it("keeps the question open with the reason when unmarking fails", async () => {
     await show(true);
     unmarkMilestone.mockRejectedValue(new ApiError(403, "You do not have permission."));
@@ -189,6 +247,61 @@ describe("GrowthStages", () => {
 
     expect(await screen.findByText("You do not have permission.")).toBeTruthy();
     expect(button("Cancel unmarking True leaves")).toBeTruthy();
+  });
+
+  it("joins the dots with a line, filled between stages that are both reached", async () => {
+    const answer = stages();
+    answer.stages[1] = {
+      stage: "sprouted",
+      markedByHand: true,
+      milestone: milestone({ id: "m-sprouted", stage: "sprouted" }),
+    };
+    await show(false, answer);
+
+    expect(dotFill("planted")).toBe(1);
+    expect(dotFill("sprouted")).toBe(1);
+    expect(dotFill("growing")).toBe(0);
+    expect(lineFill("sprouted")).toBe("100%");
+    expect(lineFill("true_leaves")).toBe("100%");
+    expect(lineFill("growing")).toBe("0%");
+  });
+
+  it("fills in a stage marked while showing, then celebrates it", async () => {
+    mockReduceMotion = false;
+    await show(true);
+    const marked = milestone({ id: "m-growing", stage: "growing" });
+    markStage.mockResolvedValue(marked);
+    const after = stages();
+    after.stages[3] = { stage: "growing", markedByHand: true, milestone: marked };
+    listMilestones.mockResolvedValue(after);
+
+    await fireEvent.press(button("Mark Growing reached"));
+    await fireEvent.press(button("Save Growing"));
+
+    // Still filling: the congratulation waits for it.
+    expect(dotFill("growing")).toBeLessThan(1);
+    expect(screen.queryByText("Growing!")).toBeNull();
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1000)));
+    expect(screen.getByText("Growing!")).toBeTruthy();
+    expect(dotFill("growing")).toBe(1);
+    expect(lineFill("growing")).toBe("100%");
+  });
+
+  it("fills a stage in at once under Reduce Motion", async () => {
+    await show(true);
+    const marked = milestone({ id: "m-growing", stage: "growing" });
+    markStage.mockResolvedValue(marked);
+    const after = stages();
+    after.stages[3] = { stage: "growing", markedByHand: true, milestone: marked };
+    listMilestones.mockResolvedValue(after);
+
+    await fireEvent.press(button("Mark Growing reached"));
+    await fireEvent.press(button("Save Growing"));
+    await act(async () => {});
+
+    expect(dotFill("growing")).toBe(1);
+    expect(screen.getByText("Growing!")).toBeTruthy();
   });
 
   it("offers to try again when the stages can't be loaded", async () => {

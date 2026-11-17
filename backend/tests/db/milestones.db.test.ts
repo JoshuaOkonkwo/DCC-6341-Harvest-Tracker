@@ -244,7 +244,7 @@ describe("marking a stage", () => {
     ]);
   });
 
-  it("congratulates everyone else on the stage marked, not on those filled in", async () => {
+  it("congratulates everyone else on the stage marked, not on those filled in or earlier", async () => {
     const { manager, viewer, planting } = await organizationSetup();
     await recordMilestoneViews(viewer, planting.id);
 
@@ -254,9 +254,8 @@ describe("marking a stage", () => {
     });
 
     expect((await listMilestones(viewer, planting.id)).celebrate).toEqual(marked);
-    expect((await listMilestones(manager, planting.id)).celebrate).toMatchObject({
-      stage: "planted",
-    });
+    // They've seen growing's, so not planted's, which they never opened the planting for.
+    expect((await listMilestones(manager, planting.id)).celebrate).toBeNull();
   });
 
   it("accepts the morning of the planting day, in a time zone ahead of UTC", async () => {
