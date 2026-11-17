@@ -85,7 +85,7 @@ describe("listInvites", () => {
     const middle = await createInvite(db, input);
     const newest = await createInvite(db, input);
     await createInvite(db, { ...input, organizationId: otherOrganization.id });
-    await revokeInvite(db, organization.id, middle.id);
+    await revokeInvite(db, { organizationId: organization.id, classroomId: null }, middle.id);
 
     const firstPage = await listInvites(db, organization.id, { limit: 2 });
     const secondPage = await listInvites(db, organization.id, {
@@ -114,9 +114,21 @@ describe("revokeInvite", () => {
       createdByUserId: managerId,
     });
 
-    const wrongOrganization = await revokeInvite(db, otherOrganization.id, invite.id);
-    const revoked = await revokeInvite(db, organization.id, invite.id);
-    const revokedAgain = await revokeInvite(db, organization.id, invite.id);
+    const wrongOrganization = await revokeInvite(
+      db,
+      { organizationId: otherOrganization.id, classroomId: null },
+      invite.id,
+    );
+    const revoked = await revokeInvite(
+      db,
+      { organizationId: organization.id, classroomId: null },
+      invite.id,
+    );
+    const revokedAgain = await revokeInvite(
+      db,
+      { organizationId: organization.id, classroomId: null },
+      invite.id,
+    );
 
     expect(wrongOrganization).toBeUndefined();
     expect(revoked?.revokedAt).toBeInstanceOf(Date);

@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api";
 import * as api from "./api";
 import { InviteScreen } from "./invite-screen";
 import { JoinOrganizationScreen } from "./join-organization-screen";
-import type { InviteLookup, Membership } from "./types";
+import type { ClassroomInviteLookup, JoinResult, OrganizationInviteLookup } from "./types";
 
 jest.mock("./api");
 const mockReplace = jest.fn();
@@ -21,8 +21,9 @@ jest.mock("expo-router", () => ({
 const lookUp = jest.mocked(api.lookUpInvite);
 const redeem = jest.mocked(api.redeemInvite);
 
-function lookup(overrides: Partial<InviteLookup> = {}): InviteLookup {
+function lookup(overrides: Partial<OrganizationInviteLookup> = {}): OrganizationInviteLookup {
   return {
+    kind: "organization",
     organizationId: "o-1",
     organizationName: "Garden Club",
     organizationType: "standard",
@@ -33,10 +34,36 @@ function lookup(overrides: Partial<InviteLookup> = {}): InviteLookup {
   };
 }
 
+function classLookup(overrides: Partial<ClassroomInviteLookup> = {}): ClassroomInviteLookup {
+  return {
+    kind: "classroom",
+    organizationId: "o-1",
+    organizationName: "Maple Street Garden Club",
+    classroomId: "c-1",
+    classroomName: "Biology",
+    sectionLabel: "Period 2",
+    color: "green",
+    educators: [
+      { firstName: "Maya", lastName: "Lopez" },
+      { firstName: "Tess", lastName: "Reyes" },
+    ],
+    alreadyMember: false,
+    ...overrides,
+  };
+}
+
+const JOINED_CLASS: JoinResult = {
+  kind: "classroom",
+  organizationId: "o-1",
+  classroomId: "c-1",
+  role: "student",
+};
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockCanGoBack.mockReturnValue(true);
   takeFlash("organization:o-1");
+  takeFlash("classroom:c-1");
 });
 
 describe("JoinOrganizationScreen", () => {
@@ -47,6 +74,31 @@ describe("JoinOrganizationScreen", () => {
 
     expect(screen.getByText("Enter the invite code you were given.")).toBeTruthy();
     expect(lookUp).not.toHaveBeenCalled();
+  });
+
+  it("opens a class code's invite the same way", async () => {
+    lookUp.mockResolvedValue(classLookup());
+    await render(<JoinOrganizationScreen />);
+
+    await fireEvent.changeText(screen.getByLabelText("Invite code"), "CLASS23456");
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/invites/CLASS23456"));
+  });
+
+  it("explains a class code for someone not in its organization, and stays here", async () => {
+    lookUp.mockRejectedValue(
+      new ApiError(403, "Join Maple Street Garden Club before joining this class."),
+    );
+    await render(<JoinOrganizationScreen />);
+
+    await fireEvent.changeText(screen.getByLabelText("Invite code"), "CLASS23456");
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+    expect(
+      await screen.findByText("Join Maple Street Garden Club before joining this class."),
+    ).toBeTruthy();
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it("tidies what was typed and opens the invite when the code works", async () => {
@@ -110,7 +162,7 @@ describe("InviteScreen", () => {
 
   it("joins, leaves a message for the organization's page, and opens it", async () => {
     lookUp.mockResolvedValue(lookup());
-    redeem.mockResolvedValue({ organizationId: "o-1" } as Membership);
+    redeem.mockResolvedValue({ kind: "organization", organizationId: "o-1" } as JoinResult);
     await render(<InviteScreen token="ABC" />);
 
     await fireEvent.press(await screen.findByRole("button", { name: "Join" }));
@@ -123,7 +175,7 @@ describe("InviteScreen", () => {
   it("puts Organizations behind the organization when the link started the app", async () => {
     mockCanGoBack.mockReturnValue(false);
     lookUp.mockResolvedValue(lookup());
-    redeem.mockResolvedValue({ organizationId: "o-1" } as Membership);
+    redeem.mockResolvedValue({ kind: "organization", organizationId: "o-1" } as JoinResult);
     await render(<InviteScreen token="ABC" />);
 
     await fireEvent.press(await screen.findByRole("button", { name: "Join" }));
@@ -196,5 +248,77 @@ describe("InviteScreen", () => {
 
     expect(await screen.findByText("This organization has reached its member limit.")).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
+  });
+});
+
+describe("InviteScreen with a class code", () => {
+  it("shows the class, its organization and educators, and that they'll join as a student", async () => {
+    lookUp.mockResolvedValue(classLookup());
+
+    await render(<InviteScreen token="ABC" />);
+
+    expect(await screen.findByText("Join Biology (Period 2)?")).toBeTruthy();
+    expect(screen.getByText("Maple Street Garden Club")).toBeTruthy();
+    expect(screen.getByText("Maya Lopez, Tess Reyes")).toBeTruthy();
+    expect(screen.getByText("Student")).toBeTruthy();
+    expect(
+      screen.getByText("Joining a class doesn't change which gardens you can see or work in."),
+    ).toBeTruthy();
+    expect(redeem).not.toHaveBeenCalled();
+  });
+
+  it("leaves out a missing section, and says when there are no educators", async () => {
+    lookUp.mockResolvedValue(classLookup({ sectionLabel: null, educators: [] }));
+
+    await render(<InviteScreen token="ABC" />);
+
+    expect(await screen.findByText("Join Biology?")).toBeTruthy();
+    expect(screen.getByText("None yet")).toBeTruthy();
+  });
+
+  it("joins, leaves a message for the class's page, and opens it", async () => {
+    lookUp.mockResolvedValue(classLookup());
+    redeem.mockResolvedValue(JOINED_CLASS);
+    await render(<InviteScreen token="ABC" />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Join" }));
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/classrooms/c-1"));
+    expect(takeFlash("classroom:c-1")).toBe("You've joined Biology.");
+  });
+
+  it("puts Organizations and the organization behind the class when the link started the app", async () => {
+    mockCanGoBack.mockReturnValue(false);
+    lookUp.mockResolvedValue(classLookup());
+    redeem.mockResolvedValue(JOINED_CLASS);
+    await render(<InviteScreen token="ABC" />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Join" }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/classrooms/c-1"));
+    expect(mockReplace).toHaveBeenCalledWith("/organizations");
+    expect(mockPush.mock.calls).toEqual([["/organizations/o-1"], ["/classrooms/c-1"]]);
+  });
+
+  it("goes straight to the class for someone already in it", async () => {
+    lookUp.mockResolvedValue(classLookup({ alreadyMember: true }));
+
+    await render(<InviteScreen token="ABC" />);
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/classrooms/c-1"));
+    expect(redeem).not.toHaveBeenCalled();
+    expect(takeFlash("classroom:c-1")).toBe("You're already in Biology.");
+  });
+
+  it.each([
+    [403, "Join Maple Street Garden Club before joining this class."],
+    [409, "This class is archived."],
+  ])("explains a %i with a way out and no retry", async (status, message) => {
+    lookUp.mockRejectedValue(new ApiError(status, message));
+    await render(<InviteScreen token="ABC" />);
+
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Go to Organizations" })).toBeTruthy();
   });
 });

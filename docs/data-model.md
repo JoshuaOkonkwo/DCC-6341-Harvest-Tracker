@@ -193,18 +193,19 @@ created_at
 #### Behaviour
 
 - **Organization invite** (`classroom_id` null): accepting creates an `active` `ORGANIZATION_MEMBERSHIP` with `resource_role_id`.
-- **Classroom invite** (`classroom_id` set): adds a student to the class. Only people who already have an `active` membership of the organization, with any role, can use it; it never joins anyone to the organization. Accepting creates a `CLASSROOM_MEMBERSHIP` with role `student`.
+- **Classroom invite** (`classroom_id` set): adds a student to the class. Only people who already have an `active` membership of the organization, with any role, can use it; it never joins anyone to the organization. Accepting creates a `CLASSROOM_MEMBERSHIP` with role `student`. It can't be used while the class is archived, which has its own error, and works again once the class is brought back.
 - An invite is usable only while `revoked_at` is null, `expires_at` is null or in the future, and `use_count < max_uses` (when set). Anything else is rejected with an "expired or invalid invite" error. An organization invite also can't be used while the member limit is reached, which has its own error, because the code itself is fine.
-- Accepting never creates a duplicate membership; the unique constraints on both membership tables enforce this. Someone already active stays as they are and doesn't use up the invite. Someone who left or was removed gets their old membership back, with the invite's role.
+- Accepting never creates a duplicate membership; the unique constraints on both membership tables enforce this. Someone already active stays as they are and doesn't use up the invite; for a classroom invite, that's anyone already in the class, as a student or an educator. Someone who left or was removed from the organization gets their old membership back, with the invite's role.
 
 #### Constraints
 
 - `token` is random and unguessable, not derived from names or ids.
 - `resource_role_id` is required when `classroom_id` is null, and null when it is set. When set, it follows the same rules as a membership's role.
 - `classroom_id`, when set, must belong to `organization_id`.
-- Classroom invites aren't built yet (Feature 8 Story 2), so the table has no `classroom_id` column and `resource_role_id` is `NOT NULL`. That story's migration adds the column, makes the role optional, and adds the check that ties the two together.
+- Exactly one of `classroom_id` and `resource_role_id` is set (a check constraint, added with `classroom_id` by migration `0029`). Deleting the classroom deletes its invites.
 - `token` is a 10-character code from an alphabet without `0`, `O`, `1`, and `I`, so it can be typed by hand. It is short enough to guess, so redeeming an invite must be rate limited.
-- The creator of an organization invite must be an active member whose role has `manage_members`. The creator of a classroom invite must be an educator of that classroom, or a member whose role has `manage_classrooms`.
+- The creator of an organization invite must be an active member whose role has `manage_members`. The creator of a classroom invite must be an educator of that classroom whose role still has `teach_classes`, or a member whose role has `manage_classrooms`: the same people who may add its students. An archived classroom gets no new invites.
+- `token` is unique across both kinds, so one invite link format and one code box work for either.
 
 #### Relationships
 
@@ -728,10 +729,10 @@ crop_completed      yes          yes       yes    automatically, when the planti
 
 - **By hand:** anyone with `add_milestone` marks the stage when they see it. Nothing is worked out from dates or measurements: noticing the stage is part of the lesson.
 - **No gaps:** a plant can't reach a stage without the ones before it, so marking a stage also marks the stages leading up to it that the planting hasn't reached, on the same date and by the same person. Stages that don't apply are left out, so a transplant marked `true_leaves` goes from `planted` straight to `true_leaves`.
-- **Unmarking** a stage marked by mistake deletes it and every later stage marked by hand, which keeps there being no gaps. Stages reached automatically stay.
+- **Unmarking** a stage marked by mistake deletes it and every later stage marked by hand, which keeps there being no gaps. Stages reached automatically stay. While the planting has reached `first_harvest`, its stages marked by hand can't be unmarked: a harvested plant went through them. Deleting its harvests allows it again.
 - **Order:** a stage's `reached_at` is no earlier than the stage before it that the planting reached, and no later than the one after it.
 - **Automatic stages follow their records** and can't be marked or unmarked by hand. `planted` is dated `planted_at` and moves with it. `crop_completed` is dated `ended_at`, and reopening the planting removes it. Completing a planting is never refused because of stage order.
-- **Harvest stages** follow the harvests: `first_harvest` is dated by the earliest harvest and `continued_harvest` by the second, each recorded by whoever recorded that harvest. Recording one earlier, re-dating one, or deleting one moves them, or removes them when there are fewer harvests. They never refuse a harvest because of stage order. A stage that moves keeps its milestone, so whoever has seen it isn't congratulated again.
+- **Harvest stages** follow the harvests: `first_harvest` is dated by the earliest harvest and `continued_harvest` by the second, each recorded by whoever recorded that harvest. Recording one earlier, re-dating one, or deleting one moves them, or removes them when there are fewer harvests. They never refuse a harvest because of stage order. A stage that moves keeps its milestone, so whoever has seen it isn't congratulated again. While there are harvests, the stages marked by hand leading up to `first_harvest` that the planting hasn't reached are marked, as for marking by hand: dated by the first harvest and recorded by whoever recorded it. That happens when `first_harvest` is reached, and when a new crop type brings in stages, such as a harvested leafy green becoming a fruiting crop, since those couldn't be marked by hand between stages already reached. A harvest dated before the last stage reached ahead of them isn't refused, so they're dated by that stage instead, to stay in order. They stay when the harvest is re-dated or deleted.
 - `recorded_by_user_id` is who marked the stage, or whose action reached it automatically (who added the planting, recorded the harvest, or completed it).
 - Changing a planting's `crop_category` or `planting_method` is refused while it has a stage marked by hand that the new values don't allow (for example `flowering` on a change to `root`). Those stages are unmarked first. Harvest stages follow the new category instead: a change to `root` removes `continued_harvest`, and a change from `root` reaches it if the planting has a second harvest.
 - A planting's `planted_at` can't move to a day after its first harvest, as a harvest can't be recorded before the planting day.

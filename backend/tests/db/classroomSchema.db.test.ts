@@ -7,7 +7,9 @@ import {
   classroomMembership,
   garden,
   organization,
+  organizationInvite,
 } from "../../src/db/schema/index.js";
+import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.js";
 import { createFixtures } from "./support/fixtures.js";
 
 const fixtures = createFixtures();
@@ -123,5 +125,65 @@ describe("classroom tables", () => {
     await db.delete(organization).where(eq(organization.id, org.id));
 
     expect(await db.select().from(classroom).where(eq(classroom.id, created.id))).toEqual([]);
+  });
+});
+
+describe("classroom invites", () => {
+  async function viewerRoleId() {
+    const role = await findBuiltInRole(db, "Viewer");
+    if (!role) throw new Error("Built-in role Viewer is missing");
+    return role.id;
+  }
+
+  function invite(values: {
+    organizationId: string;
+    createdByUserId: string;
+    classroomId?: string;
+    resourceRoleId?: string;
+  }) {
+    return db
+      .insert(organizationInvite)
+      .values({ ...values, token: `T${Math.random().toString(36).slice(2, 11).toUpperCase()}` })
+      .returning();
+  }
+
+  it("hold a class and no role", async () => {
+    const { org, managerId, classroom: created } = await setup();
+
+    const [saved] = await invite({
+      organizationId: org.id,
+      createdByUserId: managerId,
+      classroomId: created.id,
+    });
+
+    expect([saved?.classroomId, saved?.resourceRoleId]).toEqual([created.id, null]);
+  });
+
+  it("need exactly one of a class and a role", async () => {
+    const { org, managerId, classroom: created } = await setup();
+    const roleId = await viewerRoleId();
+    const base = { organizationId: org.id, createdByUserId: managerId };
+
+    expect(await pgErrorCode(invite(base))).toBe("23514");
+    expect(
+      await pgErrorCode(invite({ ...base, classroomId: created.id, resourceRoleId: roleId })),
+    ).toBe("23514");
+    await invite({ ...base, resourceRoleId: roleId });
+  });
+
+  it("go with a deleted class", async () => {
+    const { org, managerId, classroom: created } = await setup();
+    const [saved] = await invite({
+      organizationId: org.id,
+      createdByUserId: managerId,
+      classroomId: created.id,
+    });
+    if (!saved) throw new Error("Failed to create test invite");
+
+    await db.delete(classroom).where(eq(classroom.id, created.id));
+
+    expect(
+      await db.select().from(organizationInvite).where(eq(organizationInvite.id, saved.id)),
+    ).toEqual([]);
   });
 });

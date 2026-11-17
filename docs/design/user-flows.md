@@ -131,10 +131,11 @@ Fields marked `?` are optional. A planting can be harvested any number of times;
 
 **Growth stages** (milestones), shown on the planting as a timeline from Planted to Crop completed:
 
-- Only the stages that fit the planting's crop type and how it was started are shown. Reached ones have their date; the rest are still to come.
+- Only the stages that fit the planting's crop type and how it was started are shown. Reached ones have their date; the rest have a one-line description of what to look for, such as "First shoot breaks through the soil", or what reaches them, such as "Reached by recording a harvest".
+- The stages are dots joined by a line. A reached stage's dot is filled green, and so is the line between two reached stages. A stage reached while the planting is open, by marking it or by coming back after recording a harvest, fills in: the line grows down to it, then its dot fills, one stage after another. Under Reduce Motion they fill at once.
 - Anyone with `add_milestone` taps a stage to come to mark it reached, with a date that starts at today. The stages before it that weren't marked yet are marked with it, on the same date, so a plant never skips a stage; only the stage marked pops up. The educator or student decides when a stage is reached by looking at the plant; the app never decides from dates or measurements.
-- Tapping a reached stage marked by hand offers Unmark, for mistakes. It also unmarks the later stages marked by hand, and the question names them all ("Unmark True leaves and Growing?"). Planted, First harvest, Continued harvest, and Crop completed follow the planting and its harvests, so they can't be marked or unmarked by hand, and say why. First harvest is reached by recording a harvest and Continued harvest by a second (not for root crops). They move or go away again when harvests are re-dated or deleted.
-- **Celebration:** when someone opens a planting that reached a stage since they last looked, a short message pops up once, for the latest stage. The person who marks a stage sees it straight away. Everyone who can view the planting gets it, including Viewers and students.
+- Tapping a reached stage marked by hand offers Unmark, for mistakes. It also unmarks the later stages marked by hand, and the question names them all ("Unmark True leaves and Growing?"). Once the planting has been harvested, Unmark goes away until its harvests are deleted. Planted, First harvest, Continued harvest, and Crop completed follow the planting and its harvests, so they can't be marked or unmarked by hand, and say why. First harvest is reached by recording a harvest and Continued harvest by a second (not for root crops). They move or go away again when harvests are re-dated or deleted. The first harvest also marks the stages before it that weren't marked yet, on its date, and they stay if the harvest is deleted.
+- **Celebration:** when someone opens a planting that reached a stage since they last looked, a short message pops up once, for the latest stage, after the timeline has filled in. The person who marks a stage sees it straight away. Everyone who can view the planting gets it, including Viewers and students.
 
 | Stage             | Message                                                      |
 | ----------------- | ------------------------------------------------------------ |
@@ -156,7 +157,7 @@ The messages for Sprouted, True leaves, and First harvest are the client's own.
 Organizations
 ├── My organization → organization detail (Gardens | Classes, for educational organizations)
 ├── Public organization → Join
-├── Join with code or link → confirm → organization detail
+├── Join with code or link → confirm → organization detail (or, with a class code, the class page)
 └── Create organization
     ├── Incomplete form → inline errors
     └── Created → "You're the owner of this organization." → Continue → organization detail
@@ -166,7 +167,7 @@ Organizations
 - The creation form sets the name, description, whether it's educational, and an optional member limit.
 - Managers can view members, change roles and garden access, create and revoke invites, and remove members, but only for people below them. The owner can do all of this to anyone, and can make another member the owner. The owner can't leave until they do. (Overruled 2026-11-10: this was "the last manager can't leave or be demoted".)
 - Invalid or expired invites, and full organizations, show a clear error.
-- Opening an invite never joins by itself: the person sees the organization and their role, then chooses Join or Not now.
+- Opening an invite never joins by itself: the person sees the organization and their role, then chooses Join or Not now. A class code shows the class, its organization and educators, and that they'll join as a student.
 - Someone already in the organization goes straight to it, with "You're already a member of …".
 - People who can invite get an invite button in the organization page's top bar, next to ⋯ (the organization's details, members, invites, settings, and leaving). While they're the only member, the page also shows a card inviting them to invite people.
 - The owner sees Leave greyed out, with the reason: they must make someone else the owner first.
@@ -190,6 +191,7 @@ An educational organization's page has two chips under its name: **Gardens** and
 ```text
 Organization → Classes
 ├── My classes (everyone)  |  All classes, Archived (people who can teach)
+├── Join a class with a code (under My classes) → Join with code → confirm → class page
 ├── + New (Managers) → name, section?, description?, card colour → class created → class page
 └── Class → class page (header in the class's colour: name, section, description, educators)
     ├── Gardens → open a garden
@@ -200,6 +202,7 @@ Organization → Classes
     │   ├── Add students (educators, Managers) → tick members → added
     │   ├── Add educators (Managers) → tick Managers or Contributors → added
     │   └── Remove → confirm → removed
+    ├── Invite students (educators, Managers) → expiry, uses allowed → code to share | Share | Revoke → confirm
     └── Class settings (educators, Managers)
         ├── Edit → saved
         ├── Archive → confirm → students stop seeing it  |  Bring the class back
@@ -208,6 +211,7 @@ Organization → Classes
 
 - Students see only their own active classes. Teachers who don't teach a class can open it and see its details, educators, and gardens, but not its students.
 - A garden on a class gives its students no access. When some can't record observations there, the class's educators and Managers are told, and Managers can go straight to the garden's access page.
+- A class code only works for members of the class's organization. Someone outside it is told to join the organization first; an archived class's codes say so, and work again once it's brought back.
 - Later stories add rows to the class page (activities, files), not tabs.
 
 > **Overruled (2026-11-12):** this used to be "Classroom Mode", a switch on Profile that replaced the tabs with Home | Classrooms | Gardens | Profile, with Overview | Assignments | Resources | People tabs on each classroom. Classes now live on their organization's page.
@@ -233,6 +237,9 @@ Organization → Classes
 | Leave organization  | Left                      | Success banner                         |
 | Open link           | Signed out                | Says what signing in is for            |
 | Delete garden/bed   | Requested                 | Destructive confirmation               |
+| Join class          | Not in the organization   | Clear error naming the organization    |
+| Join class          | Class archived            | Clear error                            |
+| Join class          | Joined                    | Success banner on the class page       |
 | Create class        | Missing name              | Inline field error                     |
 | Archive class       | Requested                 | Confirmation                           |
 | Delete class        | Requested                 | Destructive confirmation               |

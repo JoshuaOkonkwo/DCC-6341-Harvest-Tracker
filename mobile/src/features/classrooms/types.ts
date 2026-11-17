@@ -1,5 +1,7 @@
 // Shapes the API returns. See docs/api.md, Classrooms.
 
+import type { InviteBase } from "@/features/organizations/types";
+
 export type { Page } from "@/lib/api";
 
 export type ClassroomRole = "educator" | "student";
@@ -55,3 +57,6 @@ export type ClassroomGarden = {
   // observations there, because classes don't give access.
   studentsWhoCantRecord?: number;
 };
+
+// A code for joining the class as a student. It has no role, unlike an organization's invite.
+export type ClassroomInvite = InviteBase & { classroomId: string };

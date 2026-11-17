@@ -12,6 +12,7 @@ import growthObservationsRouter from "./routes/growthObservations.js";
 import harvestsRouter from "./routes/harvests.js";
 import healthRouter from "./routes/health.js";
 import meRouter from "./routes/me.js";
+import dashboardRouter from "./routes/dashboard.js";
 import milestonesRouter from "./routes/milestones.js";
 import organizationAccessRouter from "./routes/organizationAccess.js";
 import organizationsRouter from "./routes/organizations.js";
@@ -34,6 +35,7 @@ app.use("/api/v1", requireAuth);
 
 app.use("/api/v1/me", meRouter);
 app.use("/api/v1/statistics", statisticsRouter);
+app.use("/api/v1/dashboard", dashboardRouter);
 app.use("/api/v1/organizations", organizationsRouter);
 app.use("/api/v1", organizationAccessRouter);
 app.use("/api/v1", classroomsRouter);

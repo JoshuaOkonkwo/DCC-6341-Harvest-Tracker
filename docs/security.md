@@ -39,6 +39,7 @@ A class groups people and gardens; it never gives anyone access to a garden. Acc
 - A class's students, and later their work, are visible only to the class's educators and to Managers. Other teachers can see a class's details, educators, and gardens, but not its students.
 - An educator acts as one only while their organization role can teach, checked on every request.
 - Leaving or being removed from an organization takes a person out of all its classes.
+- A class code only lets an `active` member of the class's organization join it, as a student. It never joins anyone to the organization, and it gives no garden access. Only the people who may add the class's students can make, see, or revoke its codes.
 
 ### Hiding private resources
 

@@ -49,6 +49,13 @@ async function useCount(inviteId: string) {
   return row?.useCount;
 }
 
+// Redeems an organization code, whose answer is always an organization membership.
+async function joinOrganization(userId: string, token: string) {
+  const result = await redeemOrganizationInvite(userId, token);
+  if (result.membership.kind !== "organization") throw new Error("Expected an organization invite");
+  return { joined: result.joined, membership: result.membership };
+}
+
 async function expireInvite(inviteId: string) {
   await db
     .update(organizationInvite)
@@ -71,6 +78,7 @@ describe("lookUpOrganizationInvite", () => {
     const found = await lookUpOrganizationInvite(joinerId, invite.token);
 
     expect(found).toEqual({
+      kind: "organization",
       organizationId: organization.id,
       organizationName: organization.name,
       organizationType: "standard",
@@ -124,7 +132,7 @@ describe("redeemOrganizationInvite", () => {
   it("makes the person an active member with the invite's role and uses the invite", async () => {
     const { organization, invite, joinerId } = await setup({ role: "Manager" });
 
-    const { membership, joined } = await redeemOrganizationInvite(joinerId, invite.token);
+    const { membership, joined } = await joinOrganization(joinerId, invite.token);
 
     expect(joined).toBe(true);
     expect(membership).toMatchObject({
@@ -139,7 +147,7 @@ describe("redeemOrganizationInvite", () => {
   it("leaves someone already in the organization as they are, without using the invite", async () => {
     const { organization, invite, managerId } = await setup();
 
-    const { membership, joined } = await redeemOrganizationInvite(managerId, invite.token);
+    const { membership, joined } = await joinOrganization(managerId, invite.token);
 
     expect(joined).toBe(false);
     expect(membership?.roleName).toBe("Manager");
@@ -234,7 +242,7 @@ describe("redeemOrganizationInvite", () => {
     const old = await fixtures.member(organization.id, joinerId, "Viewer");
     await removeMember(managerId, old.id);
 
-    const { membership, joined } = await redeemOrganizationInvite(joinerId, invite.token);
+    const { membership, joined } = await joinOrganization(joinerId, invite.token);
 
     expect(joined).toBe(true);
     expect(membership).toMatchObject({ id: old.id, status: "active", roleName: "Manager" });
@@ -258,7 +266,7 @@ describe("redeemOrganizationInvite", () => {
     const { organization, invite, joinerId } = await setup({ memberLimit: 2 });
     await fixtures.member(organization.id, joinerId, "Viewer", "invited");
 
-    const { membership, joined } = await redeemOrganizationInvite(joinerId, invite.token);
+    const { membership, joined } = await joinOrganization(joinerId, invite.token);
 
     expect(joined).toBe(true);
     expect(membership?.status).toBe("active");
@@ -396,7 +404,7 @@ describe("leaveOrganization", () => {
   it("deletes their garden overrides, so old access doesn't come back when they rejoin", async () => {
     const { organization, invite, managerId, joinerId } = await setup();
     const shared = await fixtures.organizationGarden(organization.id, managerId);
-    const { membership } = await redeemOrganizationInvite(joinerId, invite.token);
+    const { membership } = await joinOrganization(joinerId, invite.token);
     if (!membership) throw new Error("Membership is missing");
     await setGardenPermission(db, organization.id, {
       organizationMembershipId: membership.id,
@@ -475,7 +483,7 @@ describe("leaveOrganization", () => {
     await redeemOrganizationInvite(joinerId, invite.token);
     await leaveOrganization(joinerId, organization.id);
 
-    const { joined, membership } = await redeemOrganizationInvite(joinerId, invite.token);
+    const { joined, membership } = await joinOrganization(joinerId, invite.token);
 
     expect(joined).toBe(true);
     expect(membership?.status).toBe("active");

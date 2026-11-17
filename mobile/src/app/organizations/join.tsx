@@ -5,7 +5,7 @@ import { JoinOrganizationScreen } from "@/features/organizations/join-organizati
 export default function JoinOrganizationRoute() {
   return (
     <>
-      <Stack.Screen options={{ headerShown: true, title: "Join organization" }} />
+      <Stack.Screen options={{ headerShown: true, title: "Join with a code" }} />
       <JoinOrganizationScreen />
     </>
   );

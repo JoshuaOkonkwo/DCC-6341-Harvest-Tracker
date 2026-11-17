@@ -9,29 +9,28 @@ import { Pill } from "@/components/ui/pill";
 import { Palette } from "@/constants/palette";
 import { useAction } from "@/hooks/use-action";
 
-import { revokeInvite } from "./api";
 import { formatDate } from "./format";
 import { shareInvite } from "./invite-link";
-import type { Invite } from "./types";
+import type { InviteBase } from "./types";
 
 type InviteState = "active" | "revoked" | "expired" | "used up";
 
 // "Expired" is worked out from this device's clock, because the API doesn't send a status.
-function stateOf(invite: Invite): InviteState {
+function stateOf(invite: InviteBase): InviteState {
   if (invite.revokedAt) return "revoked";
   if (invite.expiresAt && Date.parse(invite.expiresAt) < Date.now()) return "expired";
   if (invite.maxUses !== null && invite.useCount >= invite.maxUses) return "used up";
   return "active";
 }
 
-function usesText(invite: Invite) {
+function usesText(invite: InviteBase) {
   if (invite.maxUses === null) {
     return `${invite.useCount} ${invite.useCount === 1 ? "use" : "uses"} so far`;
   }
   return `${invite.useCount} of ${invite.maxUses} ${invite.maxUses === 1 ? "use" : "uses"}`;
 }
 
-function expiryText(invite: Invite, state: InviteState) {
+function expiryText(invite: InviteBase, state: InviteState) {
   if (!invite.expiresAt) return "Never expires";
   return `${state === "expired" ? "Expired" : "Expires"} ${formatDate(invite.expiresAt)}`;
 }
@@ -43,7 +42,21 @@ const STATE_LABEL: Record<InviteState, string> = {
   "used up": "Used up",
 };
 
-export function InviteRow({ invite, onChanged }: { invite: Invite; onChanged: () => void }) {
+// One invite, an organization's or a class's. label says what it joins as (a role, or Student),
+// revoke is how its kind is revoked, and invitation opens the shared message.
+export function InviteRow({
+  invite,
+  label,
+  revoke: revokeIt,
+  invitation,
+  onChanged,
+}: {
+  invite: InviteBase;
+  label: string;
+  revoke: (inviteId: string) => Promise<void>;
+  invitation?: string;
+  onChanged: () => void;
+}) {
   const state = stateOf(invite);
   const [confirming, setConfirming] = useState(false);
   const action = useAction();
@@ -52,14 +65,14 @@ export function InviteRow({ invite, onChanged }: { invite: Invite; onChanged: ()
   async function share() {
     setShareNote(undefined);
     try {
-      await shareInvite(invite.token);
+      await shareInvite(invite.token, invitation);
     } catch {
       setShareNote("Sharing isn't available here. Copy the code above instead.");
     }
   }
 
   async function revoke() {
-    if (await action.run(() => revokeInvite(invite.id))) {
+    if (await action.run(() => revokeIt(invite.id))) {
       setConfirming(false);
       onChanged();
     }
@@ -71,7 +84,7 @@ export function InviteRow({ invite, onChanged }: { invite: Invite; onChanged: ()
         {invite.token}
       </Text>
       <View style={styles.pills}>
-        <Pill label={invite.roleName} />
+        <Pill label={label} />
         <Pill label={STATE_LABEL[state]} tone={state === "active" ? "green" : "quiet"} />
       </View>
       <Text style={styles.detail}>{usesText(invite)}</Text>
