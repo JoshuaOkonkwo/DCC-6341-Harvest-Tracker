@@ -14,20 +14,13 @@ import { useAction } from "@/hooks/use-action";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useResource } from "@/hooks/use-resource";
 
-import { createInvite, listInvites, listRoles } from "./api";
+import { createInvite, listInvites, listRoles, revokeInvite } from "./api";
 import { formatDate } from "./format";
-import { parseMaxUses } from "./invite-form";
+import { EXPIRY_OPTIONS, parseMaxUses } from "./invite-form";
 import { shareInvite } from "./invite-link";
 import { InviteRow } from "./invite-row";
 import { membershipRolesOf, roleOptions } from "./roles";
 import type { InviteExpiry } from "./types";
-
-const EXPIRY_OPTIONS: { value: InviteExpiry; label: string }[] = [
-  { value: "1d", label: "1 day" },
-  { value: "7d", label: "7 days" },
-  { value: "30d", label: "30 days" },
-  { value: "never", label: "Never" },
-];
 
 type CreatedInvite = { token: string; roleName: string; expiresAt: string | null };
 
@@ -169,7 +162,13 @@ export function InvitesScreen({ organizationId }: { organizationId: string }) {
       <Text style={styles.heading}>Invites</Text>
       {invites.items.length === 0 ? <Text style={styles.empty}>No invites yet.</Text> : null}
       {invites.items.map((invite) => (
-        <InviteRow key={invite.id} invite={invite} onChanged={invites.reload} />
+        <InviteRow
+          key={invite.id}
+          invite={invite}
+          label={invite.roleName}
+          revoke={revokeInvite}
+          onChanged={invites.reload}
+        />
       ))}
       {invites.moreError ? <ErrorNote message={invites.moreError} /> : null}
       {invites.hasMore ? (

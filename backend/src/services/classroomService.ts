@@ -80,7 +80,7 @@ function canSee(context: Omit<ClassroomContext, "actions">) {
   return role === "student" && classroom.status === "active";
 }
 
-async function requireClassroom(tx: Executor, classroomId: string, userId: string) {
+export async function requireClassroom(tx: Executor, classroomId: string, userId: string) {
   const classroom = await findClassroom(tx, classroomId);
   if (!classroom) throw httpError(404, CLASSROOM_NOT_FOUND);
   const caller = await organizationAccessOf(tx, classroom.organizationId, userId);
@@ -90,7 +90,7 @@ async function requireClassroom(tx: Executor, classroomId: string, userId: strin
   return { classroom, caller, role, actions: actionsFor(caller, role) } satisfies ClassroomContext;
 }
 
-function requireAction(context: ClassroomContext, action: ClassroomAction, denied: string) {
+export function requireAction(context: ClassroomContext, action: ClassroomAction, denied: string) {
   if (!context.actions.includes(action)) throw httpError(403, denied);
 }
 

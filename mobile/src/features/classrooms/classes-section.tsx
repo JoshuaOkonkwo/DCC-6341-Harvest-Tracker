@@ -37,6 +37,7 @@ export function ClassesSection({
   const canCreate = capabilities.includes("manage_classrooms");
   const canSeeAll = capabilities.includes("teach_classes");
   const create = () => router.push(`/organizations/${organizationId}/classrooms/new`);
+  const join = () => router.push("/organizations/join");
 
   return (
     <View style={styles.section}>
@@ -68,6 +69,10 @@ export function ClassesSection({
         canCreate={canCreate}
         onCreate={create}
       />
+      {/* A teacher can share a code instead of adding each student, so anyone may join this way. */}
+      {scope === "mine" ? (
+        <Button label="Join a class with a code" variant="secondary" onPress={join} />
+      ) : null}
     </View>
   );
 }
