@@ -51,6 +51,22 @@ export function stageOrder(stage: GrowthStage) {
   return GROWTH_STAGES.indexOf(stage);
 }
 
+// The stages marked by hand that a plant must have gone through to reach this one and that it hasn't
+// reached: those after the last stage it did reach, and before this one. Stages that don't apply to
+// the planting are left out, so a transplant never gets sprouted. Marking a stage, or reaching
+// first_harvest, marks these with it, so a plant never skips a stage.
+export function stagesLeadingUpTo(
+  planting: { cropCategory: CropCategory; plantingMethod: PlantingMethod },
+  stage: GrowthStage,
+  reached: readonly GrowthStage[],
+) {
+  const order = stageOrder(stage);
+  const lastBefore = Math.max(-1, ...reached.map(stageOrder).filter((other) => other < order));
+  return stagesFor(planting).filter(
+    (s) => isManualStage(s) && stageOrder(s) > lastBefore && stageOrder(s) < order,
+  );
+}
+
 // For messages: "true_leaves" is "True leaves".
 export function stageName(stage: GrowthStage) {
   const words = stage.replaceAll("_", " ");

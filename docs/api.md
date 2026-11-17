@@ -581,7 +581,7 @@ The list answers like this:
 ```
 
 - `stages` holds only the stages that apply to the planting's category and method, in stage order. `milestone` is `null` for a stage not reached.
-- `celebrate` is the latest milestone, in stage order, the caller hasn't seen, or `null`. The app shows its message, then calls `milestone-views` so it doesn't show again. Reading the list doesn't record a view by itself.
+- `celebrate` is the planting's latest milestone, in stage order, if the caller hasn't seen it, or `null`. A stage filled in below one they've seen, as after a crop type change, isn't celebrated. The app shows its message, then calls `milestone-views` so it doesn't show again. Reading the list doesn't record a view by itself.
 - Marking a stage also marks the stages leading up to it that the planting hasn't reached and that apply to it, with the same `reachedAt`, all in one transaction. It answers with the stage's own milestone, and records all of them as seen by the caller, who sees the stage's message straight away. Everyone else is celebrated on the stage marked, the latest.
 
 Rules these endpoints enforce:
@@ -590,10 +590,10 @@ Rules these endpoints enforce:
 - A stage that doesn't apply to the planting gets `400` (for example "Flowering doesn't apply to root crops." or "A transplant doesn't sprout."), and so does a stage reached automatically ("First harvest is reached by recording a harvest.").
 - A stage already reached gets `409`. If two callers mark the same stage at once, one succeeds and the other gets `409`.
 - A `reachedAt` in the future or before the planting's date gets `400`, as for observations. So does one before the stage before it that the planting reached (or after the one after it), naming that stage: "Invalid milestone details: reachedAt: Can't be before True leaves (reached 2026-04-02)". Nothing is saved, including the stages leading up to it. The planting's day counts as starting in the earliest time zone (UTC+14), so a stage marked on the morning of the planting day is accepted.
-- Unmarking a stage reached automatically gets `409`, such as "Planted is reached when the planting is added. It can't be unmarked." Unmarking deletes the milestone, every later milestone marked by hand, and who has seen them. Stages reached automatically, such as `crop_completed`, stay.
+- Unmarking a stage reached automatically gets `409`, such as "Planted is reached when the planting is added. It can't be unmarked." Unmarking deletes the milestone, every later milestone marked by hand, and who has seen them. Stages reached automatically, such as `crop_completed`, stay. Once the planting has reached `first_harvest`, unmarking a stage gets `409` "Fruiting can't be unmarked once the planting has been harvested. Delete its harvests first."
 - Completed plantings keep their milestones and can still have them marked and unmarked.
 - Finishing a planting reaches `crop_completed`, dated its `endedAt` and recorded by whoever finished it, and reopening it removes the stage. Adding a planting reaches `planted`, which moves with its `plantedAt`.
-- `first_harvest` and `continued_harvest` follow the planting's [harvests](#harvests): the earliest harvest reaches `first_harvest`, dated by it and recorded by whoever recorded it, and the second reaches `continued_harvest` where it applies. Recording, re-dating, or deleting a harvest keeps them in step in the same transaction, so they move to the new first and second harvests, or go when there are too few. A stage that moves keeps its milestone, so it isn't celebrated again.
+- `first_harvest` and `continued_harvest` follow the planting's [harvests](#harvests): the earliest harvest reaches `first_harvest`, dated by it and recorded by whoever recorded it, and the second reaches `continued_harvest` where it applies. Recording, re-dating, or deleting a harvest keeps them in step in the same transaction, so they move to the new first and second harvests, or go when there are too few. A stage that moves keeps its milestone, so it isn't celebrated again. While the planting has harvests, the stages leading up to `first_harvest` that it hasn't reached are marked too, as marking a stage does, dated by the first harvest: when `first_harvest` is reached, and when a crop type change brings in stages (a harvested leafy green becoming a fruiting crop gets `flowering` and `fruiting`), since they couldn't be marked by hand between stages already reached. If the first harvest is dated before the last stage reached ahead of them, they're dated by that stage instead, so they stay in order. They stay if the harvest is later re-dated or deleted. Only `first_harvest` is celebrated.
 
 Other responses: `400` for an invalid body or id, and `401` for a missing or invalid access token.
 
@@ -647,7 +647,7 @@ Rules these endpoints enforce:
 - The harvest and its photos are saved together or not at all.
 - A caller who can see a harvest but may not change it gets `403` for `PATCH` and `DELETE`. Someone who recorded a harvest and then lost `add_harvest` (a role change or garden override) can no longer change it, unless they have `edit_planting`.
 - A changed date must still be on or after the planting's day. A change that breaks any rule changes nothing.
-- Recording a harvest, changing its date, or deleting one keeps the planting's `first_harvest` and `continued_harvest` [milestones](#milestones) in step, in the same transaction. Stage order never refuses a harvest.
+- Recording a harvest, changing its date, or deleting one keeps the planting's `first_harvest` and `continued_harvest` [milestones](#milestones) in step, in the same transaction. The first harvest also marks the growth stages leading up to it. Stage order never refuses a harvest.
 - Deleting a harvest removes its photos and their Storage files. If Storage fails, the harvest is kept and the delete can be retried. The planting and its other harvests aren't touched.
 - A harvest's photos don't appear in `GET /plantings/:plantingId/photos`. `DELETE /photos/:photoId` deletes them, with the same rule as planting photos. Deleting the planting, bed or garden removes the harvests and their files.
 

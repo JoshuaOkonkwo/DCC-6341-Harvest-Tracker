@@ -159,7 +159,7 @@ describe("PlantingScreen", () => {
     expect(screen.getByText("Seed")).toBeTruthy();
     expect(screen.getByText("Late blight mid-season.")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Growth stages" })).toBeTruthy();
-    expect(screen.getByText("To come. Reached when the planting is added.")).toBeTruthy();
+    expect(screen.getByText("Added with the planting")).toBeTruthy();
     expect(listMilestones).toHaveBeenCalledWith("p-1");
     expect(screen.getByText("First fruit")).toBeTruthy();
     expect(getPlanting).toHaveBeenCalledWith("p-1");
