@@ -1,5 +1,6 @@
 // Runs a command against the local Supabase stack (`npm run db:local:start`), whatever the .env files
-// say. Used by `npm run dev:local` here and `npm run start:local` in mobile/.
+// say. Used by `npm run dev:local` and `npm run db:local:migrate` here, and `npm run start:local` in
+// mobile/. Its DATABASE_URL wins over .env, which drizzle.config.ts loads without overriding.
 //
 //   node with-local-supabase.mjs [--phone[=<address>]] <command...>
 //

@@ -117,7 +117,7 @@ To try things without touching the shared project, run both apps against the loc
 ```bash
 cd backend
 npm run db:local:start
-npm run test:db     # once, to apply the migrations
+npm run db:local:migrate   # after pulling new migrations or a reset
 npm run dev:local
 ```
 
@@ -168,7 +168,8 @@ Both print the address they chose, such as `Phone mode: using 192.168.1.23 (Wi-F
 | `npm run db:migrate` | Apply pending migrations to the database in `DATABASE_URL`. The shared database is migrated automatically on merge to `main` — don't run this against it by hand |
 | `npm run db:studio` | Browse the database in Drizzle Studio |
 | `npm run db:local:start` | Start local Supabase in Docker (`db:local:stop` to stop) |
-| `npm run db:local:reset` | Wipe the local database; the next `test:db` re-applies migrations |
+| `npm run db:local:migrate` | Apply pending migrations to the local database only, whatever `.env` says |
+| `npm run db:local:reset` | Wipe the local database, tables included; run `db:local:migrate` (or `test:db`) afterwards |
 
 ### `mobile/`
 
