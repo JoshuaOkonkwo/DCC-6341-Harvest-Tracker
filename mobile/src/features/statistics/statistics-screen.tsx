@@ -74,7 +74,15 @@ export function StatisticsScreen() {
   const cropKey = crop[0]?.id;
   const plantingLoad = useCallback(
     (signal: AbortSignal) =>
-      listStatisticsChoices("plantings", { gardenId, crop: cropKey, limit: 1 }, signal),
+      listStatisticsChoices(
+        "plantings",
+        {
+          gardenId,
+          crop: cropKey,
+          limit: 1,
+        },
+        signal,
+      ),
     [gardenId, cropKey],
   );
   const defaults = useStatisticsResource(
@@ -86,7 +94,7 @@ export function StatisticsScreen() {
     () =>
       plantings[kind].length
         ? plantings[kind]
-        : kind === "growth" && defaults.data?.items[0]
+        : defaults.data?.items[0]
           ? [defaults.data.items[0]]
           : [],
     [plantings, kind, defaults.data],
@@ -112,8 +120,7 @@ export function StatisticsScreen() {
   const chart = useStatisticsResource(
     `${kind}:${JSON.stringify(filters)}`,
     fetchChart,
-    !!gardens.data?.items.length &&
-      ((kind === "harvests" && !!defaults.data?.items.length) || selected.length > 0),
+    !!gardens.data?.items.length && selected.length > 0,
   );
   function resetScope() {
     setPlantings({ growth: [], harvests: [] });
@@ -198,13 +205,12 @@ export function StatisticsScreen() {
           }}
         />
         <StatisticsPicker
-          label="Plantings"
+          label={kind === "harvests" ? "Planting" : "Plantings"}
           kind="plantings"
           gardenId={gardenId}
           crop={cropKey}
           value={selected}
-          multiple
-          allowAll={kind === "harvests"}
+          multiple={kind === "growth"}
           onChange={(values) => {
             setPlantings((current) => ({ ...current, [kind]: values }));
             setUnits((current) => ({ ...current, [kind]: undefined }));
@@ -278,12 +284,19 @@ export function StatisticsScreen() {
         </Card>
       ) : (
         <>
+          {kind === "harvests" ? (
+            <Text style={styles.copy}>
+              Only weights (g, kg, oz, lb) are plotted; bunches, heads, and other units are
+              excluded.
+            </Text>
+          ) : null}
           {chart.error ? <LoadFailed message={chart.error} onRetry={chart.refresh} /> : null}
           {!chart.data && chart.loading ? <LoadingNote label="Loading chart..." /> : null}
           {chart.data ? (
             <ChartCard
               key={`${kind}:${JSON.stringify(filters)}:${chart.data.metric}:${chart.data.unit}`}
               chart={chart.data}
+              plantingLabel={kind === "harvests" ? selected[0]?.label : undefined}
               mode={mode}
               onMode={setMode}
               onMetric={(value) => {
@@ -304,8 +317,10 @@ function ChartCard({
   onMode,
   onMetric,
   onUnit,
+  plantingLabel,
 }: {
   chart: StatisticsChart;
+  plantingLabel?: string;
   mode: "cumulative" | "bars";
   onMode: (mode: "cumulative" | "bars") => void;
   onMetric: (metric: string) => void;
@@ -322,6 +337,7 @@ function ChartCard({
   return (
     <>
       <Card style={styles.chart}>
+        {plantingLabel ? <Text style={styles.summaryLabel}>{plantingLabel}</Text> : null}
         <Text accessibilityRole="header" style={styles.title}>
           {title}
         </Text>
@@ -337,6 +353,12 @@ function ChartCard({
               if (values[0]) onMetric(values[0].id);
             }}
           />
+        ) : null}
+        {!growth && chart.unit ? (
+          <Text style={styles.copy}>
+            Defaults to the most frequently recorded weight unit across all harvests for this
+            planting. Other weights are converted to match.
+          </Text>
         ) : null}
         {chart.units.length ? (
           <StatisticsPicker
@@ -369,7 +391,7 @@ function ChartCard({
               unit={chart.unit}
               mode={growth || mode === "cumulative" ? "line" : "bars"}
               cumulative={!growth && mode === "cumulative"}
-              label={`${title}${chart.metric ? ` - ${chart.metric}` : ""} in ${chart.unit}`}
+              label={`${plantingLabel ? `${plantingLabel}: ` : ""}${title}${chart.metric ? ` - ${chart.metric}` : ""} in ${chart.unit}`}
             />
             {growth ? (
               chart.series.map((s) => (
@@ -400,11 +422,12 @@ function ChartCard({
         ) : (
           <View style={styles.summary}>
             <Text style={styles.title}>
-              {growth ? "No measurements in this range" : "No harvests in this range"}
+              {growth ? "No measurements in this range" : "No harvest weights in this range"}
             </Text>
             <Text style={styles.copy}>
-              Try another time range{growth ? ", measurement, or unit" : " or unit"}, or record your
-              first {growth ? "measurement" : "harvest"}.
+              {growth
+                ? "Try another time range, measurement, or unit, or record your first measurement."
+                : "Try another time range, or record a harvest in g, kg, oz, or lb."}
             </Text>
             {selected.length === 1 ? (
               <Button
@@ -422,8 +445,11 @@ function ChartCard({
         )}
         {chart.excludedCount > 0 ? (
           <Text style={styles.warning}>
-            {chart.excludedCount} {growth ? "measurements" : "harvests"} use other units and are not
-            included in this chart.
+            {chart.excludedCount}{" "}
+            {growth
+              ? "measurements use other units"
+              : "harvests were recorded without a supported weight unit"}{" "}
+            and are not included in this chart.
           </Text>
         ) : null}
       </Card>
@@ -436,7 +462,7 @@ function ChartCard({
             ? "Each line follows one planting. The latest measurement in each day or week is shown at its recorded time. Lines connect measurements; they do not add missing observations."
             : mode === "cumulative"
               ? "The running total starts at zero for this date range. Earlier harvests are not included. Switch to bars to see what was harvested each day or week."
-              : "Each bar shows what was harvested during that day or week. Empty periods are zero. Only records in the selected unit group are added together."}
+              : "Each bar shows what was harvested during that day or week. Empty periods are zero. All recorded weights are converted to the displayed unit. Non-weight harvests are excluded."}
         </Text>
       </View>
     </>

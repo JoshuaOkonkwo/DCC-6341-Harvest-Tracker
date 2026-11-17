@@ -5,7 +5,9 @@ import {
   bucketStart,
   dayAfter,
   unitChoices,
+  mostRecordedUnit,
   unitKey,
+  unitSpec,
   type StatisticsQuery,
   type StatisticsSelection,
 } from "../lib/statistics.js";
@@ -31,10 +33,13 @@ export async function listStatisticsChoices(
           cursor.scope !== JSON.stringify(selection) ||
           cursor.q !== (page.q ?? "") ||
           typeof cursor.after !== "string"
-        )
+        ) {
           throw new Error();
+        }
         after = cursor.after;
-        if (kind !== "crops" && !z.uuid().safeParse(after).success) throw new Error();
+        if (kind !== "crops" && !z.uuid().safeParse(after).success) {
+          throw new Error();
+        }
       } catch {
         throw httpError(400, "Invalid cursor.");
       }
@@ -72,11 +77,13 @@ export async function getStatistics(
 ): Promise<StatisticsChart> {
   return inTransaction(async (tx) => {
     await repository.checkStatisticsSelection(tx, userId, query);
-    if (kind === "growth" && !query.plantingIds)
+    if (kind === "growth" && !query.plantingIds) {
       throw httpError(400, "Choose one to three plantings.");
+    }
     const selected = kind === "growth" ? await repository.selectedPlantings(tx, userId, query) : [];
-    if (new Set(selected.map((p) => p.crop)).size > 1)
+    if (new Set(selected.map((p) => p.crop)).size > 1) {
       throw httpError(400, "Compare plantings of one crop at a time.");
+    }
     const bucket = bucketSize(query.from, query.to);
     const filters = { ...query, plantingIds: query.plantingIds?.join(",") };
     const chart: StatisticsChart = {
@@ -93,6 +100,7 @@ export async function getStatistics(
       excludedCount: 0,
     };
     let units: { unit: string; count: number }[];
+    let preferredUnit: string | undefined;
     if (kind === "growth") {
       const rows = await repository.measurementOptions(tx, userId, query);
       chart.metrics = [
@@ -101,15 +109,26 @@ export async function getStatistics(
       chart.metric =
         query.metric?.toLowerCase() ??
         (chart.metrics.some((m) => m.id === "height") ? "height" : (chart.metrics[0]?.id ?? null));
-      if (query.metric && !chart.metrics.some((m) => m.id === chart.metric))
+      if (query.metric && !chart.metrics.some((m) => m.id === chart.metric)) {
         throw httpError(400, "Choose an available measurement.");
+      }
       units = rows.filter((row) => row.metric === chart.metric);
-    } else units = await repository.harvestUnits(tx, userId, query);
-    chart.units = unitChoices(units);
+    } else {
+      const recordedUnits = await repository.harvestUnits(tx, userId, query);
+      units = recordedUnits.filter((record) => unitSpec(unitKey(record.unit))?.kind === "weight");
+      preferredUnit = mostRecordedUnit(units);
+      chart.excludedCount = recordedUnits
+        .filter((record) => unitSpec(unitKey(record.unit))?.kind !== "weight")
+        .reduce((total, record) => total + record.periodCount, 0);
+    }
+    chart.units = unitChoices(units, preferredUnit);
     chart.unit = query.unit ? unitKey(query.unit) : (chart.units[0] ?? null);
-    if (query.unit && !chart.units.includes(chart.unit!))
+    if (query.unit && !chart.units.includes(chart.unit!)) {
       throw httpError(400, "Choose an available compatible unit.");
-    if (!chart.unit) return chart;
+    }
+    if (!chart.unit) {
+      return chart;
+    }
     chart.filters = { ...filters, metric: chart.metric ?? undefined, unit: chart.unit };
     if (kind === "harvests") {
       const rows = await repository.harvestDataset(

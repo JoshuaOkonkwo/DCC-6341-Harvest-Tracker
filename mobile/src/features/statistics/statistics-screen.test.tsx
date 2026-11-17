@@ -128,6 +128,89 @@ it("retains data with retry after a same-filter failure", async () => {
 it("shows an honest no-harvest state", async () => {
   jest.mocked(getStatistics).mockResolvedValue({ ...dataset, recordCount: 0, total: "0" });
   await render(<StatisticsScreen />);
-  await waitFor(() => expect(screen.getByText("No harvests in this range")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("No harvest weights in this range")).toBeTruthy());
   expect(screen.queryByTestId("line-harvests")).toBeNull();
+});
+
+it("shows one planting at a time and restores native weight defaults when switching", async () => {
+  jest.mocked(listStatisticsChoices).mockImplementation(async (kind, filters) => ({
+    items:
+      kind === "gardens"
+        ? [{ id: "garden", label: "Back yard" }]
+        : filters?.limit === 1
+          ? [{ id: "plant", label: "Basil / Bed A" }]
+          : [
+              { id: "plant", label: "Basil / Bed A" },
+              { id: "other", label: "Tomato / Bed B" },
+            ],
+    nextCursor: null,
+  }));
+  jest.mocked(getStatistics).mockImplementation(async (_, filters) => ({
+    ...dataset,
+    filters,
+    unit: filters.unit ?? (filters.plantingIds === "plant" ? "g" : "lb"),
+    units: ["g", "kg", "oz", "lb"],
+  }));
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Unit: g" })).toBeTruthy());
+  expect(screen.getAllByTestId("line-harvests")).toHaveLength(1);
+  expect(jest.mocked(getStatistics).mock.calls.at(-1)![1].plantingIds).toBe("plant");
+  await fireEvent.press(screen.getByRole("button", { name: "Unit: g" }));
+  await fireEvent.press(screen.getByRole("button", { name: "kg" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Unit: kg" })).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Planting: Basil / Bed A" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Tomato / Bed B" })).toBeTruthy());
+  expect(screen.queryByRole("button", { name: "All" })).toBeNull();
+  expect(screen.queryByText(/Choose up to three/)).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Tomato / Bed B" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Unit: lb" })).toBeTruthy());
+  expect(screen.getAllByTestId("line-harvests")).toHaveLength(1);
+  expect(jest.mocked(getStatistics).mock.calls.at(-1)![1]).toMatchObject({
+    plantingIds: "other",
+    unit: undefined,
+  });
+  await fireEvent.press(screen.getByRole("button", { name: "Planting: Tomato / Bed B" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Basil / Bed A" })).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Basil / Bed A" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Unit: g" })).toBeTruthy());
+  expect(screen.getAllByTestId("line-harvests")).toHaveLength(1);
+});
+it("reaches later plantings through selector pagination without rendering extra graphs", async () => {
+  jest.mocked(listStatisticsChoices).mockImplementation(async (kind, filters) => ({
+    items:
+      kind === "gardens"
+        ? [{ id: "garden", label: "Back yard" }]
+        : filters?.cursor
+          ? [{ id: "later", label: "Later planting" }]
+          : [{ id: "plant", label: "Basil / Bed A" }],
+    nextCursor: kind === "plantings" && !filters?.cursor ? "next-page" : null,
+  }));
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Planting: Basil / Bed A" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Load more" })).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Load more" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Later planting" })).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Later planting" }));
+  await waitFor(() =>
+    expect(jest.mocked(getStatistics).mock.calls.at(-1)![1].plantingIds).toBe("later"),
+  );
+  expect(screen.getAllByTestId("line-harvests")).toHaveLength(1);
+});
+it("shows excluded count-only harvests with a recording action and no graph", async () => {
+  jest.mocked(getStatistics).mockImplementation(async (_, filters) => ({
+    ...dataset,
+    filters,
+    unit: null,
+    units: [],
+    series: [],
+    recordCount: 0,
+    excludedCount: 2,
+  }));
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("No harvest weights in this range")).toBeTruthy());
+  expect(screen.queryByRole("image")).toBeNull();
+  expect(screen.getByText(/2 harvests were recorded without a supported weight unit/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Record a harvest" }));
+  expect(router.push).toHaveBeenCalledWith("/plantings/plant/harvests/new");
 });

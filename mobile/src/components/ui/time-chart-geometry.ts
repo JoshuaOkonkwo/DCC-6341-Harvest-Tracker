@@ -11,9 +11,12 @@ export function chartValue(value: string) {
   const numeric = Number(value);
   return Number.isFinite(numeric) ? numeric : 0;
 }
-export function formatChartValue(value: string | number) {
+export function formatChartValue(value: string | number, maximumFractionDigits?: number) {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return value.toString();
+  if (maximumFractionDigits !== undefined) {
+    return numeric.toLocaleString(undefined, { maximumFractionDigits });
+  }
   if (numeric !== 0 && (Math.abs(numeric) < 0.001 || Math.abs(numeric) >= 1e9))
     return numeric.toExponential(2);
   return numeric.toLocaleString(undefined, { maximumFractionDigits: 3 });

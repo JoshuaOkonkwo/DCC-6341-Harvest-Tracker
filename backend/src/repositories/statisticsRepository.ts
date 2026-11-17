@@ -1,5 +1,31 @@
-import { sql, type SQL } from "drizzle-orm";
-import type { Executor } from "./executor.js";
+import {
+  and,
+  asc,
+  between,
+  count,
+  desc,
+  eq,
+  gt,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  min,
+  or,
+  sql,
+  sum,
+  type SQLWrapper,
+} from "drizzle-orm";
+import {
+  garden,
+  gardenBed,
+  growthObservation,
+  harvest,
+  observationMeasurement,
+  planting,
+} from "../db/schema/index.js";
+import { httpError } from "../lib/httpError.js";
 import {
   standardUnits,
   unitSpec,
@@ -8,45 +34,8 @@ import {
   type StatisticsSelection,
   type StatisticsQuery,
 } from "../lib/statistics.js";
-import { httpError } from "../lib/httpError.js";
+import type { Executor } from "./executor.js";
 
-// All analytics paths, including selectors, carry the same ownership predicate. The aliases are
-// fixed SQL, never user-supplied identifiers.
-const joins = sql`from planting p join garden_bed b on b.id=p.garden_bed_id join garden g on g.id=b.garden_id`;
-function scope(userId: string, s: StatisticsSelection) {
-  return sql`g.owner_user_id=${userId}::uuid
-  and (${s.gardenId ?? null}::uuid is null or g.id=${s.gardenId ?? null}::uuid)
-  and (${s.crop ?? null}::text is null or lower(btrim(p.crop_name))=lower(btrim(${s.crop ?? null}::text)))
-  ${
-    s.plantingIds
-      ? sql`and p.id in (${sql.join(
-          s.plantingIds.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )})`
-      : sql``
-  }`;
-}
-export async function checkStatisticsSelection(
-  tx: Executor,
-  userId: string,
-  s: StatisticsSelection,
-) {
-  if (s.gardenId) {
-    const rows = await tx.execute(
-      sql`select id from garden where id=${s.gardenId}::uuid and owner_user_id=${userId}::uuid`,
-    );
-    if (!rows.length) throw httpError(404, "Garden not found.");
-  }
-  if (s.plantingIds) {
-    const rows = await tx.execute(
-      sql`select p.id ${joins} where ${scope(userId, { plantingIds: s.plantingIds })}`,
-    );
-    if (rows.length !== s.plantingIds.length) throw httpError(404, "Planting not found.");
-    const matching = await tx.execute(sql`select p.id ${joins} where ${scope(userId, s)}`);
-    if (matching.length !== s.plantingIds.length)
-      throw httpError(400, "Selected plantings must match the garden and crop.");
-  }
-}
 export type Choice = {
   id: string;
   label: string;
@@ -54,60 +43,218 @@ export type Choice = {
   gardenId?: string;
   plantedAt?: string;
 };
+
+// Every selector and dataset starts with this ownership filter. Organization and other users'
+// gardens are excluded even when the caller could otherwise view those resources.
+function ownedPlantings(executor: Executor, userId: string, selection: StatisticsSelection) {
+  return executor
+    .select({
+      id: planting.id,
+      cropName: planting.cropName,
+      crop: sql<string>`lower(btrim(${planting.cropName}))`.as("crop"),
+      gardenId: sql<string>`${garden.id}`.as("garden_id"),
+      plantedAt: planting.plantedAt,
+      label: sql<string>`concat(${planting.cropName},
+      case when ${planting.variety} is not null then ' / ' || ${planting.variety} else '' end,
+      ' / ', ${garden.name}, ' / ', ${gardenBed.name}, ' / ',
+      to_char(${planting.plantedAt} at time zone 'UTC', 'YYYY-MM-DD'))`.as("label"),
+      searchText:
+        sql<string>`concat(${planting.cropName}, ' ', ${planting.variety}, ' ', ${garden.name}, ' ', ${gardenBed.name})`.as(
+          "search_text",
+        ),
+    })
+    .from(planting)
+    .innerJoin(gardenBed, eq(planting.gardenBedId, gardenBed.id))
+    .innerJoin(garden, eq(gardenBed.gardenId, garden.id))
+    .where(
+      and(
+        eq(garden.ownerUserId, userId),
+        selection.gardenId ? eq(garden.id, selection.gardenId) : undefined,
+        selection.crop
+          ? eq(sql`lower(btrim(${planting.cropName}))`, selection.crop.trim().toLowerCase())
+          : undefined,
+        selection.plantingIds ? inArray(planting.id, selection.plantingIds) : undefined,
+      ),
+    )
+    .as("statistics_plantings");
+}
+
+export async function checkStatisticsSelection(
+  executor: Executor,
+  userId: string,
+  selection: StatisticsSelection,
+) {
+  if (selection.gardenId) {
+    const [ownedGarden] = await executor
+      .select({ id: garden.id })
+      .from(garden)
+      .where(and(eq(garden.id, selection.gardenId), eq(garden.ownerUserId, userId)))
+      .limit(1);
+    if (!ownedGarden) {
+      throw httpError(404, "Garden not found.");
+    }
+  }
+  if (selection.plantingIds) {
+    const owned = ownedPlantings(executor, userId, { plantingIds: selection.plantingIds });
+    const ownedRows = await executor.select({ id: owned.id }).from(owned);
+    if (ownedRows.length !== selection.plantingIds.length) {
+      throw httpError(404, "Planting not found.");
+    }
+    const matching = ownedPlantings(executor, userId, selection);
+    const matchingRows = await executor.select({ id: matching.id }).from(matching);
+    if (matchingRows.length !== selection.plantingIds.length) {
+      throw httpError(400, "Selected plantings must match the garden and crop.");
+    }
+  }
+}
+
 export async function statisticsChoices(
-  tx: Executor,
+  executor: Executor,
   userId: string,
   kind: "gardens" | "crops" | "plantings",
-  s: StatisticsSelection,
-  q: string,
+  selection: StatisticsSelection,
+  searchText: string,
   after: string,
   limit: number,
 ): Promise<Choice[]> {
-  const search = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
-  if (kind === "gardens")
-    return await tx.execute<Choice>(
-      sql`select id::text as id,name as label from garden where owner_user_id=${userId}::uuid and name ilike ${search} and id::text>${after} order by id limit ${limit}`,
-    );
-  if (kind === "crops")
-    return await tx.execute<Choice>(
-      sql`select lower(btrim(p.crop_name)) as id,min(btrim(p.crop_name)) as label ${joins} where ${scope(userId, { gardenId: s.gardenId })} and p.crop_name ilike ${search} and lower(btrim(p.crop_name))>${after} group by lower(btrim(p.crop_name)) order by lower(btrim(p.crop_name)) limit ${limit}`,
-    );
-  return await tx.execute<Choice>(
-    sql`select p.id::text as id, concat(p.crop_name,case when p.variety is not null then ' / '||p.variety else '' end,' / ',g.name,' / ',b.name,' / ',to_char(p.planted_at at time zone 'UTC','YYYY-MM-DD')) as label, lower(btrim(p.crop_name)) as crop,g.id::text as "gardenId",p.planted_at::text as "plantedAt" ${joins} where ${scope(userId, s)} and concat(p.crop_name,' ',p.variety,' ',g.name,' ',b.name) ilike ${search} ${after ? sql`and (p.planted_at,p.id)<(select planted_at,id from planting where id=${after}::uuid)` : sql``} order by p.planted_at desc,p.id desc limit ${limit}`,
-  );
+  const searchPattern = `%${searchText.replace(/[\\%_]/g, "\\$&")}%`;
+  if (kind === "gardens") {
+    return executor
+      .select({ id: garden.id, label: garden.name })
+      .from(garden)
+      .where(
+        and(
+          eq(garden.ownerUserId, userId),
+          ilike(garden.name, searchPattern),
+          after ? gt(garden.id, after) : undefined,
+        ),
+      )
+      .orderBy(asc(garden.id))
+      .limit(limit);
+  }
+  if (kind === "crops") {
+    const owned = ownedPlantings(executor, userId, { gardenId: selection.gardenId });
+    return executor
+      .select({ id: owned.crop, label: min(sql<string>`btrim(${owned.cropName})`).mapWith(String) })
+      .from(owned)
+      .where(and(ilike(owned.cropName, searchPattern), after ? gt(owned.crop, after) : undefined))
+      .groupBy(owned.crop)
+      .orderBy(asc(owned.crop))
+      .limit(limit);
+  }
+
+  const owned = ownedPlantings(executor, userId, selection);
+  // A scalar subquery keeps cursor lookup inside the same ownership scope and SQL statement.
+  const cursorDate = after
+    ? executor.select({ plantedAt: owned.plantedAt }).from(owned).where(eq(owned.id, after))
+    : undefined;
+  const rows = await executor
+    .select({
+      id: owned.id,
+      label: owned.label,
+      crop: owned.crop,
+      gardenId: owned.gardenId,
+      plantedAt: owned.plantedAt,
+    })
+    .from(owned)
+    .where(
+      and(
+        ilike(owned.searchText, searchPattern),
+        cursorDate
+          ? or(
+              lt(owned.plantedAt, cursorDate),
+              and(eq(owned.plantedAt, cursorDate), lt(owned.id, after)),
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(desc(owned.plantedAt), desc(owned.id))
+    .limit(limit);
+  return rows.map((row) => ({ ...row, plantedAt: row.plantedAt.toISOString() }));
 }
-export async function selectedPlantings(tx: Executor, userId: string, s: StatisticsSelection) {
-  return await tx.execute<Choice>(
-    sql`select p.id::text as id,lower(btrim(p.crop_name)) as crop,concat(p.crop_name,case when p.variety is not null then ' / '||p.variety else '' end,' / ',g.name,' / ',b.name,' / ',to_char(p.planted_at at time zone 'UTC','YYYY-MM-DD')) as label ${joins} where ${scope(userId, s)} order by p.planted_at desc,p.id`,
-  );
+
+export async function selectedPlantings(
+  executor: Executor,
+  userId: string,
+  selection: StatisticsSelection,
+) {
+  const owned = ownedPlantings(executor, userId, selection);
+  return executor
+    .select({ id: owned.id, crop: owned.crop, label: owned.label })
+    .from(owned)
+    .orderBy(desc(owned.plantedAt), asc(owned.id));
 }
-export async function measurementOptions(tx: Executor, userId: string, s: StatisticsSelection) {
-  return await tx.execute<{ metric: string; label: string; unit: string; count: number }>(
-    sql`select lower(btrim(m.metric_name)) as metric,min(btrim(m.metric_name)) as label,btrim(m.unit) as unit,count(*)::int as count ${joins} join growth_observation o on o.planting_id=p.id join observation_measurement m on m.growth_observation_id=o.id where ${scope(userId, s)} group by lower(btrim(m.metric_name)),btrim(m.unit) order by metric,unit`,
-  );
+
+export async function measurementOptions(
+  executor: Executor,
+  userId: string,
+  selection: StatisticsSelection,
+) {
+  const owned = ownedPlantings(executor, userId, selection);
+  const metric = sql<string>`lower(btrim(${observationMeasurement.metricName}))`;
+  const unit = sql<string>`btrim(${observationMeasurement.unit})`;
+  return executor
+    .select({
+      metric,
+      label: min(sql<string>`btrim(${observationMeasurement.metricName})`).mapWith(String),
+      unit,
+      count: count(),
+    })
+    .from(owned)
+    .innerJoin(growthObservation, eq(growthObservation.plantingId, owned.id))
+    .innerJoin(
+      observationMeasurement,
+      eq(observationMeasurement.growthObservationId, growthObservation.id),
+    )
+    .groupBy(metric, unit)
+    .orderBy(asc(metric), asc(unit));
 }
-export async function harvestUnits(tx: Executor, userId: string, s: StatisticsSelection) {
-  return await tx.execute<{ unit: string; count: number }>(
-    sql`select btrim(h.yield_unit) as unit,count(*)::int as count ${joins} join harvest h on h.planting_id=p.id where ${scope(userId, s)} group by btrim(h.yield_unit) order by unit`,
-  );
+
+export async function harvestUnits(executor: Executor, userId: string, query: StatisticsQuery) {
+  const owned = ownedPlantings(executor, userId, query);
+  const unit = sql<string>`btrim(${harvest.yieldUnit})`;
+  const harvestDate = sql<string>`(${harvest.harvestedAt} at time zone 'UTC')::date`;
+  return executor
+    .select({
+      unit,
+      count: count(),
+      periodCount:
+        sql<number>`count(*) filter(where ${between(harvestDate, query.from, query.to)})`.mapWith(
+          Number,
+        ),
+    })
+    .from(owned)
+    .innerJoin(harvest, eq(harvest.plantingId, owned.id))
+    .groupBy(unit)
+    .orderBy(asc(unit));
 }
-function conversion(column: SQL, value: SQL, target: string) {
-  const unit = unitKey(target),
-    spec = unitSpec(unit);
-  if (!spec) return sql`case when btrim(${column})=${unit} then ${value} else null end`;
+
+// PostgreSQL numeric arithmetic preserves decimal precision. CASE is only a scalar expression;
+// selection, joins, authorization and grouping are composed with Drizzle.
+function convertedQuantity(unitColumn: SQLWrapper, valueColumn: SQLWrapper, target: string) {
+  const targetUnit = unitKey(target);
+  const targetSpec = unitSpec(targetUnit);
+  if (!targetSpec) {
+    return sql<
+      string | null
+    >`case when btrim(${unitColumn})=${targetUnit} then ${valueColumn} else null end`;
+  }
   const branches = Object.entries(standardUnits)
-    .filter(([source]) => compatibleUnits(source, unit))
+    .filter(([sourceUnit]) => compatibleUnits(sourceUnit, targetUnit))
     .map(
-      ([source, definition]) =>
-        sql`when lower(btrim(${column}))=${source} then ${value}*${definition.factor}::numeric/${spec.factor}::numeric`,
+      ([sourceUnit, spec]) => sql`when lower(btrim(${unitColumn}))=${sourceUnit}
+      then ${valueColumn}*${spec.factor}::numeric/${targetSpec.factor}::numeric`,
     );
-  return sql`case ${sql.join(branches, sql` `)} else null end`;
+  return sql<string | null>`case ${sql.join(branches, sql` `)} else null end`;
 }
-function dateBucket(column: SQL, weekly: boolean) {
-  return weekly
-    ? sql`(date_trunc('week',${column}::timestamp+interval '1 day')-interval '1 day')::date`
-    : sql`${column}::date`;
+
+function dateBucket(date: SQLWrapper, weekly: boolean) {
+  if (weekly) {
+    return sql<string>`(date_trunc('week',${date}::timestamp+interval '1 day')-interval '1 day')::date`;
+  }
+  return sql<string>`${date}::date`;
 }
+
 export type GrowthRow = {
   plantingId: string;
   date: string;
@@ -118,35 +265,105 @@ export type GrowthRow = {
   count: number;
 };
 export async function growthDataset(
-  tx: Executor,
+  executor: Executor,
   userId: string,
-  s: StatisticsQuery,
+  query: StatisticsQuery,
   metric: string,
   unit: string,
   weekly: boolean,
-) {
-  const local = sql`(o.observed_at at time zone ${s.timeZone})::date`;
-  const bucket = dateBucket(local, weekly);
-  return await tx.execute<GrowthRow>(sql`with source as (
- select p.id as planting_id,o.id as observation_id,m.id as measurement_id,o.observed_at,${local} as day,${bucket} as bucket,
- ${conversion(sql`m.unit`, sql`m.value`, unit)} as value
- ${joins} join growth_observation o on o.planting_id=p.id join observation_measurement m on m.growth_observation_id=o.id
- where ${scope(userId, s)} and lower(btrim(m.metric_name))=lower(btrim(${metric})) and ${local} between ${s.from}::date and ${s.to}::date
- ), ranked as (select *,row_number() over(partition by planting_id,bucket order by observed_at desc,observation_id desc,measurement_id desc) as rank,count(*) over(partition by planting_id,bucket)::int as count from source where value is not null)
- select planting_id::text as "plantingId",day::text as date,to_char(observed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "observedAt",observation_id::text as "observationId",value::text as value,(value-first_value(value) over(partition by planting_id order by observed_at,observation_id,measurement_id))::text as change,count from ranked where rank=1 order by observed_at,observation_id,measurement_id`);
+): Promise<GrowthRow[]> {
+  const owned = ownedPlantings(executor, userId, query);
+  const localDate = sql<string>`(${growthObservation.observedAt} at time zone ${query.timeZone})::date`;
+  const source = executor
+    .select({
+      plantingId: sql<string>`${owned.id}`.as("planting_id"),
+      observationId: sql<string>`${growthObservation.id}`.as("observation_id"),
+      measurementId: sql<string>`${observationMeasurement.id}`.as("measurement_id"),
+      observedAt: growthObservation.observedAt,
+      day: localDate.as("day"),
+      bucket: dateBucket(localDate, weekly).as("bucket"),
+      value: convertedQuantity(observationMeasurement.unit, observationMeasurement.value, unit).as(
+        "value",
+      ),
+    })
+    .from(owned)
+    .innerJoin(growthObservation, eq(growthObservation.plantingId, owned.id))
+    .innerJoin(
+      observationMeasurement,
+      eq(observationMeasurement.growthObservationId, growthObservation.id),
+    )
+    .where(
+      and(
+        eq(sql`lower(btrim(${observationMeasurement.metricName}))`, metric.trim().toLowerCase()),
+        between(localDate, query.from, query.to),
+      ),
+    )
+    .as("statistics_growth_source");
+
+  // Rank compatible measurements independently for each planting and Sunday/day bucket.
+  const ranked = executor
+    .select({
+      plantingId: source.plantingId,
+      observationId: source.observationId,
+      measurementId: source.measurementId,
+      observedAt: source.observedAt,
+      day: source.day,
+      value: source.value,
+      rank: sql<number>`row_number() over(partition by ${source.plantingId},${source.bucket}
+      order by ${source.observedAt} desc,${source.observationId} desc,${source.measurementId} desc)`.as(
+        "rank",
+      ),
+      count: sql<number>`count(*) over(partition by ${source.plantingId},${source.bucket})`
+        .mapWith(Number)
+        .as("count"),
+    })
+    .from(source)
+    .where(isNotNull(source.value))
+    .as("statistics_growth_ranked");
+
+  return executor
+    .select({
+      plantingId: ranked.plantingId,
+      date: sql<string>`${ranked.day}::text`,
+      observedAt: sql<string>`to_char(${ranked.observedAt} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      observationId: ranked.observationId,
+      value: sql<string>`${ranked.value}::text`,
+      change: sql<string>`(${ranked.value}-first_value(${ranked.value}) over(partition by ${ranked.plantingId}
+      order by ${ranked.observedAt},${ranked.observationId},${ranked.measurementId}))::text`,
+      count: ranked.count,
+    })
+    .from(ranked)
+    .where(eq(ranked.rank, 1))
+    .orderBy(asc(ranked.observedAt), asc(ranked.observationId), asc(ranked.measurementId));
 }
+
 export async function excludedMeasurements(
-  tx: Executor,
+  executor: Executor,
   userId: string,
-  s: StatisticsQuery,
+  query: StatisticsQuery,
   metric: string,
   unit: string,
 ) {
-  const rows = await tx.execute<{ count: number }>(
-    sql`select count(*)::int as count ${joins} join growth_observation o on o.planting_id=p.id join observation_measurement m on m.growth_observation_id=o.id where ${scope(userId, s)} and lower(btrim(m.metric_name))=lower(btrim(${metric})) and (o.observed_at at time zone ${s.timeZone})::date between ${s.from}::date and ${s.to}::date and ${conversion(sql`m.unit`, sql`m.value`, unit)} is null`,
-  );
-  return rows[0]?.count ?? 0;
+  const owned = ownedPlantings(executor, userId, query);
+  const localDate = sql<string>`(${growthObservation.observedAt} at time zone ${query.timeZone})::date`;
+  const [result] = await executor
+    .select({ count: count() })
+    .from(owned)
+    .innerJoin(growthObservation, eq(growthObservation.plantingId, owned.id))
+    .innerJoin(
+      observationMeasurement,
+      eq(observationMeasurement.growthObservationId, growthObservation.id),
+    )
+    .where(
+      and(
+        eq(sql`lower(btrim(${observationMeasurement.metricName}))`, metric.trim().toLowerCase()),
+        between(localDate, query.from, query.to),
+        isNull(convertedQuantity(observationMeasurement.unit, observationMeasurement.value, unit)),
+      ),
+    );
+  return result?.count ?? 0;
 }
+
 export type HarvestRow = {
   date: string;
   endDate: string;
@@ -156,18 +373,59 @@ export type HarvestRow = {
   excluded: number;
 };
 export async function harvestDataset(
-  tx: Executor,
+  executor: Executor,
   userId: string,
-  s: StatisticsQuery,
+  query: StatisticsQuery,
   unit: string,
   weekly: boolean,
-) {
-  const date = sql`(h.harvested_at at time zone 'UTC')::date`,
-    bucket = dateBucket(date, weekly);
-  const start = dateBucket(sql`${s.from}::date`, weekly),
-    step = weekly ? "7 days" : "1 day";
-  return await tx.execute<HarvestRow>(sql`with amounts as (
- select ${bucket} as bucket,${conversion(sql`h.yield_unit`, sql`h.yield_quantity`, unit)} as value ${joins} join harvest h on h.planting_id=p.id where ${scope(userId, s)} and ${date} between ${s.from}::date and ${s.to}::date
- ), totals as (select bucket,sum(value) as value,count(value)::int as count,count(*) filter(where value is null)::int as excluded from amounts group by bucket), buckets as (select generate_series(${start}::timestamp,${s.to}::date::timestamp,${step}::interval)::date as day)
- select greatest(day,${s.from}::date)::text as date,least(day+(${weekly ? 6 : 0})::int,${s.to}::date)::text as "endDate",coalesce(value,0)::text as value,sum(coalesce(value,0)) over(order by day)::text as cumulative,coalesce(count,0)::int as count,coalesce(excluded,0)::int as excluded from buckets left join totals on totals.bucket=buckets.day order by day`);
+): Promise<HarvestRow[]> {
+  const owned = ownedPlantings(executor, userId, query);
+  const harvestDate = sql<string>`(${harvest.harvestedAt} at time zone 'UTC')::date`;
+  const amounts = executor
+    .select({
+      bucket: dateBucket(harvestDate, weekly).as("bucket"),
+      value: convertedQuantity(harvest.yieldUnit, harvest.yieldQuantity, unit).as("value"),
+    })
+    .from(owned)
+    .innerJoin(harvest, eq(harvest.plantingId, owned.id))
+    .where(between(harvestDate, query.from, query.to))
+    .as("statistics_harvest_amounts");
+
+  const totals = executor
+    .select({
+      bucket: amounts.bucket,
+      value: sum(amounts.value).as("value"),
+      count: count(amounts.value).as("count"),
+      excluded: sql<number>`count(*) filter(where ${isNull(amounts.value)})`
+        .mapWith(Number)
+        .as("excluded"),
+    })
+    .from(amounts)
+    .groupBy(amounts.bucket)
+    .as("statistics_harvest_totals");
+
+  const firstBucket = dateBucket(sql`${query.from}::date`, weekly);
+  const step = weekly ? "7 days" : "1 day";
+  // A set-returning scalar expression supplies missing dates without loading histories in JS.
+  const buckets = executor
+    .select({
+      day: sql<string>`statistics_day::date`.as("day"),
+    })
+    .from(
+      sql`generate_series(${firstBucket}::timestamp,${query.to}::date::timestamp,${step}::interval) as statistics_day`,
+    )
+    .as("statistics_buckets");
+
+  return executor
+    .select({
+      date: sql<string>`greatest(${buckets.day},${query.from}::date)::text`,
+      endDate: sql<string>`least(${buckets.day}+${weekly ? 6 : 0}::int,${query.to}::date)::text`,
+      value: sql<string>`coalesce(${totals.value},0)::text`,
+      cumulative: sql<string>`sum(coalesce(${totals.value},0)) over(order by ${buckets.day})::text`,
+      count: sql<number>`coalesce(${totals.count},0)`.mapWith(Number),
+      excluded: sql<number>`coalesce(${totals.excluded},0)`.mapWith(Number),
+    })
+    .from(buckets)
+    .leftJoin(totals, eq(totals.bucket, buckets.day))
+    .orderBy(asc(buckets.day));
 }

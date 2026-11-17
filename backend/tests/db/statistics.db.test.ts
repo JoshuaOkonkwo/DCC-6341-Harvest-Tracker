@@ -176,7 +176,7 @@ it("resolves equal observation timestamps by id and preserves DST local dates", 
   expect(result.series[0]!.points[0]!.observationId).toBe(expected.id);
   expect(result.series[0]!.points[0]!.date).toBe("2026-11-01");
 });
-it("aggregates beyond history pagination and handles custom units separately", async () => {
+it("aggregates weights beyond history pagination and rejects count units", async () => {
   const own = await setup();
   await db.insert(harvest).values(
     Array.from({ length: 105 }, () => ({
@@ -184,14 +184,17 @@ it("aggregates beyond history pagination and handles custom units separately", a
       recordedByUserId: own.userId,
       harvestedAt: new Date("2026-01-02T12:00:00Z"),
       yieldQuantity: "1",
-      yieldUnit: "bunches",
+      yieldUnit: "oz",
     })),
   );
   await pick(own.plantingId, own.userId, "2026-01-02", "20", "items");
-  const result = await getStatistics(own.userId, "harvests", { ...range, unit: "bunches" });
+  const result = await getStatistics(own.userId, "harvests", { ...range, unit: "oz" });
   expect(Number(result.total)).toBe(105);
   expect(result.recordCount).toBe(105);
   expect(result.excludedCount).toBe(1);
+  await expect(
+    getStatistics(own.userId, "harvests", { ...range, unit: "items" }),
+  ).rejects.toMatchObject({ status: 400 });
   await expect(
     getStatistics(own.userId, "harvests", { ...range, unit: "cm" }),
   ).rejects.toMatchObject({ status: 400 });
@@ -285,4 +288,118 @@ it("reports no measurement data without fabricating a zero growth point", async 
   expect(outside.unit).toBe("cm");
   expect(outside.series[0]!.points).toEqual([]);
   expect(outside.series[0]!.latest).toBeNull();
+});
+
+it("defaults a gram harvest to grams and still allows explicit conversion", async () => {
+  const own = await setup();
+  await pick(own.plantingId, own.userId, "2026-01-02", "500", "g");
+  const native = await getStatistics(own.userId, "harvests", range);
+  expect(native.unit).toBe("g");
+  expect(native.units[0]).toBe("g");
+  expect(Number(native.total)).toBe(500);
+  expect(native.excludedCount).toBe(0);
+  const converted = await getStatistics(own.userId, "harvests", { ...range, unit: "kg" });
+  expect(converted.unit).toBe("kg");
+  expect(Number(converted.total)).toBe(0.5);
+});
+it("chooses the most common weight unit across all history regardless of period or non-weight frequency", async () => {
+  const own = await setup();
+  for (let index = 0; index < 3; index++) {
+    await pick(own.plantingId, own.userId, "2025-12-01", "1", "kg");
+  }
+  await pick(own.plantingId, own.userId, "2026-01-02", "2", "bunches");
+  await pick(own.plantingId, own.userId, "2026-01-02", "3", "bunches");
+  await pick(own.plantingId, own.userId, "2026-01-02", "100", "g");
+  const selected = await getStatistics(own.userId, "harvests", range);
+  expect(selected.unit).toBe("kg");
+  expect(Number(selected.total)).toBe(0.1);
+  expect(selected.recordCount).toBe(1);
+  expect(selected.excludedCount).toBe(2);
+  expect(selected.units).not.toContain("bunches");
+  expect(selected.units).toContain("kg");
+  const empty = await getStatistics(own.userId, "harvests", {
+    ...range,
+    from: "2026-02-01",
+    to: "2026-02-02",
+  });
+  expect(empty.unit).toBe("kg");
+  expect(Number(empty.total)).toBe(0);
+});
+it("keeps default unit frequency scoped to the selected crop, planting and personal garden", async () => {
+  const own = await setup();
+  const other = await setup(own.userId, "Tomato", own.gardenId);
+  await pick(own.plantingId, own.userId, "2026-01-02", "2", "lb");
+  for (let index = 0; index < 3; index++) {
+    await pick(other.plantingId, own.userId, "2026-01-02", "1", "kg");
+  }
+  const selected = await getStatistics(own.userId, "harvests", {
+    ...range,
+    crop: "basil",
+    gardenId: own.gardenId,
+    plantingIds: [own.plantingId],
+  });
+  expect(selected.unit).toBe("lb");
+  const second = await getStatistics(own.userId, "harvests", {
+    ...range,
+    plantingIds: [other.plantingId],
+  });
+  expect(second.unit).toBe("kg");
+  expect(Number(second.total)).toBe(3);
+});
+it("paginates planting choices with deterministic dates and ids without leaking other gardens", async () => {
+  const own = await setup();
+  await setup(own.userId, "Basil", own.gardenId);
+  const foreign = await setup();
+  const seen: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await listStatisticsChoices(
+      own.userId,
+      "plantings",
+      { gardenId: own.gardenId },
+      { limit: 1, cursor },
+    );
+    seen.push(...page.items.map((item) => item.id));
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  expect(seen).toHaveLength(2);
+  expect(new Set(seen).size).toBe(2);
+  expect(seen).toContain(own.plantingId);
+  expect(seen).not.toContain(foreign.plantingId);
+});
+
+it("returns no points or unit options for plantings harvested only in heads or bunches", async () => {
+  const own = await setup();
+  await pick(own.plantingId, own.userId, "2026-01-02", "3", "heads");
+  await pick(own.plantingId, own.userId, "2026-01-02", "2", "bunches");
+  const result = await getStatistics(own.userId, "harvests", {
+    ...range,
+    plantingIds: [own.plantingId],
+  });
+  expect(result).toMatchObject({
+    unit: null,
+    units: [],
+    series: [],
+    recordCount: 0,
+    excludedCount: 2,
+    total: "0",
+  });
+});
+it("converts g, kg, oz and lb into the planting's most frequent recorded weight unit", async () => {
+  const own = await setup();
+  await pick(own.plantingId, own.userId, "2025-12-01", "10", " G ");
+  await pick(own.plantingId, own.userId, "2026-01-02", "100", "g");
+  await pick(own.plantingId, own.userId, "2026-01-02", "1", "kg");
+  await pick(own.plantingId, own.userId, "2026-01-02", "1", "oz");
+  await pick(own.plantingId, own.userId, "2026-01-02", "1", "lb");
+  await pick(own.plantingId, own.userId, "2026-01-02", "5", "heads");
+  const result = await getStatistics(own.userId, "harvests", {
+    ...range,
+    plantingIds: [own.plantingId],
+  });
+  expect(result.unit).toBe("g");
+  expect(Number(result.total)).toBe(1581.941893125);
+  expect(result.recordCount).toBe(4);
+  expect(result.excludedCount).toBe(1);
+  expect([...result.units].sort()).toEqual(["g", "kg", "lb", "oz"]);
 });

@@ -19,11 +19,22 @@ export function unitKey(unit: string) {
   return unitSpec(trimmed.toLowerCase()) ? trimmed.toLowerCase() : trimmed;
 }
 export function compatibleUnits(a: string, b: string) {
-  const x = unitSpec(unitKey(a)),
-    y = unitSpec(unitKey(b));
-  return x && y ? x.kind === y.kind : unitKey(a) === unitKey(b);
+  const firstSpec = unitSpec(unitKey(a));
+  const secondSpec = unitSpec(unitKey(b));
+  return firstSpec && secondSpec ? firstSpec.kind === secondSpec.kind : unitKey(a) === unitKey(b);
 }
-export function unitChoices(recorded: { unit: string; count: number }[]) {
+export function mostRecordedUnit(recorded: { unit: string; count: number }[]) {
+  const counts = new Map<string, number>();
+  for (const record of recorded) {
+    const unit = unitKey(record.unit);
+    counts.set(unit, (counts.get(unit) ?? 0) + Number(record.count));
+  }
+  return [...counts.keys()].sort(
+    (left, right) => counts.get(right)! - counts.get(left)! || left.localeCompare(right),
+  )[0];
+}
+
+export function unitChoices(recorded: { unit: string; count: number }[], preferredUnit?: string) {
   const totals = new Map<string, number>();
   for (const row of recorded) {
     const key = unitKey(row.unit);
@@ -31,18 +42,24 @@ export function unitChoices(recorded: { unit: string; count: number }[]) {
   }
   const units = [...totals.keys()];
   for (const kind of ["length", "weight"]) {
-    if (units.some((unit) => unitSpec(unit)?.kind === kind))
-      for (const [unit, spec] of Object.entries(standardUnits))
-        if (spec.kind === kind && !units.includes(unit)) units.push(unit);
+    if (units.some((unit) => unitSpec(unit)?.kind === kind)) {
+      for (const [unit, spec] of Object.entries(standardUnits)) {
+        if (spec.kind === kind && !units.includes(unit)) {
+          units.push(unit);
+        }
+      }
+    }
   }
-  const favorite =
-    totals.has("kg") || units.includes("kg")
-      ? "kg"
-      : units.includes("cm")
-        ? "cm"
-        : [...totals.keys()].sort(
-            (a, b) => totals.get(b)! - totals.get(a)! || a.localeCompare(b),
-          )[0];
+  let favorite = preferredUnit;
+  if (!favorite) {
+    if (units.includes("kg")) {
+      favorite = "kg";
+    } else if (units.includes("cm")) {
+      favorite = "cm";
+    } else {
+      favorite = mostRecordedUnit(recorded);
+    }
+  }
   return units.sort((a, b) => (a === favorite ? -1 : b === favorite ? 1 : a.localeCompare(b)));
 }
 export function calendarDay(now: Date, timeZone: string) {
@@ -93,10 +110,12 @@ export const statisticsQuery = selectionSchema
   })
   .superRefine((v, ctx) => {
     const days = (Date.parse(v.to) - Date.parse(v.from)) / 86400000 + 1;
-    if (days < 1 || days > 366)
+    if (days < 1 || days > 366) {
       ctx.addIssue({ code: "custom", path: ["to"], message: "Choose a range from 1 to 366 days" });
-    if (zone.safeParse(v.timeZone).success && v.to > calendarDay(new Date(), v.timeZone))
+    }
+    if (zone.safeParse(v.timeZone).success && v.to > calendarDay(new Date(), v.timeZone)) {
       ctx.addIssue({ code: "custom", path: ["to"], message: "End date cannot be in the future" });
+    }
   });
 export type StatisticsQuery = z.infer<typeof statisticsQuery>;
 export type StatisticsSelection = z.infer<typeof selectionSchema>;

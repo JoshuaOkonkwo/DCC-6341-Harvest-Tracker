@@ -11,7 +11,7 @@ const choicesQuery = selectionSchema.omit({ plantingIds: true }).extend({
   cursor: z.string().max(2000).optional(),
   q: z.string().trim().max(100).optional(),
 });
-for (const kind of ["gardens", "crops", "plantings"] as const)
+for (const kind of ["gardens", "crops", "plantings"] as const) {
   router.get(`/${kind}`, async (req, res) => {
     const userId = getAuthenticatedUserId(req);
     const { limit, cursor, q, ...selection } = parseBody(
@@ -22,11 +22,13 @@ for (const kind of ["gardens", "crops", "plantings"] as const)
     res.setHeader("Cache-Control", "no-store");
     res.json(await listStatisticsChoices(userId, kind, selection, { limit, cursor, q }));
   });
-for (const kind of ["growth", "harvests"] as const)
+}
+for (const kind of ["growth", "harvests"] as const) {
   router.get(`/${kind}`, async (req, res) => {
     const userId = getAuthenticatedUserId(req);
     const query = parseBody(statisticsQuery, req.query, "Invalid statistics query");
     res.setHeader("Cache-Control", "no-store");
     res.json(await getStatistics(userId, kind, query));
   });
+}
 export default router;

@@ -814,7 +814,7 @@ selector kind, selection, and search; changing filters starts a new page sequenc
 | `crop` | Optional crop name; matched after trimming and lowercasing |
 | `plantingIds` | Optional comma-separated unique UUIDs, maximum three; required for growth |
 | `metric` | Growth measurement name, up to 100 characters; defaults to height when available, otherwise alphabetical |
-| `unit` | Output unit, up to 50 characters; defaults to kg for weight, cm for length, otherwise most used with alphabetical ties |
+| `unit` | Output unit, up to 50 characters. Harvests default to the most frequently recorded weight unit across all history in the selected scope (alphabetical ties), independent of the requested period. Growth retains kg for weight, cm for length, otherwise most used |
 
 Selected plantings must match the requested garden and crop (`400` after ownership checks).
 Invalid dates, time zones, identifiers, duplicate/excess planting ids, cursors, and unavailable metric
@@ -854,10 +854,21 @@ all recorded history of the selected plantings, so a new range does not remove t
 
 Harvest points contain the bucket quantity in `value`, in-period running total in `cumulative`, and
 compatible event count in `count`. Empty buckets have zero values/counts. Earlier harvests are excluded
-from the running total. Harvest unit choices come from all history of the selected scope.
+from the running total. Harvests support **weights only** (`g`, `kg`, `oz`, `lb`). Heads, bunches,
+other count units, and unsupported units never contribute points or totals and cannot be selected as
+output units (`400`). The default is the most frequently recorded weight unit across the selection's
+entire harvest history, with alphabetical ties; changing the date range does not change that default.
+All other weight units are converted to it using PostgreSQL numeric arithmetic. An explicit supported
+weight unit overrides the default. If no weights have ever been recorded, `unit` is null and `units`
+and `series` are empty; `excludedCount` still counts non-weight harvests in the requested period.
+
+The mobile app requests one planting per harvest graph, so each planting has its own default and
+weight-unit selector. It shows one planting's graph at a time, initially the newest matching planting;
+use the searchable planting selector (including Load more) to switch plantings. The endpoint retains support for
+combined garden/crop selections for API clients; in that case frequency is counted across that scope.
 
 Standard conversion groups: length (`mm`, `cm`, `m`, `in`, `ft`) and weight (`g`, `kg`, `oz`, `lb`).
-Standard spellings ignore case and surrounding spaces. Custom/count units combine only with an
+Standard spellings ignore case and surrounding spaces. For growth measurements, custom/count units combine only with an
 identical trimmed spelling: items are not bunches, heads are not weight, and `count` is not plants.
 The selected output unit includes only compatible records; `excludedCount` reports the number of
 otherwise matching records in the requested period using other units. Choosing an unavailable

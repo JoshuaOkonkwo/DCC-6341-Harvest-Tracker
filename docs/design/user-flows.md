@@ -265,15 +265,15 @@ Link opens, signed out
 
 ## Statistics: personal garden analytics
 
-1. Open Statistics: Harvests, all personal gardens/crops/plantings, last 30 days.
+1. Open Statistics: Harvests, all personal gardens/crops, newest matching planting, last 30 days.
 2. Narrow garden, crop, or planting selection through searchable sheets; loading more never truncates choices.
 3. Pick 7/30/90 days, one year, or apply a validated custom range. Weeks start Sunday.
-4. On Harvests, choose an output unit and switch between the in-period cumulative total and per-period bars.
+4. On Harvests, show one planting's graph at a time; use the searchable planting selector to switch plantings (Load more reaches later choices). The graph defaults to its most frequently recorded weight unit across all harvests, with alphabetical ties. Convert other weights to match; allow a g/kg/oz/lb override, resetting to the planting's default when switching plantings. Heads, bunches, and other non-weight harvests are excluded with an explanation. Switch between the in-period cumulative total and per-period bars. The cumulative line continues across empty periods; dots appear only when the total changes, while Previous/Next and the data table include only buckets with an actual harvest amount. Harvest details and table values use at most two decimal places; vertical-axis labels use at most one.
 5. On Growth, choose one crop and up to three planting batches, then a recorded measurement and compatible unit.
-6. Select a plotted value, use Previous/Next, or expand the data table to read exact values and dates.
+6. Select a plotted value, use Previous/Next, or expand the data table to read values and dates. The selected point or bar is highlighted with a small box above it showing the plotted value in the displayed unit: the running total on the cumulative graph, or the bucket harvest amount on bars.
 7. Refresh on return to the tab or use Refresh. Retry failures; changing selections cancels stale responses.
 
 No personal gardens offers Create a garden. No plantings offers Open garden/Gardens. No measurements or
-harvests suggests another range/unit; exactly one selected planting also offers the respective recording
+harvest weights suggests another range or recording a weight. Each harvest graph offers its planting's recording action when empty; exactly one selected growth planting also offers the respective recording
 flow. Organization/public gardens are not part of Statistics in this release. Check-ins, streaks,
 exports, lifetime totals, and inferred trend messages are outside this feature.

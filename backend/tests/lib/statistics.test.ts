@@ -6,6 +6,7 @@ import {
   compatibleUnits,
   statisticsQuery,
   unitChoices,
+  mostRecordedUnit,
   unitKey,
 } from "../../src/lib/statistics.js";
 describe("statistics dates and units", () => {
@@ -40,4 +41,26 @@ describe("statistics dates and units", () => {
   ])("rejects invalid ranges and zones", (query) => {
     expect(statisticsQuery.safeParse(query).success).toBe(false);
   });
+});
+
+it("orders unit choices by the preferred recorded spelling rather than a synthesized unit", () => {
+  const grams = [
+    { unit: " G ", count: 2 },
+    { unit: "g", count: 1 },
+  ];
+  expect(mostRecordedUnit(grams)).toBe("g");
+  expect(unitChoices(grams, mostRecordedUnit(grams))[0]).toBe("g");
+  const mixed = [
+    { unit: "kg", count: 1 },
+    { unit: "bunches", count: 3 },
+  ];
+  expect(unitChoices(mixed, mostRecordedUnit(mixed))[0]).toBe("bunches");
+  expect(unitChoices(mixed, mostRecordedUnit(mixed))).toContain("lb");
+  expect(
+    mostRecordedUnit([
+      { unit: "kg", count: 2 },
+      { unit: "bunches", count: 2 },
+    ]),
+  ).toBe("bunches");
+  expect(mostRecordedUnit([])).toBeUndefined();
 });
