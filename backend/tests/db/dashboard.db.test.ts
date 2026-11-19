@@ -1,7 +1,15 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { db } from "../../src/db/index.js";
 import { eq } from "drizzle-orm";
-import { garden, organization, planting, harvest } from "../../src/db/schema/index.js";
+import {
+  garden,
+  growthObservation,
+  harvest,
+  organizationMembership,
+  planting,
+} from "../../src/db/schema/index.js";
+import { setGardenPermission } from "../../src/repositories/gardenPermissionRepository.js";
+import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.js";
 import { getDashboardSummary } from "../../src/services/dashboardService.js";
 import { createFixtures } from "./support/fixtures.js";
 import { addBed, nextCell } from "./support/beds.js";
@@ -9,29 +17,6 @@ const fixtures = createFixtures();
 afterEach(async () => {
   vi.useRealTimers();
   await fixtures.cleanup();
-});
-it("gates cards on personal gardens and counts only active community members", async () => {
-  const caller = await fixtures.user();
-  const { organization } = await fixtures.organizationWithManager(caller);
-  await fixtures.member(organization.id, await fixtures.user(), "Viewer", "invited");
-  await fixtures.member(organization.id, await fixtures.user(), "Viewer", "removed");
-  await fixtures.member(organization.id, await fixtures.user());
-  await fixtures.organizationGarden(organization.id, caller);
-  expect(await getDashboardSummary(caller, "UTC")).toMatchObject({
-    gardenCount: 0,
-    community: null,
-    gardenSnapshot: null,
-  });
-  const [personal] = await db
-    .insert(garden)
-    .values({ ownerUserId: caller, createdByUserId: caller, name: "Personal" })
-    .returning();
-  fixtures.trackGarden(personal!.id);
-  expect(await getDashboardSummary(caller, "UTC")).toMatchObject({
-    gardenCount: 1,
-    gardenSnapshot: { id: personal!.id, plantCount: 0 },
-    community: { id: organization.id, memberCount: 2, gardenCount: 1 },
-  });
 });
 
 async function personal(
@@ -66,6 +51,96 @@ async function plant(
     })),
   );
 }
+// A planting in a new bed of the garden. The bed is added by `bedBy`, who must be allowed to; the
+// planting is credited to `owner`, at `createdAt` when given.
+async function harvestPlanting(
+  owner: string,
+  gardenId: string,
+  cropName = "Basil",
+  completed = false,
+  options: { bedBy?: string; bedName?: string; createdAt?: Date } = {},
+) {
+  const bed = await addBed(options.bedBy ?? owner, gardenId, {
+    name: options.bedName ?? "Harvest bed",
+  });
+  const [created] = await db
+    .insert(planting)
+    .values({
+      gardenBedId: bed.id,
+      ...nextCell(bed.id),
+      cropName,
+      plantedAt: new Date("2025-01-01T12:00:00Z"),
+      initialQuantity: "100",
+      initialQuantityUnit: "plants",
+      createdByUserId: owner,
+      status: completed ? "completed" : "active",
+      endedAt: completed ? new Date("2026-01-07T12:00:00Z") : null,
+      expectedYieldQuantity: "999",
+      expectedYieldUnit: "kg",
+      ...(options.createdAt ? { createdAt: options.createdAt } : {}),
+    })
+    .returning();
+  return created!.id;
+}
+async function recordHarvest(
+  plantingId: string,
+  userId: string,
+  day: string,
+  quantity: string,
+  unit = "kg",
+  createdAt?: Date,
+) {
+  const [created] = await db
+    .insert(harvest)
+    .values({
+      plantingId,
+      recordedByUserId: userId,
+      harvestedAt: new Date(`${day}T12:00:00Z`),
+      yieldQuantity: quantity,
+      yieldUnit: unit,
+      ...(createdAt ? { createdAt } : {}),
+    })
+    .returning();
+  return created!;
+}
+async function joinedOn(membershipId: string, joinedAt: string) {
+  await db
+    .update(organizationMembership)
+    .set({ joinedAt: new Date(joinedAt) })
+    .where(eq(organizationMembership.id, membershipId));
+}
+async function roleId(name: string) {
+  return (await findBuiltInRole(db, name))!.id;
+}
+
+it("shows the organization to someone without a personal garden, counting active members only", async () => {
+  const caller = await fixtures.user();
+  const owner = await fixtures.user();
+  const { organization } = await fixtures.organizationWithManager(owner);
+  await fixtures.member(organization.id, caller, "Contributor");
+  await fixtures.member(organization.id, await fixtures.user(), "Viewer", "invited");
+  await fixtures.member(organization.id, await fixtures.user(), "Viewer", "removed");
+  await fixtures.organizationGarden(organization.id, owner);
+
+  expect(await getDashboardSummary(caller, "UTC")).toMatchObject({
+    gardenCount: 0,
+    gardenSnapshot: null,
+    latestHarvest: null,
+    weeklyYield: [],
+    organizationCount: 1,
+    community: {
+      id: organization.id,
+      name: organization.name,
+      roleName: "Contributor",
+      isOwner: false,
+      memberCount: 2,
+      workGardenCount: 1,
+      viewOnlyGardenCount: 0,
+      lastActivity: null,
+    },
+  });
+});
+
 it("isolates personal gardens, profiles and active planting counts across users and beds", async () => {
   const caller = await fixtures.user("Caller", "Grower");
   const other = await fixtures.user("Other", "Grower");
@@ -84,7 +159,7 @@ it("isolates personal gardens, profiles and active planting counts across users 
     profile: { firstName: "Caller", lastName: "Grower" },
     gardenCount: 2,
     gardenSnapshot: { id: latest.id, name: "Latest", plantCount: 2 },
-    todayHarvests: [],
+    latestHarvest: null,
     weeklyYield: [],
   });
   expect((await getDashboardSummary(other, "UTC")).gardenSnapshot).toEqual({
@@ -93,6 +168,7 @@ it("isolates personal gardens, profiles and active planting counts across users 
     plantCount: 3,
   });
 });
+
 it("breaks newest-garden timestamp ties by ascending id", async () => {
   const caller = await fixtures.user();
   const first = await personal(caller, "One");
@@ -100,6 +176,7 @@ it("breaks newest-garden timestamp ties by ascending id", async () => {
   const expected = [first, second].sort((a, b) => a.id.localeCompare(b.id))[0]!;
   expect((await getDashboardSummary(caller, "UTC")).gardenSnapshot?.id).toBe(expected.id);
 });
+
 it("does not expose organizations through invited, removed or absent memberships", async () => {
   const caller = await fixtures.user();
   const owner = await fixtures.user();
@@ -109,84 +186,171 @@ it("does not expose organizations through invited, removed or absent memberships
     await fixtures.member(organization.id, caller, "Viewer", status);
   }
   await fixtures.organizationWithManager(owner);
-  expect((await getDashboardSummary(caller, "UTC")).community).toBeNull();
-});
-it("selects only active organizations by name, then id, and scopes their aggregates", async () => {
-  const caller = await fixtures.user();
-  const owner = await fixtures.user();
-  await personal(caller);
-  const choices = [];
-  for (const name of ["Zulu", "Alpha", "Alpha"]) {
-    const { organization: created } = await fixtures.organizationWithManager(owner);
-    await db.update(organization).set({ name }).where(eq(organization.id, created.id));
-    await fixtures.member(created.id, caller);
-    choices.push({ ...created, name });
-  }
-  const expected = choices
-    .filter((item) => item.name === "Alpha")
-    .sort((a, b) => a.id.localeCompare(b.id))[0]!;
-  await fixtures.organizationGarden(expected.id, owner);
-  const otherOrganization = choices.find((item) => item.name === "Zulu")!;
-  await fixtures.organizationGarden(otherOrganization.id, owner);
-  await fixtures.organizationGarden(otherOrganization.id, owner);
-  await fixtures.member(otherOrganization.id, await fixtures.user());
-  await fixtures.member(expected.id, await fixtures.user(), "Viewer", "invited");
-  await fixtures.member(expected.id, await fixtures.user(), "Viewer", "removed");
-  const excluded = await fixtures.organizationWithManager(owner);
-  await db
-    .update(organization)
-    .set({ name: "Aardvark" })
-    .where(eq(organization.id, excluded.organization.id));
-  await fixtures.member(excluded.organization.id, caller, "Viewer", "removed");
-  expect((await getDashboardSummary(caller, "UTC")).community).toEqual({
-    id: expected.id,
-    name: "Alpha",
-    memberCount: 2,
-    gardenCount: 1,
+  expect(await getDashboardSummary(caller, "UTC")).toMatchObject({
+    organizationCount: 0,
+    community: null,
   });
 });
 
-async function harvestPlanting(
-  owner: string,
-  gardenId: string,
-  cropName = "Basil",
-  completed = false,
-) {
-  const bed = await addBed(owner, gardenId, { name: "Harvest bed" });
-  const [created] = await db
-    .insert(planting)
-    .values({
-      gardenBedId: bed.id,
-      ...nextCell(bed.id),
-      cropName,
-      plantedAt: new Date("2025-01-01T12:00:00Z"),
-      initialQuantity: "100",
-      initialQuantityUnit: "plants",
-      createdByUserId: owner,
-      status: completed ? "completed" : "active",
-      endedAt: completed ? new Date("2026-01-07T12:00:00Z") : null,
-      expectedYieldQuantity: "999",
-      expectedYieldUnit: "kg",
-    })
-    .returning();
-  return created!.id;
-}
-async function recordHarvest(
-  plantingId: string,
-  userId: string,
-  day: string,
-  quantity: string,
-  unit = "kg",
-) {
-  await db.insert(harvest).values({
-    plantingId,
-    recordedByUserId: userId,
-    harvestedAt: new Date(`${day}T12:00:00Z`),
-    yieldQuantity: quantity,
-    yieldUnit: unit,
+it("picks the organization the caller recorded in most recently, else the one joined last", async () => {
+  const caller = await fixtures.user();
+  const owner = await fixtures.user();
+  const { organization: first } = await fixtures.organizationWithManager(owner);
+  const { organization: second } = await fixtures.organizationWithManager(owner);
+  await joinedOn((await fixtures.member(first.id, caller, "Contributor")).id, "2026-01-01");
+  await joinedOn((await fixtures.member(second.id, caller, "Contributor")).id, "2026-02-01");
+  const firstGarden = await fixtures.organizationGarden(first.id, owner);
+  const secondGarden = await fixtures.organizationGarden(second.id, owner);
+
+  // Nothing recorded yet: the one joined last.
+  let result = await getDashboardSummary(caller, "UTC");
+  expect(result.organizationCount).toBe(2);
+  expect(result.community).toMatchObject({ id: second.id, lastActivity: null });
+
+  // Someone else's records don't count.
+  await harvestPlanting(owner, firstGarden.id, "Kale", false, {
+    createdAt: new Date("2026-03-05T00:00:00Z"),
   });
-}
-it("populates today's crops and Sunday-to-today yields across personal gardens only", async () => {
+  expect((await getDashboardSummary(caller, "UTC")).community?.id).toBe(second.id);
+
+  // A planting the caller added in the first organization.
+  const kale = await harvestPlanting(caller, firstGarden.id, "Kale", false, {
+    bedBy: owner,
+    createdAt: new Date("2026-03-01T00:00:00Z"),
+  });
+  result = await getDashboardSummary(caller, "UTC");
+  expect(result.community).toMatchObject({
+    id: first.id,
+    lastActivity: { kind: "planting", cropName: "Kale" },
+  });
+  expect(Date.parse(result.community!.lastActivity!.at)).toBe(Date.parse("2026-03-01T00:00:00Z"));
+
+  // A later observation in the second organization takes over.
+  const tomato = await harvestPlanting(owner, secondGarden.id, "Tomato");
+  await db.insert(growthObservation).values({
+    plantingId: tomato,
+    observedAt: new Date("2026-03-02T00:00:00Z"),
+    recordedByUserId: caller,
+    createdAt: new Date("2026-03-02T00:00:00Z"),
+  });
+  expect((await getDashboardSummary(caller, "UTC")).community).toMatchObject({
+    id: second.id,
+    lastActivity: { kind: "observation", cropName: "Tomato" },
+  });
+
+  // Then a harvest back in the first.
+  await recordHarvest(kale, caller, "2026-03-03", "1", "kg", new Date("2026-03-03T00:00:00Z"));
+  expect((await getDashboardSummary(caller, "UTC")).community).toMatchObject({
+    id: first.id,
+    lastActivity: { kind: "harvest", cropName: "Kale" },
+  });
+});
+
+it("splits the organization's gardens into ones the caller can work in and can only view", async () => {
+  const caller = await fixtures.user();
+  const owner = await fixtures.user();
+  const { organization } = await fixtures.organizationWithManager(owner);
+  const membership = await fixtures.member(organization.id, caller, "Contributor");
+  await fixtures.organizationGarden(organization.id, owner);
+  const viewOnly = await fixtures.organizationGarden(organization.id, owner);
+  const hiddenForCaller = await fixtures.organizationGarden(organization.id, owner);
+  const hiddenForRole = await fixtures.organizationGarden(organization.id, owner);
+  await setGardenPermission(db, organization.id, {
+    organizationMembershipId: membership.id,
+    gardenId: viewOnly.id,
+    resourceRoleId: await roleId("Viewer"),
+  });
+  await setGardenPermission(db, organization.id, {
+    organizationMembershipId: membership.id,
+    gardenId: hiddenForCaller.id,
+    resourceRoleId: null,
+  });
+  await fixtures.hideGardenFromRole(hiddenForRole.id, "Contributor");
+
+  expect((await getDashboardSummary(caller, "UTC")).community).toMatchObject({
+    roleName: "Contributor",
+    workGardenCount: 1,
+    viewOnlyGardenCount: 1,
+  });
+
+  // A Viewer sees the gardens their role reaches, all view only.
+  const viewer = await fixtures.user();
+  await fixtures.member(organization.id, viewer, "Viewer");
+  expect((await getDashboardSummary(viewer, "UTC")).community).toMatchObject({
+    roleName: "Viewer",
+    workGardenCount: 0,
+    viewOnlyGardenCount: 4,
+  });
+
+  // The owner can work in every garden.
+  expect((await getDashboardSummary(owner, "UTC")).community).toMatchObject({
+    roleName: "Manager",
+    isOwner: true,
+    workGardenCount: 4,
+    viewOnlyGardenCount: 0,
+  });
+});
+
+it("ignores what the caller recorded in gardens they can no longer see", async () => {
+  const caller = await fixtures.user();
+  const owner = await fixtures.user();
+  const { organization } = await fixtures.organizationWithManager(owner);
+  const membership = await fixtures.member(organization.id, caller, "Contributor");
+  const school = await fixtures.organizationGarden(organization.id, owner);
+  await harvestPlanting(caller, school.id, "Secret crop", false, { bedBy: owner });
+  expect((await getDashboardSummary(caller, "UTC")).community?.lastActivity).toMatchObject({
+    cropName: "Secret crop",
+  });
+
+  await setGardenPermission(db, organization.id, {
+    organizationMembershipId: membership.id,
+    gardenId: school.id,
+    resourceRoleId: null,
+  });
+
+  expect((await getDashboardSummary(caller, "UTC")).community).toMatchObject({
+    lastActivity: null,
+    workGardenCount: 0,
+    viewOnlyGardenCount: 0,
+  });
+});
+
+it("finds the latest harvest in personal gardens: the latest day, then the latest recorded", async () => {
+  const caller = await fixtures.user();
+  const other = await fixtures.user();
+  const own = await personal(caller, "Back yard");
+  const foreign = await personal(other);
+  const { organization: org } = await fixtures.organizationWithManager(caller);
+  const shared = await fixtures.organizationGarden(org.id, caller);
+  const basil = await harvestPlanting(caller, own.id, "Basil", false, { bedName: "Bed A" });
+  const carrots = await harvestPlanting(caller, own.id, "Carrot", false, { bedName: "Bed B" });
+  await recordHarvest(basil, caller, "2026-01-05", "1", "kg", new Date("2026-01-09T00:00:00Z"));
+  const latest = await recordHarvest(
+    carrots,
+    other,
+    "2026-01-06",
+    "2.5",
+    "bunches",
+    new Date("2026-01-06T00:00:00Z"),
+  );
+  await recordHarvest(basil, caller, "2026-01-06", "3", "kg", new Date("2026-01-05T00:00:00Z"));
+  await recordHarvest(await harvestPlanting(other, foreign.id), other, "2026-01-08", "9");
+  await recordHarvest(await harvestPlanting(caller, shared.id), caller, "2026-01-08", "9");
+
+  expect((await getDashboardSummary(caller, "UTC")).latestHarvest).toEqual({
+    id: latest.id,
+    plantingId: carrots,
+    cropName: "Carrot",
+    variety: null,
+    quantity: 2.5,
+    unit: "bunches",
+    harvestedOn: "2026-01-06",
+    gardenName: "Back yard",
+    bedName: "Bed B",
+  });
+});
+
+it("totals Sunday-to-today yields across personal gardens only", async () => {
   const caller = await fixtures.user(),
     other = await fixtures.user();
   const own = await personal(caller),
@@ -210,20 +374,13 @@ it("populates today's crops and Sunday-to-today yields across personal gardens o
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-01-07T18:00:00Z"));
   const result = await getDashboardSummary(caller, "UTC");
-  expect(result.todayHarvests).toHaveLength(2);
-  expect(result.todayHarvests.find((h) => h.unit === "kg")).toMatchObject({ quantity: 0.3 });
-  expect(result.todayHarvests.find((h) => h.unit === "kg")!.cropName.toLowerCase()).toBe("basil");
-  expect(result.todayHarvests.find((h) => h.unit === "bunches")).toEqual({
-    cropName: "Carrot",
-    quantity: 2,
-    unit: "bunches",
-  });
   expect(result.weeklyYield).toEqual([
     { quantity: 2, unit: "bunches" },
     { quantity: 0.8, unit: "kg" },
   ]);
 });
-it("changes today and the Sunday boundary by viewer zone without shifting harvest calendar dates", async () => {
+
+it("changes the Sunday boundary by viewer zone without shifting harvest calendar dates", async () => {
   const caller = await fixtures.user(),
     own = await personal(caller);
   const p = await harvestPlanting(caller, own.id);
@@ -232,13 +389,12 @@ it("changes today and the Sunday boundary by viewer zone without shifting harves
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-01-04T03:00:00Z"));
   const west = await getDashboardSummary(caller, "America/New_York");
-  expect(west.todayHarvests).toEqual([{ cropName: "Basil", quantity: 1, unit: "kg" }]);
   expect(west.weeklyYield).toEqual([{ quantity: 1, unit: "kg" }]);
   const east = await getDashboardSummary(caller, "Pacific/Kiritimati");
-  expect(east.todayHarvests).toEqual([{ cropName: "Basil", quantity: 2, unit: "kg" }]);
   expect(east.weeklyYield).toEqual([{ quantity: 2, unit: "kg" }]);
 });
-it("converts weights without combining distinct custom/count units, and returns empty cards outside the week", async () => {
+
+it("converts weights without combining distinct custom/count units, and is empty outside the week", async () => {
   const caller = await fixtures.user(),
     own = await personal(caller);
   const p = await harvestPlanting(caller, own.id);
@@ -258,8 +414,8 @@ it("converts weights without combining distinct custom/count units, and returns 
     ]),
   );
   vi.setSystemTime(new Date("2026-01-11T18:00:00Z"));
-  expect(await getDashboardSummary(caller, "UTC")).toMatchObject({
-    todayHarvests: [],
-    weeklyYield: [],
-  });
+  const later = await getDashboardSummary(caller, "UTC");
+  expect(later.weeklyYield).toEqual([]);
+  // The latest harvest stays, so the app can say nothing was harvested this week.
+  expect(later.latestHarvest).toMatchObject({ harvestedOn: "2026-01-07" });
 });

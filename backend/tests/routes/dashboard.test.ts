@@ -36,11 +36,32 @@ it("forwards unexpected failures to the error handler", async () => {
   expect(result.body).toEqual({ error: "Internal server error" });
 });
 
-it("passes a validated time zone and returns populated harvest cards unchanged", async () => {
+it("passes a validated time zone and returns populated cards unchanged", async () => {
   const summary = {
     gardenCount: 1,
-    todayHarvests: [{ cropName: "Basil", quantity: 0.3, unit: "kg" }],
+    latestHarvest: {
+      id: "h-1",
+      plantingId: "p-1",
+      cropName: "Basil",
+      variety: null,
+      quantity: 0.3,
+      unit: "kg",
+      harvestedOn: "2026-01-07",
+      gardenName: "Back yard",
+      bedName: "Bed A",
+    },
     weeklyYield: [{ quantity: 0.8, unit: "kg" }],
+    organizationCount: 2,
+    community: {
+      id: "org-1",
+      name: "Garden Club",
+      roleName: "Contributor",
+      isOwner: false,
+      memberCount: 3,
+      workGardenCount: 2,
+      viewOnlyGardenCount: 1,
+      lastActivity: { kind: "harvest", cropName: "Kale", at: "2026-01-06T09:00:00.000+00:00" },
+    },
   };
   mocks.dashboard.mockResolvedValue(summary);
   const result = await request(app)

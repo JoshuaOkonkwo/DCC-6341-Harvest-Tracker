@@ -3,8 +3,10 @@ import { router } from "expo-router";
 import { StatisticsScreen } from "./statistics-screen";
 import { getStatistics, listStatisticsChoices, type StatisticsChart } from "./api";
 jest.mock("./api", () => ({ getStatistics: jest.fn(), listStatisticsChoices: jest.fn() }));
+let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
+  useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: () => void) => {
     const React = jest.requireActual("react");
     React.useEffect(effect, [effect]);
@@ -35,6 +37,7 @@ const dataset: StatisticsChart = {
 };
 beforeEach(() => {
   jest.clearAllMocks();
+  mockParams = {};
   jest.mocked(listStatisticsChoices).mockImplementation(async (kind) => ({
     items:
       kind === "gardens"
@@ -233,4 +236,20 @@ it("shows excluded count-only harvests with a recording action and no graph", as
   expect(screen.getByText(/2 harvests were recorded without a supported weight unit/)).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Record a harvest" }));
   expect(router.push).toHaveBeenCalledWith("/plantings/plant/harvests/new");
+});
+
+it("opens on the range Home asks for, showing the harvests over exactly those days", async () => {
+  mockParams = { from: "2026-01-11", to: "2026-01-15", at: "1" };
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  expect(screen.getByText("2026-01-11 to 2026-01-15")).toBeTruthy();
+  const [kind, filters] = jest.mocked(getStatistics).mock.calls.at(-1)!;
+  expect(kind).toBe("harvests");
+  expect(filters).toMatchObject({ from: "2026-01-11", to: "2026-01-15" });
+});
+it("ignores a range that isn't valid", async () => {
+  mockParams = { from: "2026-01-15", to: "2026-01-11", at: "1" };
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  expect(screen.queryByText("2026-01-15 to 2026-01-11")).toBeNull();
 });

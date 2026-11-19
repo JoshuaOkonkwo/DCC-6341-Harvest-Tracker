@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet } from "react-native";
+import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 
 import { Palette } from "@/constants/palette";
 
@@ -8,19 +8,21 @@ type LinkCardProps = {
   label: string;
   onPress: () => void;
   testID?: string;
+  // Layout around the card, such as flex in a row of cards.
+  style?: StyleProp<ViewStyle>;
   children: ReactNode;
 };
 
 // A card that opens something when pressed. It looks like the everyday card in ui-spec.md,
 // section 4, with a subtle press state.
-export function LinkCard({ label, onPress, testID, children }: LinkCardProps) {
+export function LinkCard({ label, onPress, testID, style, children }: LinkCardProps) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
       testID={testID}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.card, style, pressed && styles.pressed]}
     >
       {children}
     </Pressable>

@@ -1,1 +1,7 @@
-export type { DashboardSummary, HarvestTotal, YieldTotal } from "../../../shared/dashboard.js";
+export type {
+  DashboardOrganization,
+  DashboardSummary,
+  LatestHarvest,
+  OrganizationActivity,
+  YieldTotal,
+} from "../../../shared/dashboard.js";

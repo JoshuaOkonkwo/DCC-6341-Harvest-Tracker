@@ -116,7 +116,7 @@ Use the primary button for the main task on a screen; keep secondary actions qui
 | Everyday card  | White, 16 px radius, 16 px padding, 12–14 px icon-to-text gap, optional `#DDE8DF` border and soft shadow | Everyday information (garden snapshot)    |
 | Feature card   | Deep green, 24 px radius, white headings, soft-green supporting text, subtle ambient circles          | A focus area                              |
 | Class card     | The class's colour, 16 px radius, white name and student count, a white role badge                   | A class in a list                         |
-| Community card | Deep green, 16 px radius, organization name plus membership context ("48 members · 6 gardens")       | The current organization                  |
+| Community card | Organization name, the person's role badge, member count, the gardens they can work in or only view, and what they last recorded there | The organization most recently active in |
 
 ### Tab bar
 

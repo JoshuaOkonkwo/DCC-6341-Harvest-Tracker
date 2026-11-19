@@ -164,6 +164,24 @@ export async function findVisibleGardenIdsOfOwner(
   return rows.map((row) => row.id);
 }
 
+// Every garden of the organizations the user is an active member of, with the role they act as on
+// each (null for no access) and whether they own its organization. What that role lets them do is
+// the caller's to work out, from the role's capabilities.
+export async function listOrganizationGardenRoles(executor: Executor, userId: string) {
+  return executor
+    .select({
+      gardenId: garden.id,
+      organizationId: organizationMembership.organizationId,
+      roleId: heldRoleId,
+      isOrganizationOwner: sql<boolean>`${organization.ownerUserId} = ${userId}`,
+    })
+    .from(garden)
+    .innerJoin(organization, eq(organization.id, garden.organizationId))
+    .innerJoin(organizationMembership, isActiveMembershipOf(userId))
+    .leftJoin(gardenPermission, isOverrideOfMembership)
+    .leftJoin(gardenRoleOverride, isOverrideOfRole);
+}
+
 // The gardens a user can see: their own personal gardens, and organization gardens where their role
 // (or their override for that garden) has the view capability. Newest first. For an organization
 // garden, roleId is the role the user holds on it; for a personal garden it is null. Given an

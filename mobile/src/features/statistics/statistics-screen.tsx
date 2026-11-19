@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DateField } from "@/components/ui/date-field";
@@ -47,6 +47,21 @@ export function StatisticsScreen() {
   const [custom, setCustom] = useState(false);
   const [draft, setDraft] = useState(period);
   const [dateError, setDateError] = useState<string | null>(null);
+  // Home's yield card opens this tab on a range of days, such as this week, with `at` making each
+  // tap a new request. A valid range shows the harvests over exactly those days.
+  const params = useLocalSearchParams<{ from?: string; to?: string; at?: string }>();
+  const requested = params.from && params.to ? `${params.from}/${params.to}/${params.at}` : null;
+  const [shown, setShown] = useState<string | null>(null);
+  if (requested !== null && requested !== shown) {
+    setShown(requested);
+    if (!rangeError(params.from!, params.to!)) {
+      const range = { from: params.from!, to: params.to!, preset: "custom" };
+      setKind("harvests");
+      setPeriod(range);
+      setDraft(range);
+      setDateError(null);
+    }
+  }
   const gardenId = garden[0]?.id;
   const gardensLoad = useCallback(
     (signal: AbortSignal) => listStatisticsChoices("gardens", { limit: 1 }, signal),

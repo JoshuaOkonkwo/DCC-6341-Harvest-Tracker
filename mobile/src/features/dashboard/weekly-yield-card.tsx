@@ -1,17 +1,25 @@
 import { StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@react-native-vector-icons/ionicons";
 
-import { Card } from "@/components/ui/card";
+import { LinkCard } from "@/components/ui/link-card";
 import { formatHarvestQuantity } from "./format";
 import type { YieldTotal } from "./types";
 
 type Props = {
   totals: YieldTotal[];
+  // Opens Statistics on this week's harvests.
+  onPress: () => void;
 };
 
-export function WeeklyYieldCard({ totals }: Props) {
+// This week's yield, Sunday to today. Shown only to someone who has harvested before, so an empty
+// week is worth saying.
+export function WeeklyYieldCard({ totals, onPress }: Props) {
   return (
-    <Card style={styles.card}>
+    <LinkCard
+      label="This week's yield. Open it in Statistics"
+      onPress={onPress}
+      style={styles.card}
+    >
       <View style={styles.header}>
         <View style={styles.icon}>
           <Ionicons name="bar-chart-outline" size={18} color="#79571D" />
@@ -25,17 +33,17 @@ export function WeeklyYieldCard({ totals }: Props) {
       </Text>
 
       {totals.length === 0 ? (
-        <Text style={styles.empty}>No yield logged this week.</Text>
+        <Text style={styles.empty}>Nothing harvested yet this week.</Text>
       ) : (
         totals.map((total) => (
           <View key={total.unit} style={styles.total}>
             <Text style={styles.quantity}>{formatHarvestQuantity(total.quantity)}</Text>
 
-            <Text style={styles.description}>{total.unit} yield</Text>
+            <Text style={styles.description}>{total.unit}</Text>
           </View>
         ))
       )}
-    </Card>
+    </LinkCard>
   );
 }
 
