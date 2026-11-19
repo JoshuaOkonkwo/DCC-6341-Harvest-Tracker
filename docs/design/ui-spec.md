@@ -120,7 +120,7 @@ Use the primary button for the main task on a screen; keep secondary actions qui
 
 ### Tab bar
 
-- White, 78 px high, green top divider.
+- The page's background colour, solid on every page, with no line on top. Before iOS 26 it would otherwise turn see-through at the end of a page; on iOS 26 and later the system draws its own floating glass bar.
 - Selected item: `#DCEEDB` pill, dark-green icon, bold label. Inactive items: `#91A198`.
 - **Personal tabs:** Home, Gardens, Statistics, Organizations, Profile.
 

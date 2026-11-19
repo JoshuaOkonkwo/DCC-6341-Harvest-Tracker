@@ -78,6 +78,8 @@ export default function DashboardScreen({
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
       <ScrollView
+        // Room at the bottom for the tab bar, so the last card scrolls clear of it.
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[styles.content, hasNothing && styles.emptyContent]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#397658" />
