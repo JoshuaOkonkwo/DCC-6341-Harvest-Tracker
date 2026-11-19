@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -408,6 +408,7 @@ function ChartCard({
                       ? "Record another measurement to see a trend."
                       : `Change in this period: ${formatChartValue(s.change)} ${chart.unit}`}
                   </Text>
+                  <PlantingLinks plantingId={s.id} name={s.label} chart={chart} />
                 </View>
               ))
             ) : (
@@ -417,6 +418,13 @@ function ChartCard({
                   {formatChartValue(chart.total)} {chart.unit}
                 </Text>
                 <Text style={styles.copy}>{chart.recordCount} harvest records</Text>
+                {selected.length === 1 ? (
+                  <PlantingLinks
+                    plantingId={selected[0]!}
+                    name={planting ? optionName(planting) : undefined}
+                    chart={chart}
+                  />
+                ) : null}
               </View>
             )}
           </>
@@ -430,7 +438,7 @@ function ChartCard({
                 ? "Try another time range, measurement, or unit, or record your first measurement."
                 : "Try another time range, or record a harvest in g, kg, oz, or lb."}
             </Text>
-            {selected.length === 1 ? (
+            {selected.length === 1 && canRecord(chart, selected[0]!) ? (
               <Button
                 label={growth ? "Record an observation" : "Record a harvest"}
                 onPress={() =>
@@ -457,7 +465,77 @@ function ChartCard({
     </>
   );
 }
+// Whether the caller may record this chart's kind of record on a planting. The server says, per
+// planting asked for, because Statistics include organization gardens they can only view.
+function canRecord(chart: StatisticsChart, plantingId: string) {
+  const rights = chart.plantings.find((p) => p.id === plantingId);
+  return chart.kind === "growth" ? !!rights?.canAddObservation : !!rights?.canAddHarvest;
+}
+
+// Quiet shortcuts under a planting's figures: open it, and record the next harvest or observation
+// where the caller may. Small text links, because the chart is what the page is for.
+function PlantingLinks({
+  plantingId,
+  name,
+  chart,
+}: {
+  plantingId: string;
+  name?: string;
+  chart: StatisticsChart;
+}) {
+  const growth = chart.kind === "growth";
+  return (
+    <View style={styles.links}>
+      <TextLink
+        label="Open planting"
+        accessibilityLabel={name ? `Open ${name}` : undefined}
+        onPress={() => router.push(`/plantings/${plantingId}`)}
+      />
+      {canRecord(chart, plantingId) ? (
+        <TextLink
+          label={growth ? "Add an observation" : "Record a harvest"}
+          accessibilityLabel={
+            name ? `${growth ? "Add an observation to" : "Record a harvest of"} ${name}` : undefined
+          }
+          onPress={() =>
+            router.push(
+              growth
+                ? `/plantings/${plantingId}/observations/new`
+                : `/plantings/${plantingId}/harvests/new`,
+            )
+          }
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function TextLink({
+  label,
+  accessibilityLabel,
+  onPress,
+}: {
+  label: string;
+  accessibilityLabel?: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.link, pressed && styles.linkPressed]}
+    >
+      <Text style={styles.linkText}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  links: { flexDirection: "row", flexWrap: "wrap", columnGap: 20 },
+  link: { minHeight: 44, justifyContent: "center" },
+  linkPressed: { opacity: 0.6 },
+  linkText: { color: Palette.actionGreen, fontSize: 14, fontWeight: "600" },
   title: { fontSize: 18, fontWeight: "700", color: Palette.forest },
   plantingName: { fontSize: 15, fontWeight: "600", color: Palette.forest },
   settings: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

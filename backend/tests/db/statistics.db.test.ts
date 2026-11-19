@@ -438,3 +438,30 @@ it("converts g, kg, oz and lb into the planting's most frequent recorded weight 
   expect(result.excludedCount).toBe(1);
   expect([...result.units].sort()).toEqual(["g", "kg", "lb", "oz"]);
 });
+
+it("says, for each charted planting, whether the caller may record harvests and observations", async () => {
+  const own = await setup();
+  const owner = await fixtures.user();
+  const org = await fixtures.organizationWithManager(owner);
+  const school = await fixtures.organizationGarden(org.organization.id, owner);
+  const schoolPlant = await setup(owner, "Basil", school.id);
+  const viewer = await fixtures.user();
+  await fixtures.member(org.organization.id, viewer, "Viewer");
+  const contributor = await fixtures.user();
+  await fixtures.member(org.organization.id, contributor, "Contributor");
+
+  const rights = async (userId: string, plantingId: string) =>
+    (await getStatistics(userId, "harvests", { ...range, plantingIds: [plantingId] })).plantings;
+
+  expect(await rights(own.userId, own.plantingId)).toEqual([
+    { id: own.plantingId, canAddHarvest: true, canAddObservation: true },
+  ]);
+  expect(await rights(viewer, schoolPlant.plantingId)).toEqual([
+    { id: schoolPlant.plantingId, canAddHarvest: false, canAddObservation: false },
+  ]);
+  expect(await rights(contributor, schoolPlant.plantingId)).toEqual([
+    { id: schoolPlant.plantingId, canAddHarvest: true, canAddObservation: true },
+  ]);
+  // Without plantings asked for by id, there's nothing to say.
+  expect((await getStatistics(own.userId, "harvests", range)).plantings).toEqual([]);
+});

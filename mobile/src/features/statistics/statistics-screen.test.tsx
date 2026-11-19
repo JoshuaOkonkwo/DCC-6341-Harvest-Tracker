@@ -35,10 +35,16 @@ const dataset: StatisticsChart = {
   total: "2",
   recordCount: 1,
   excludedCount: 0,
+  plantings: [],
 };
+// What the caller may record on the plantings a test asks about. Tests change it.
+let mockRights = { canAddHarvest: true, canAddObservation: true };
+const rightsFor = (plantingIds?: string) =>
+  (plantingIds?.split(",") ?? []).map((id) => ({ id, ...mockRights }));
 beforeEach(() => {
   jest.clearAllMocks();
   mockParams = {};
+  mockRights = { canAddHarvest: true, canAddObservation: true };
   jest.mocked(listStatisticsChoices).mockImplementation(async (kind) => ({
     items:
       kind === "gardens"
@@ -50,10 +56,16 @@ beforeEach(() => {
   }));
   jest.mocked(getStatistics).mockImplementation(async (kind, filters) =>
     kind === "harvests"
-      ? { ...dataset, filters, unit: filters.unit ?? "kg" }
+      ? {
+          ...dataset,
+          filters,
+          unit: filters.unit ?? "kg",
+          plantings: rightsFor(filters.plantingIds),
+        }
       : {
           ...dataset,
           kind,
+          plantings: rightsFor(filters.plantingIds),
           filters,
           metric: "height",
           unit: "cm",
@@ -239,6 +251,7 @@ it("shows excluded count-only harvests with a recording action and no graph", as
     series: [],
     recordCount: 0,
     excludedCount: 2,
+    plantings: rightsFor(filters.plantingIds),
   }));
   await render(<StatisticsScreen />);
   await waitFor(() => expect(screen.getByText("No harvest weights in this range")).toBeTruthy());
@@ -262,4 +275,43 @@ it("ignores a range that isn't valid", async () => {
   await render(<StatisticsScreen />);
   await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
   expect(screen.queryByText(formatRange("2026-01-15", "2026-01-11"))).toBeNull();
+});
+
+it("offers quiet shortcuts to the charted planting: open it, and record the next harvest", async () => {
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Record a harvest of Basil / Bed A" }));
+  expect(router.push).toHaveBeenCalledWith("/plantings/plant/harvests/new");
+  await fireEvent.press(screen.getByRole("button", { name: "Open Basil / Bed A" }));
+  expect(router.push).toHaveBeenCalledWith("/plantings/plant");
+});
+it("offers to add an observation to each planting on the growth chart", async () => {
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await fireEvent.press(screen.getByRole("radio", { name: "Growth" }));
+  await waitFor(() => expect(screen.getByText("Growth over time")).toBeTruthy());
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Add an observation to Basil / Bed A" }),
+  );
+  expect(router.push).toHaveBeenCalledWith("/plantings/plant/observations/new");
+});
+it("only offers to record where the caller may, such as not to a Viewer", async () => {
+  mockRights = { canAddHarvest: false, canAddObservation: false };
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  expect(screen.getByRole("button", { name: "Open Basil / Bed A" })).toBeTruthy();
+  expect(screen.queryByText("Record a harvest")).toBeNull();
+});
+it("hides the empty chart's record button from someone who can't record", async () => {
+  mockRights = { canAddHarvest: false, canAddObservation: false };
+  jest.mocked(getStatistics).mockImplementation(async (_kind, filters) => ({
+    ...dataset,
+    filters,
+    recordCount: 0,
+    total: "0",
+    plantings: rightsFor(filters.plantingIds),
+  }));
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("No harvest weights in this range")).toBeTruthy());
+  expect(screen.queryByRole("button", { name: "Record a harvest" })).toBeNull();
 });

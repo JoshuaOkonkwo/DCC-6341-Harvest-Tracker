@@ -949,9 +949,15 @@ The shared response contract is `shared/statistics.d.ts`:
   metrics: [{ id, label }], units: string[],
   series: [{ id, label, points: [{ date, endDate, value, cumulative?, count,
     observedAt?, observationId? }], latest: string | null, change: string | null }],
-  total: string, recordCount: number, excludedCount: number
+  total: string, recordCount: number, excludedCount: number,
+  plantings: [{ id, canAddHarvest: boolean, canAddObservation: boolean }]
 }
 ```
+
+`plantings` has one entry for each planting asked for in `plantingIds` (empty without it): whether
+the caller's access to its garden has `add_harvest` and `add_observation`, so the app offers to
+record only where it would be allowed. Statistics include organization gardens the caller can only
+view.
 
 `filters` echoes the effective date range, time zone, selection, metric, and unit. Values, cumulative
 quantities, changes and totals are decimal strings. The API performs conversion, subtraction and sums

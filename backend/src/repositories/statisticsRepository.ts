@@ -208,6 +208,23 @@ export async function selectedPlantings(
     .orderBy(desc(owned.plantedAt), asc(owned.id));
 }
 
+// The garden each planting grows in, for working out what the caller may do on it.
+export async function plantingGardens(executor: Executor, plantingIds: string[]) {
+  if (plantingIds.length === 0) return [];
+  return executor
+    .select({
+      plantingId: planting.id,
+      id: garden.id,
+      ownerUserId: garden.ownerUserId,
+      organizationId: garden.organizationId,
+      isPublic: garden.isPublic,
+    })
+    .from(planting)
+    .innerJoin(gardenBed, eq(planting.gardenBedId, gardenBed.id))
+    .innerJoin(garden, eq(gardenBed.gardenId, garden.id))
+    .where(inArray(planting.id, plantingIds));
+}
+
 export async function measurementOptions(
   executor: Executor,
   userId: string,

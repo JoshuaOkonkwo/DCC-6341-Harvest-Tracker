@@ -53,4 +53,11 @@ export type StatisticsChart = {
   total: string;
   recordCount: number;
   excludedCount: number;
+  // For each planting asked for by id: what the caller may record on it.
+  plantings: StatisticsPlantingRights[];
+};
+export type StatisticsPlantingRights = {
+  id: string;
+  canAddHarvest: boolean;
+  canAddObservation: boolean;
 };
