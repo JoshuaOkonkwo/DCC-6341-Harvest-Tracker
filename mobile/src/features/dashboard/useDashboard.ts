@@ -15,7 +15,9 @@ export function useDashboard() {
 
   const controllerRef = useRef<AbortController | null>(null);
 
-  const load = useCallback(async (refresh = false) => {
+  // "pull" shows the pull-to-refresh spinner. "quiet" reloads without it, for returning to the app
+  // and for midnight, so the spinner doesn't drop in when nobody pulled.
+  const load = useCallback(async (kind: "first" | "quiet" | "pull" = "first") => {
     controllerRef.current?.abort();
 
     const controller = new AbortController();
@@ -23,8 +25,8 @@ export function useDashboard() {
 
     setNow(new Date());
     setError(null);
-    setLoading(!refresh);
-    setRefreshing(refresh);
+    setLoading(kind === "first");
+    setRefreshing(kind === "pull");
 
     try {
       const result = await getDashboard(controller.signal);
@@ -54,14 +56,14 @@ export function useDashboard() {
         clearTimeout(timer);
         if (!active) return;
         timer = setTimeout(() => {
-          void load(true);
+          void load("quiet");
           scheduleMidnight();
         }, millisecondsUntilMidnight());
       }
       scheduleMidnight();
       const subscription = AppState.addEventListener("change", (state) => {
         active = state === "active";
-        if (active) void load(true);
+        if (active) void load("quiet");
         scheduleMidnight();
       });
 
@@ -74,7 +76,7 @@ export function useDashboard() {
   );
 
   const refresh = useCallback(() => {
-    void load(true);
+    void load("pull");
   }, [load]);
 
   return {

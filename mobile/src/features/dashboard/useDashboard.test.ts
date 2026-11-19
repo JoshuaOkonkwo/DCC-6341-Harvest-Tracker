@@ -57,6 +57,17 @@ it("clears the timer while backgrounded and refreshes and reschedules on foregro
   await act(async () => jest.advanceTimersByTime(24 * 60 * 60 * 1000 - 3 * 60 * 1000));
   expect(getDashboard).toHaveBeenCalledTimes(3);
 });
+it("shows the pull spinner only for a pull, not for returning to the app", async () => {
+  const { result } = await renderHook(() => useDashboard());
+  jest.mocked(getDashboard).mockReturnValue(new Promise(() => {}));
+
+  await act(async () => onAppState("active"));
+  expect(getDashboard).toHaveBeenCalledTimes(2);
+  expect(result.current.refreshing).toBe(false);
+
+  await act(async () => result.current.refresh());
+  expect(result.current.refreshing).toBe(true);
+});
 it("aborts in-flight requests and removes the timer and subscription on blur/unmount", async () => {
   let signal: AbortSignal | undefined;
   jest.mocked(getDashboard).mockImplementation((s) => {
