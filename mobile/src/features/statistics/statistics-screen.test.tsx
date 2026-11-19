@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { StatisticsScreen } from "./statistics-screen";
 import { getStatistics, listStatisticsChoices, type StatisticsChart } from "./api";
@@ -115,11 +115,31 @@ it("validates custom dates before applying them", async () => {
   await fireEvent.press(screen.getByRole("button", { name: "Apply dates" }));
   expect(screen.getByText("Use valid dates in YYYY-MM-DD format.")).toBeTruthy();
 });
+// The page's pull-to-refresh control, read off its scroll view: the test renderer draws the
+// control itself without its props.
+function pullControl() {
+  let node = screen.getByText("Cumulative yield").parent;
+  while (node && !("refreshControl" in node.props)) node = node.parent;
+  return node!.props.refreshControl.props as { refreshing: boolean; onRefresh: () => void };
+}
+it("has no refresh button, and pulling down loads the charts again with the spinner", async () => {
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  expect(screen.queryByRole("button", { name: "Refresh statistics" })).toBeNull();
+  const calls = jest.mocked(getStatistics).mock.calls.length;
+  let finish!: (chart: StatisticsChart) => void;
+  jest.mocked(getStatistics).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  await act(async () => pullControl().onRefresh());
+  expect(jest.mocked(getStatistics).mock.calls.length).toBe(calls + 1);
+  expect(pullControl().refreshing).toBe(true);
+  await act(async () => finish(dataset));
+  await waitFor(() => expect(pullControl().refreshing).toBe(false));
+});
 it("retains data with retry after a same-filter failure", async () => {
   await render(<StatisticsScreen />);
   await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
   jest.mocked(getStatistics).mockRejectedValueOnce(new Error("Offline"));
-  await fireEvent.press(screen.getByRole("button", { name: "Refresh statistics" }));
+  await act(async () => pullControl().onRefresh());
   await waitFor(() => expect(screen.getByText("Offline")).toBeTruthy());
   expect(screen.getByText("Cumulative yield")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Try again" }));

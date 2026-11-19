@@ -127,21 +127,12 @@ export function StatisticsScreen() {
     setUnits({});
     setMetric(undefined);
   }
-  const header = (
-    <PageHeader
-      title="Statistics"
-      action={{
-        label: "Refresh",
-        accessibilityLabel: "Refresh statistics",
-        onPress: () => {
-          gardens.refresh();
-          crops.refresh();
-          defaults.refresh();
-          chart.refresh();
-        },
-      }}
-    />
-  );
+  const header = <PageHeader title="Statistics" />;
+  // Pulling the page down refreshes everything on it.
+  const pullable = [gardens, crops, defaults, chart].map((resource) => ({
+    refresh: resource.pull,
+    refreshing: resource.refreshing,
+  }));
   if (!gardens.data)
     return (
       <Screen header={header}>
@@ -154,7 +145,7 @@ export function StatisticsScreen() {
     );
   if (!gardens.data.items.length)
     return (
-      <Screen header={header}>
+      <Screen header={header} refresh={pullable}>
         <Card>
           <Text style={styles.title}>Your garden story starts here</Text>
           <Text style={styles.copy}>
@@ -170,7 +161,7 @@ export function StatisticsScreen() {
       ? !!cropKey && !selected.length
       : !selected.length && !defaults.data?.items.length;
   return (
-    <Screen header={header}>
+    <Screen header={header} refresh={pullable}>
       <Text style={styles.subtitle}>A closer look at your personal gardens</Text>
       <OptionPicker
         label="View"

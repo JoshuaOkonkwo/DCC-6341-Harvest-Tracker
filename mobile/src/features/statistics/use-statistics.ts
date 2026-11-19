@@ -15,6 +15,8 @@ export function useStatisticsResource<T>(
     loading: boolean;
   } | null>(null);
   const [revision, setRevision] = useState(0);
+  // The revision a pull down asked for, so the pull spinner shows only until that answer arrives.
+  const [pulledRevision, setPulledRevision] = useState<number>();
   useFocusEffect(
     useCallback(() => {
       void revision;
@@ -43,7 +45,12 @@ export function useStatisticsResource<T>(
     }, [key, request, enabled, revision]),
   );
   const refresh = () => setRevision((value) => value + 1);
-  return result?.key === key
-    ? { ...result, refresh }
-    : { data: null, error: null, loading: enabled, refresh };
+  // refresh() for pulling down to refresh: what `pull` and `refreshing` are for.
+  const pull = () => {
+    setPulledRevision(revision + 1);
+    setRevision(revision + 1);
+  };
+  const current = result?.key === key ? result : { data: null, error: null, loading: enabled };
+  const refreshing = current.loading && pulledRevision === revision;
+  return { ...current, refresh, pull, refreshing };
 }
