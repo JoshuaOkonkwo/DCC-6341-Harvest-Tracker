@@ -72,7 +72,7 @@ export function OrganizationsScreen() {
   }
 
   return (
-    <Screen header={header}>
+    <Screen header={header} refresh={[organizations]}>
       {flash.message ? <SuccessNote message={flash.message} /> : null}
       {/* A refresh that failed. The organizations below are from before it. */}
       {organizations.error ? (

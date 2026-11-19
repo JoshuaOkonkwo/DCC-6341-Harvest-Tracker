@@ -116,13 +116,22 @@ Use the primary button for the main task on a screen; keep secondary actions qui
 | Everyday card  | White, 16 px radius, 16 px padding, 12–14 px icon-to-text gap, optional `#DDE8DF` border and soft shadow | Everyday information (garden snapshot)    |
 | Feature card   | Deep green, 24 px radius, white headings, soft-green supporting text, subtle ambient circles          | A focus area                              |
 | Class card     | The class's colour, 16 px radius, white name and student count, a white role badge                   | A class in a list                         |
-| Community card | Deep green, 16 px radius, organization name plus membership context ("48 members · 6 gardens")       | The current organization                  |
+| Community card | Organization name, the person's role badge, member count, the gardens they can work in or only view, and what they last recorded there | The organization most recently active in |
 
 ### Tab bar
 
-- White, 78 px high, green top divider.
+- The page's background colour, solid on every page, with no line on top. Before iOS 26 it would otherwise turn see-through at the end of a page; on iOS 26 and later the system draws its own floating glass bar.
 - Selected item: `#DCEEDB` pill, dark-green icon, bold label. Inactive items: `#91A198`.
 - **Personal tabs:** Home, Gardens, Statistics, Organizations, Profile.
+
+### Headers and refreshing
+
+- **Headers:** a forest-green title, an action-green back arrow with no label beside it, and no line
+  underneath (`headerOptions` in `components/ui/screen-header.tsx`).
+- **Pull to refresh:** pages that show records (lists, and garden, bed, planting, organization, and
+  class pages) refresh when pulled down, with the platform's own spinner in action green, the
+  colour of the loading spinner. Forms and in-page editing don't, so a pull can't discard what
+  someone typed. Coming back to a page still refreshes it silently.
 
 ### Class colours
 

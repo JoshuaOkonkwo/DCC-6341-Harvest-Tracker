@@ -9,28 +9,35 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { Card } from "@/components/ui/card";
+
 import { useDashboard } from "./useDashboard";
-import { DashboardHeader } from "./dashboard-header";
-import { FocusCard } from "./focus-card";
-import { HarvestSummaryCard } from "./harvest-summary-card";
+import { LatestHarvestCard } from "./latest-harvest-card";
 import { WeeklyYieldCard } from "./weekly-yield-card";
 import { GardenSnapshotCard } from "./garden-snapshot-card";
 import { CommunityCard } from "./community-card";
+import { thisWeek } from "./format";
 
 type Props = {
   onCreateGarden: () => void;
   onOpenGarden: (gardenId: string) => void;
   onOpenCommunity: (communityId: string) => void;
-  onOpenProfile: () => void;
+  onOpenOrganizations: () => void;
   onOpenInsights: () => void;
+  // The planting a harvest belongs to, which lists its harvests.
+  onOpenPlanting: (plantingId: string) => void;
+  // Statistics on the harvests of these days, YYYY-MM-DD.
+  onOpenYield: (range: { from: string; to: string }) => void;
 };
 
 export default function DashboardScreen({
   onCreateGarden,
   onOpenGarden,
   onOpenCommunity,
-  onOpenProfile,
+  onOpenOrganizations,
   onOpenInsights,
+  onOpenPlanting,
+  onOpenYield,
 }: Props) {
   const { data, loading, refreshing, error, now, refresh } = useDashboard();
 
@@ -63,11 +70,17 @@ export default function DashboardScreen({
   }
 
   const hasGarden = data.gardenCount > 0;
+  // Someone with neither a garden nor an organization only has getting started to look at.
+  const hasNothing = !hasGarden && !data.community;
+  const latestHarvest = data.latestHarvest;
+  const community = data.community;
 
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
       <ScrollView
-        contentContainerStyle={[styles.content, !hasGarden && styles.emptyContent]}
+        // Room at the bottom for the tab bar, so the last card scrolls clear of it.
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[styles.content, hasNothing && styles.emptyContent]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#397658" />
         }
@@ -87,7 +100,7 @@ export default function DashboardScreen({
           </View>
         )}
 
-        {!hasGarden ? (
+        {hasNothing ? (
           <View style={styles.empty}>
             <Text accessibilityRole="header" style={styles.emptyTitle}>
               Start your first garden today
@@ -103,46 +116,87 @@ export default function DashboardScreen({
           </View>
         ) : (
           <>
-            <DashboardHeader
-              firstName={data.profile.firstName}
-              lastName={data.profile.lastName}
-              now={now}
-              onProfile={onOpenProfile}
-            />
+            {/* Only for someone who has harvested: a new gardener has nothing to see here. */}
+            {latestHarvest ? (
+              <View>
+                <View style={styles.sectionHeader}>
+                  <Text accessibilityRole="header" style={styles.heading}>
+                    Harvests
+                  </Text>
 
-            <FocusCard />
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={onOpenInsights}
+                    style={styles.retry}
+                  >
+                    <Text style={styles.link}>View insights</Text>
+                  </Pressable>
+                </View>
 
-            <View>
-              <View style={styles.sectionHeader}>
-                <Text accessibilityRole="header" style={styles.heading}>
-                  Today at a glance
-                </Text>
-
-                <Pressable accessibilityRole="button" onPress={onOpenInsights} style={styles.retry}>
-                  <Text style={styles.link}>View insights</Text>
-                </Pressable>
+                <View style={styles.metrics}>
+                  <LatestHarvestCard
+                    harvest={latestHarvest}
+                    now={now}
+                    onPress={() => onOpenPlanting(latestHarvest.plantingId)}
+                  />
+                  <WeeklyYieldCard
+                    totals={data.weeklyYield}
+                    onPress={() => onOpenYield(thisWeek(now))}
+                  />
+                </View>
               </View>
+            ) : null}
 
-              <View style={styles.metrics}>
-                <HarvestSummaryCard harvests={data.todayHarvests} />
-                <WeeklyYieldCard totals={data.weeklyYield} />
-              </View>
-            </View>
-
-            {data.gardenSnapshot && (
+            {data.gardenSnapshot ? (
               <GardenSnapshotCard
                 garden={data.gardenSnapshot}
                 gardenCount={data.gardenCount}
                 onPress={() => onOpenGarden(data.gardenSnapshot!.id)}
               />
+            ) : (
+              <Card style={styles.start}>
+                <Text accessibilityRole="header" style={styles.startTitle}>
+                  Start a garden of your own
+                </Text>
+                <Text style={styles.startText}>
+                  Track your own plants and harvests alongside your organization’s.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={onCreateGarden}
+                  style={[styles.button, styles.startButton]}
+                >
+                  <Text style={styles.buttonText}>Create a garden</Text>
+                </Pressable>
+              </Card>
             )}
 
-            {data.community && (
-              <CommunityCard
-                community={data.community}
-                onPress={() => onOpenCommunity(data.community!.id)}
-              />
-            )}
+            {community ? (
+              <View>
+                <View style={styles.sectionHeader}>
+                  <Text accessibilityRole="header" style={styles.heading}>
+                    {data.organizationCount === 1 ? "Your organization" : "Organizations"}
+                  </Text>
+
+                  {data.organizationCount > 1 ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`See all ${data.organizationCount} organizations`}
+                      onPress={onOpenOrganizations}
+                      style={styles.retry}
+                    >
+                      <Text style={styles.link}>See all {data.organizationCount}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                <CommunityCard
+                  community={community}
+                  now={now}
+                  onPress={() => onOpenCommunity(community.id)}
+                />
+              </View>
+            ) : null}
           </>
         )}
       </ScrollView>
@@ -229,6 +283,23 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     alignItems: "stretch",
     gap: 12,
+  },
+  start: {
+    gap: 8,
+  },
+  startTitle: {
+    color: "#173C2C",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  startText: {
+    color: "#637C6E",
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  startButton: {
+    alignSelf: "flex-start",
+    marginTop: 4,
   },
   link: {
     color: "#397658",

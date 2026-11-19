@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { ThemedText } from "@/components/themed-text";
+import { headerOptions } from "@/components/ui/screen-header";
 import { ToastHost } from "@/components/ui/toast";
 
 function RootNavigator() {
@@ -59,7 +60,7 @@ function RootNavigator() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ ...headerOptions, headerShown: false }}>
       {/* Signed-out users. Signing in leaves the user on one of these screens, so send them to
           the page a link was opening, or to Home: no signed-in screen lives at "/", and the default
           fallback would show Unmatched Route. Going straight there means Home never flashes first. */}

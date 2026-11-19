@@ -11,21 +11,41 @@ beforeEach(() => {
       profile: { firstName: "Maya", lastName: "Chen" },
       gardenCount: 1,
       gardenSnapshot: { id: "garden-42", name: "Back yard", plantCount: 1 },
-      community: { id: "org-17", name: "Garden Club", memberCount: 2, gardenCount: 1 },
-      todayHarvests: [],
-      weeklyYield: [],
+      latestHarvest: {
+        id: "harvest-5",
+        plantingId: "planting-8",
+        cropName: "Basil",
+        variety: null,
+        quantity: 1,
+        unit: "kg",
+        harvestedOn: "2026-01-14",
+        gardenName: "Back yard",
+        bedName: "Bed A",
+      },
+      weeklyYield: [{ quantity: 1, unit: "kg" }],
+      organizationCount: 2,
+      community: {
+        id: "org-17",
+        name: "Garden Club",
+        roleName: "Viewer",
+        isOwner: false,
+        memberCount: 2,
+        workGardenCount: 0,
+        viewOnlyGardenCount: 1,
+        lastActivity: null,
+      },
     },
     loading: false,
     refreshing: false,
     error: null,
-    now: new Date(),
+    now: new Date(2026, 0, 15, 9),
     refresh: jest.fn(),
   });
 });
 it.each([
   ["Open Back yard", "/gardens/garden-42"],
-  ["Open Garden Club community", "/organizations/org-17"],
-  ["Open profile", "/profile"],
+  ["Open Garden Club", "/organizations/org-17"],
+  ["See all 2 organizations", "/organizations"],
   ["View insights", "/statistics"],
 ])("navigates %s to %s", async (label, destination) => {
   await render(<HomeScreen />);
@@ -33,11 +53,32 @@ it.each([
   expect(router.push).toHaveBeenCalledTimes(1);
   expect(router.push).toHaveBeenCalledWith(destination);
 });
+it("opens the latest harvest's planting", async () => {
+  await render(<HomeScreen />);
+  await fireEvent.press(screen.getByRole("button", { name: /^Latest harvest/ }));
+  expect(router.push).toHaveBeenCalledWith("/plantings/planting-8");
+});
+it("opens Statistics on this week, as a new request each time", async () => {
+  await render(<HomeScreen />);
+  await fireEvent.press(screen.getByRole("button", { name: /yield/ }));
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/statistics",
+    params: { from: "2026-01-11", to: "2026-01-15", at: expect.any(String) },
+  });
+});
 it("navigates the first-garden action to creation", async () => {
   const state = jest.mocked(useDashboard).getMockImplementation()!();
   jest.mocked(useDashboard).mockReturnValue({
     ...state,
-    data: { ...state.data!, gardenCount: 0, gardenSnapshot: null, community: null },
+    data: {
+      ...state.data!,
+      gardenCount: 0,
+      gardenSnapshot: null,
+      latestHarvest: null,
+      weeklyYield: [],
+      organizationCount: 0,
+      community: null,
+    },
   });
   await render(<HomeScreen />);
   await fireEvent.press(screen.getByRole("button", { name: "Create a garden" }));

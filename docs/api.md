@@ -155,13 +155,32 @@ Example response for a caller with a personal garden and active organization mem
     "name": "Back yard",
     "plantCount": 2
   },
-  "todayHarvests": [{ "cropName": "Basil", "quantity": 0.3, "unit": "kg" }],
+  "latestHarvest": {
+    "id": "0d1f7a52-6f0e-4d7b-9a3e-2c4b8f1e5a90",
+    "plantingId": "5b6c1d2e-3f40-4a5b-8c7d-9e0f1a2b3c4d",
+    "cropName": "Basil",
+    "variety": "Genovese",
+    "quantity": 0.3,
+    "unit": "kg",
+    "harvestedOn": "2026-01-07",
+    "gardenName": "Back yard",
+    "bedName": "Bed A"
+  },
   "weeklyYield": [{ "quantity": 0.8, "unit": "kg" }],
+  "organizationCount": 2,
   "community": {
     "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
     "name": "Garden Club",
+    "roleName": "Contributor",
+    "isOwner": false,
     "memberCount": 3,
-    "gardenCount": 4
+    "workGardenCount": 3,
+    "viewOnlyGardenCount": 1,
+    "lastActivity": {
+      "kind": "harvest",
+      "cropName": "Kale",
+      "at": "2026-01-06T09:15:00.000+00:00"
+    }
   }
 }
 ```
@@ -172,29 +191,33 @@ Example response for a caller with a personal garden and active organization mem
 | `gardenCount` | Number of personal gardens owned by the caller |
 | `gardenSnapshot` | Newest personal garden by `createdAt`, with garden id as the ascending tie-breaker. `null` when there are no personal gardens |
 | `gardenSnapshot.plantCount` | Number of active planting records across the garden's beds. Each record is a crop or batch, so this is an active planting count |
-| `todayHarvests` | Today's recorded harvest quantities from personal gardens, grouped by crop and compatible unit; e.g. `{ "cropName": "Basil", "quantity": 12, "unit": "bunches" }`. Empty when none were recorded today |
+| `latestHarvest` | The most recent harvest in the caller's personal gardens: the latest `harvestedOn` day, then the latest recorded. `harvestedOn` is the calendar day (`YYYY-MM-DD`), and `quantity` and `unit` are as recorded. `null` when there is none |
 | `weeklyYield` | Recorded harvest quantities from Sunday through today inclusive, grouped by compatible unit; e.g. `{ "quantity": 3.8, "unit": "kg" }`. Empty when none were recorded in that range |
-| `community` | One organization where the caller has an `active` membership. Selected by organization name ascending, then id ascending. `null` when none qualifies or the caller has no personal gardens |
+| `organizationCount` | Number of organizations where the caller has an `active` membership |
+| `community` | The organization the caller was most recently active in, as it is for them. `null` without an `active` membership |
+| `community.roleName`, `community.isOwner` | The caller's role there, and whether they own it |
 | `community.memberCount` | Active members only. Invited and removed memberships are excluded |
-| `community.gardenCount` | Total gardens belonging to the selected organization |
+| `community.workGardenCount` | Its gardens where the role the caller acts as has `add_observation`: where they can record. The owner can work in all of them |
+| `community.viewOnlyGardenCount` | Its gardens the caller can view but not record in. Gardens they have no access to aren't counted |
+| `community.lastActivity` | The newest planting, observation, harvest, or growth stage (`kind`) the caller recorded in its gardens, with the planting's crop and when it was recorded (`at`, ISO 8601). `null` when there is none |
 
-The dashboard gate uses personal garden ownership. Organization gardens do not contribute to `gardenCount` or `gardenSnapshot`. The organization summary includes aggregate counts for an active member, without returning organization garden details. Its member count differs from `GET /api/v1/organizations/:organizationId`, which counts invited and active members for member-limit purposes.
+The organization is the one holding the newest planting, observation, harvest, or growth stage the caller recorded, by when it was recorded, counting only gardens they can still view. Without any, it's the one they joined most recently, then by id. Its garden counts follow the [authorization rule](data-model.md#authorization-rule). Its member count differs from `GET /api/v1/organizations/:organizationId`, which counts invited and active members for member-limit purposes.
 
-When the caller has no personal gardens, the endpoint still returns `200` and their profile, with `gardenCount: 0`, `gardenSnapshot: null`, `todayHarvests: []`, `weeklyYield: []`, and `community: null`. The mobile dashboard uses this result to show the first-garden message instead of cards. With a personal garden, the community card is shown only when `community` is non-null.
+The organization fields don't depend on personal gardens: someone in an organization with no personal garden gets `gardenCount: 0`, `gardenSnapshot: null`, `latestHarvest: null`, `weeklyYield: []`, and the organization.
 
-Harvest summaries include all recorded harvests in the caller's personal gardens, including completed plantings and records entered by someone else. They exclude organization gardens and other users' personal gardens. Expected planting yields do not populate actual harvest summaries.
+The harvest fields cover only the caller's personal gardens, including completed plantings and records entered by someone else. They exclude organization gardens and other users' personal gardens. Expected planting yields do not populate them.
 
 The `timeZone` determines the current calendar date and the preceding Sunday (today itself on Sunday). Harvests are calendar dates stored at noon UTC: the stored UTC date is compared to those boundaries without shifting a harvest into another day. Future harvest dates and dates before Sunday are excluded from the weekly total.
 
-Weights (`g`, `kg`, `oz`, `lb`, ignoring case and surrounding whitespace) are converted to kg at read time. Custom/count units stay separate and combine only with an identical trimmed spelling. Crop names are grouped ignoring case and surrounding whitespace, with a deterministic recorded spelling used for display. PostgreSQL sums numeric quantities before they are returned as numbers in the existing response contract; empty groups are omitted rather than returned as zeroes.
+In `weeklyYield`, weights (`g`, `kg`, `oz`, `lb`, ignoring case and surrounding whitespace) are converted to kg at read time. Custom/count units stay separate and combine only with an identical trimmed spelling. PostgreSQL sums numeric quantities before they are returned as numbers in the existing response contract; empty groups are omitted rather than returned as zeroes.
 
-Home refreshes when focused, when returning to the foreground, on manual refresh, and once at the next local midnight while visible. The midnight timeout is rescheduled each day and on foregrounding to handle daylight-saving and device time-zone changes; it is cleared on backgrounding, blur, and unmount. There is no minute polling.
+Home refreshes when focused, when returning to the foreground, when pulled down, and once at the next local midnight while visible. Only pulling down shows the refresh spinner. The midnight timeout is rescheduled each day and on foregrounding to handle daylight-saving and device time-zone changes; it is cleared on backgrounding, blur, and unmount. There is no minute polling.
 
 The service owns one read-only, repeatable-read transaction and passes its executor to the repository to read the profile and summary so the counts and snapshot are consistent. It has no request body or pagination.
 
 Responses follow the global error format.
 
-- `200` returns the dashboard, including an empty dashboard for zero personal gardens.
+- `200` returns the dashboard, including for a caller with no personal gardens or organizations.
 - `400` indicates an invalid `timeZone`.
 - `401` indicates a missing, invalid, or expired access token.
 - `500` indicates an unexpected error, including a missing profile in the current implementation.
@@ -871,25 +894,28 @@ Initial allowed formats: JPEG and PNG for photos and evidence, PDF for classroom
 - **Imports** are previewed with row- and field-level errors before anything is written. They're all-or-nothing: if any row is invalid, nothing is imported and the errors are reported. Rows that duplicate existing records are skipped and reported.
 - **Exports** apply normal access rules and include an explicit date range and units.
 
-## Statistics (personal gardens)
+## Statistics
 
 All five `/api/v1/statistics` endpoints require authentication and return `Cache-Control: no-store`.
-Statistics cover only gardens whose `owner_user_id` is the caller. Organization gardens, other people's
-public gardens, and their records are excluded. Records are included by garden ownership, not by the
-person who recorded them. Explicit garden or planting ids outside this scope return `404`.
+Statistics cover the gardens the caller can see in a list, the same as `GET /api/v1/gardens`: their
+own personal gardens, and organization gardens where their role or override has `view` (or that they
+own the organization of). Other people's public gardens, which are reached only by link, and their
+records are excluded. Records are included by garden, not by the person who recorded them. Explicit
+garden or planting ids outside this scope return `404`.
 
 ### Selector endpoints
 
 | Endpoint | Items |
 | --- | --- |
-| `GET /api/v1/statistics/gardens` | `{ id, label }`, owned gardens ordered by id |
+| `GET /api/v1/statistics/gardens` | `{ id, label, detail }`, the gardens in scope ordered by id. `detail` is the organization's name for an organization garden, `null` for a personal one |
 | `GET /api/v1/statistics/crops` | `{ id, label }`, crop names grouped by trimmed lowercase spelling, ordered by that spelling |
-| `GET /api/v1/statistics/plantings` | `{ id, label, crop, gardenId, plantedAt }`, newest planting first, then id descending |
+| `GET /api/v1/statistics/plantings` | `{ id, label, crop, gardenId, plantedAt, cropName, variety, gardenName, bedName }`, newest planting first, then id descending |
 
 Each returns `{ items, nextCursor }`, takes `limit` (1-100, default 20), opaque `cursor`, and optional
 `q` (up to 100 characters, a literal case-insensitive substring search). `gardenId` optionally restricts
 crops and plantings; `crop` restricts plantings by trimmed case-insensitive name. Varieties and planting
-batches remain distinct. Planting labels include crop, variety, garden, bed, and planting date.
+batches remain distinct. A planting's `label` reads crop, variety in brackets, bed, then garden
+("Basil (Genovese), Bed A, Back yard"), and the parts come separately so the app can lay them out.
 Choices include completed plantings and are independent of the chart period. Cursors are bound to
 selector kind, selection, and search; changing filters starts a new page sequence.
 
@@ -898,7 +924,7 @@ selector kind, selection, and search; changing filters starts a new page sequenc
 - `GET /api/v1/statistics/growth` retrieves the latest compatible observation measurement per planting
   and date bucket. Requires `plantingIds`, one to three plantings of a single crop.
 - `GET /api/v1/statistics/harvests` retrieves bucket totals and their running sum. Omit `plantingIds`
-  for all plantings matching the personal garden/crop scope, or specify one to three.
+  for all plantings matching the garden and crop scope, or specify one to three.
 
 | Query | Meaning |
 | --- | --- |
@@ -923,9 +949,15 @@ The shared response contract is `shared/statistics.d.ts`:
   metrics: [{ id, label }], units: string[],
   series: [{ id, label, points: [{ date, endDate, value, cumulative?, count,
     observedAt?, observationId? }], latest: string | null, change: string | null }],
-  total: string, recordCount: number, excludedCount: number
+  total: string, recordCount: number, excludedCount: number,
+  plantings: [{ id, canAddHarvest: boolean, canAddObservation: boolean }]
 }
 ```
+
+`plantings` has one entry for each planting asked for in `plantingIds` (empty without it): whether
+the caller's access to its garden has `add_harvest` and `add_observation`, so the app offers to
+record only where it would be allowed. Statistics include organization gardens the caller can only
+view.
 
 `filters` echoes the effective date range, time zone, selection, metric, and unit. Values, cumulative
 quantities, changes and totals are decimal strings. The API performs conversion, subtraction and sums

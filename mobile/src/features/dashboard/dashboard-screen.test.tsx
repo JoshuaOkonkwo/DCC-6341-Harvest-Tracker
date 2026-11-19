@@ -3,21 +3,45 @@ import DashboardScreen from "./dashboard-screen";
 import { useDashboard } from "./useDashboard";
 import type { DashboardSummary } from "./types";
 jest.mock("./useDashboard", () => ({ useDashboard: jest.fn() }));
+const community: NonNullable<DashboardSummary["community"]> = {
+  id: "org-17",
+  name: "Garden Club",
+  roleName: "Contributor",
+  isOwner: false,
+  memberCount: 4,
+  workGardenCount: 3,
+  viewOnlyGardenCount: 1,
+  lastActivity: { kind: "harvest", cropName: "Kale", at: "2026-01-13T10:00:00.000Z" },
+};
+const latestHarvest: NonNullable<DashboardSummary["latestHarvest"]> = {
+  id: "harvest-5",
+  plantingId: "planting-8",
+  cropName: "Basil",
+  variety: "Genovese",
+  quantity: 0.3,
+  unit: "kg",
+  harvestedOn: "2026-01-14",
+  gardenName: "Back yard",
+  bedName: "Bed A",
+};
 const summary: DashboardSummary = {
   profile: { firstName: "Maya", lastName: "Chen" },
   gardenCount: 2,
   gardenSnapshot: { id: "garden-42", name: "Back yard", plantCount: 3 },
-  community: { id: "org-17", name: "Garden Club", memberCount: 4, gardenCount: 5 },
-  todayHarvests: [],
-  weeklyYield: [],
+  latestHarvest,
+  weeklyYield: [{ quantity: 0.8, unit: "kg" }],
+  organizationCount: 1,
+  community,
 };
-function setup(overrides: Partial<ReturnType<typeof useDashboard>> = {}) {
+// Thursday 15 January 2026, so the week runs from Sunday the 11th.
+const now = new Date(2026, 0, 15, 9);
+function setup(data: DashboardSummary | null = summary, overrides = {}) {
   const state = {
-    data: summary,
+    data,
     loading: false,
     refreshing: false,
     error: null,
-    now: new Date(2026, 0, 15, 9),
+    now,
     refresh: jest.fn(),
     ...overrides,
   };
@@ -26,71 +50,144 @@ function setup(overrides: Partial<ReturnType<typeof useDashboard>> = {}) {
     onCreateGarden: jest.fn(),
     onOpenGarden: jest.fn(),
     onOpenCommunity: jest.fn(),
-    onOpenProfile: jest.fn(),
+    onOpenOrganizations: jest.fn(),
     onOpenInsights: jest.fn(),
+    onOpenPlanting: jest.fn(),
+    onOpenYield: jest.fn(),
   };
   return { state, actions };
 }
 beforeEach(() => jest.clearAllMocks());
 it("shows loading before data arrives", async () => {
-  const { actions } = setup({ data: null, loading: true });
+  const { actions } = setup(null, { loading: true });
   await render(<DashboardScreen {...actions} />);
   expect(screen.getByText(/Loading your dashboard/)).toBeTruthy();
   expect(screen.queryByText("Garden snapshot")).toBeNull();
 });
 it("offers retry when the initial request fails", async () => {
-  const { state, actions } = setup({ data: null, error: "Unavailable" });
+  const { state, actions } = setup(null, { error: "Unavailable" });
   await render(<DashboardScreen {...actions} />);
   expect(screen.getByText("Unavailable")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(state.refresh).toHaveBeenCalledTimes(1);
 });
-it("shows first-garden guidance and starts creation instead of resource cards", async () => {
+it("shows only first-garden guidance to someone with no garden and no organization", async () => {
   const { actions } = setup({
-    data: { ...summary, gardenCount: 0, gardenSnapshot: null, community: null },
+    ...summary,
+    gardenCount: 0,
+    gardenSnapshot: null,
+    latestHarvest: null,
+    weeklyYield: [],
+    organizationCount: 0,
+    community: null,
   });
   await render(<DashboardScreen {...actions} />);
   expect(screen.getByText("Start your first garden today")).toBeTruthy();
-  expect(screen.queryByText("Garden snapshot")).toBeNull();
   expect(screen.queryByText("Garden Club")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Create a garden" }));
   expect(actions.onCreateGarden).toHaveBeenCalledTimes(1);
 });
-it("renders the profile, resource summaries and harvest placeholders", async () => {
+it("shows the organization to someone without a garden of their own, with a way to start one", async () => {
+  const { actions } = setup({
+    ...summary,
+    gardenCount: 0,
+    gardenSnapshot: null,
+    latestHarvest: null,
+    weeklyYield: [],
+  });
+  await render(<DashboardScreen {...actions} />);
+  expect(screen.getByText("Garden Club")).toBeTruthy();
+  expect(screen.getByText("Start a garden of your own")).toBeTruthy();
+  expect(screen.queryByText("Latest harvest")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Create a garden" }));
+  expect(actions.onCreateGarden).toHaveBeenCalledTimes(1);
+});
+it("shows the latest harvest and this week's yield, opening the planting and the week's statistics", async () => {
   const { actions } = setup();
   await render(<DashboardScreen {...actions} />);
-  for (const text of [
-    "Good morning, Maya",
-    "MC",
-    "Back yard",
-    "3 active plantings",
-    "Garden Club",
-    "4 members \u00b7 5 gardens",
-    "No harvests logged today.",
-    "No yield logged this week.",
-  ])
-    expect(screen.getByText(text)).toBeTruthy();
+  expect(screen.getByText("Yesterday")).toBeTruthy();
+  expect(screen.getByText("0.3")).toBeTruthy();
+  expect(screen.getByText("kg of Basil (Genovese)")).toBeTruthy();
+  expect(screen.getByText("Back yard, Bed A")).toBeTruthy();
+  expect(screen.getByText("0.8")).toBeTruthy();
+
+  await fireEvent.press(screen.getByRole("button", { name: /^Latest harvest/ }));
+  expect(actions.onOpenPlanting).toHaveBeenCalledWith("planting-8");
+  await fireEvent.press(screen.getByRole("button", { name: /yield/ }));
+  expect(actions.onOpenYield).toHaveBeenCalledWith({ from: "2026-01-11", to: "2026-01-15" });
 });
-it("opens the displayed resources, profile and insights", async () => {
+it("says nothing was harvested this week when the latest harvest is older", async () => {
+  const { actions } = setup({
+    ...summary,
+    latestHarvest: { ...latestHarvest, harvestedOn: "2026-01-02" },
+    weeklyYield: [],
+  });
+  await render(<DashboardScreen {...actions} />);
+  expect(screen.getByText("Nothing harvested yet this week.")).toBeTruthy();
+});
+it("has no greeting or focus card above the content", async () => {
+  const { actions } = setup();
+  await render(<DashboardScreen {...actions} />);
+  expect(screen.queryByText(/^Good (morning|afternoon|evening)/)).toBeNull();
+  expect(screen.queryByText("A little care goes a long way")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Open profile" })).toBeNull();
+});
+it("leaves the harvest cards out for someone who has never harvested", async () => {
+  const { actions } = setup({ ...summary, latestHarvest: null, weeklyYield: [] });
+  await render(<DashboardScreen {...actions} />);
+  expect(screen.queryByText("Latest harvest")).toBeNull();
+  expect(screen.queryByText("Yield")).toBeNull();
+  expect(screen.queryByText("Nothing harvested yet this week.")).toBeNull();
+  expect(screen.getByText("Back yard")).toBeTruthy();
+});
+it("shows the organization as it is for the person: role, gardens, and last activity", async () => {
+  const { actions } = setup();
+  await render(<DashboardScreen {...actions} />);
+  expect(screen.getByText("Your organization")).toBeTruthy();
+  expect(screen.getByText("Contributor")).toBeTruthy();
+  expect(screen.getByText("4 members")).toBeTruthy();
+  expect(screen.getByText("3 gardens you can work in, 1 view only")).toBeTruthy();
+  expect(screen.getByText("You harvested Kale 2 days ago.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /See all/ })).toBeNull();
+});
+it("describes view-only access and the owner plainly", async () => {
+  const { actions } = setup({
+    ...summary,
+    community: { ...community, workGardenCount: 0, viewOnlyGardenCount: 2, lastActivity: null },
+  });
+  const view = await render(<DashboardScreen {...actions} />);
+  expect(screen.getByText("2 gardens, view only")).toBeTruthy();
+  expect(screen.queryByText(/^You /)).toBeNull();
+
+  setup({ ...summary, community: { ...community, roleName: "Manager", isOwner: true } });
+  await view.rerender(<DashboardScreen {...actions} />);
+  expect(screen.getByText("Owner")).toBeTruthy();
+});
+it("counts the organizations and opens them all from Home", async () => {
+  const { actions } = setup({ ...summary, organizationCount: 3 });
+  await render(<DashboardScreen {...actions} />);
+  expect(screen.getByText("Organizations")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "See all 3 organizations" }));
+  expect(actions.onOpenOrganizations).toHaveBeenCalledTimes(1);
+});
+it("opens the displayed resources and insights", async () => {
   const { actions } = setup();
   await render(<DashboardScreen {...actions} />);
   await fireEvent.press(screen.getByRole("button", { name: "Open Back yard" }));
   expect(actions.onOpenGarden).toHaveBeenCalledWith("garden-42");
-  await fireEvent.press(screen.getByRole("button", { name: "Open Garden Club community" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Open Garden Club" }));
   expect(actions.onOpenCommunity).toHaveBeenCalledWith("org-17");
-  await fireEvent.press(screen.getByRole("button", { name: "Open profile" }));
-  expect(actions.onOpenProfile).toHaveBeenCalledTimes(1);
   await fireEvent.press(screen.getByRole("button", { name: "View insights" }));
   expect(actions.onOpenInsights).toHaveBeenCalledTimes(1);
 });
-it("omits community actions when there is no qualifying membership", async () => {
-  const { actions } = setup({ data: { ...summary, community: null } });
+it("omits the organization without a membership", async () => {
+  const { actions } = setup({ ...summary, organizationCount: 0, community: null });
   await render(<DashboardScreen {...actions} />);
   expect(screen.getByText("Back yard")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /community/ })).toBeNull();
+  expect(screen.queryByText("Your organization")).toBeNull();
 });
 it("keeps existing resources visible after a refresh error and offers retry", async () => {
-  const { actions, state } = setup({ error: "Refresh failed" });
+  const { actions, state } = setup(summary, { error: "Refresh failed" });
   await render(<DashboardScreen {...actions} />);
   expect(screen.getByText("Refresh failed")).toBeTruthy();
   expect(screen.getByText("Back yard")).toBeTruthy();

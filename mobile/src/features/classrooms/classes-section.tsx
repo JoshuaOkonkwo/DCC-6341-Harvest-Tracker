@@ -8,6 +8,7 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { SectionHeader } from "@/components/ui/section-header";
+import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Palette } from "@/constants/palette";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
@@ -95,6 +96,7 @@ function ClassList({
   );
   const classes = usePagedResource(loadPage);
   useRefreshOnFocus(classes.reload);
+  useRefreshOnPull(classes);
 
   if (classes.error && !classes.items) {
     return <LoadFailed message={classes.error.message} onRetry={classes.reload} />;

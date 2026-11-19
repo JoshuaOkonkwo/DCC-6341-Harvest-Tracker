@@ -32,12 +32,16 @@ export function usePagedResource<T>(loadPage: (cursor?: string) => Promise<Page<
     });
   }
 
-  const { reload: reloadFirst } = first;
+  const { reload: reloadFirst, refresh: refreshFirst } = first;
   const { clearError: clearMoreError } = more;
   const reload = useCallback(() => {
     clearMoreError();
     reloadFirst();
   }, [clearMoreError, reloadFirst]);
+  const refresh = useCallback(() => {
+    clearMoreError();
+    refreshFirst();
+  }, [clearMoreError, refreshFirst]);
 
   return {
     // undefined until the first page has loaded.
@@ -46,6 +50,9 @@ export function usePagedResource<T>(loadPage: (cursor?: string) => Promise<Page<
     // Why the list couldn't be loaded or refreshed. The rows already loaded stay in `items`.
     error: first.error,
     reload,
+    // For pulling down to refresh; see useResource.
+    refresh,
+    refreshing: first.refreshing,
     showMore,
     loadingMore: more.busy,
     moreError: more.error,

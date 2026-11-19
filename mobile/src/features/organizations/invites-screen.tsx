@@ -102,7 +102,7 @@ export function InvitesScreen({ organizationId }: { organizationId: string }) {
   }
 
   return (
-    <Screen>
+    <Screen refresh={[invites]}>
       {/* A refresh that failed after a change. The invites below are from before it. */}
       {invites.error ? (
         <LoadFailed message={invites.error.message} onRetry={invites.reload} />

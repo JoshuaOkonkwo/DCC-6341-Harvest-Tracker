@@ -64,7 +64,7 @@ export function ClassroomGardensScreen({ classroomId }: { classroomId: string })
   const items = gardens.data.items;
 
   return (
-    <Screen>
+    <Screen refresh={[gardens]}>
       {flash.message ? <SuccessNote message={flash.message} /> : null}
       {gardens.error ? (
         <LoadFailed message={gardens.error.message} onRetry={gardens.reload} />

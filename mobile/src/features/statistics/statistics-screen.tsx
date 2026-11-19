@@ -1,14 +1,16 @@
 import { useCallback, useMemo, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { router } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DateField } from "@/components/ui/date-field";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { OptionPicker } from "@/components/ui/option-picker";
+import { LinkGroup } from "@/components/ui/link-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { Screen } from "@/components/ui/screen";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Sheet } from "@/components/ui/sheet";
 import { TimeChart } from "@/components/ui/time-chart";
 import { formatChartValue } from "@/components/ui/time-chart-geometry";
@@ -20,8 +22,8 @@ import {
   type StatisticsFilters,
   type StatisticsOption,
 } from "./api";
-import { StatisticsPicker } from "./choice-picker";
-import { periodFor, rangeError } from "./period";
+import { optionDetail, optionName, StatisticsPicker } from "./choice-picker";
+import { formatRange, periodFor, rangeError } from "./period";
 import { useStatisticsResource } from "./use-statistics";
 
 type Kind = "growth" | "harvests";
@@ -47,12 +49,27 @@ export function StatisticsScreen() {
   const [custom, setCustom] = useState(false);
   const [draft, setDraft] = useState(period);
   const [dateError, setDateError] = useState<string | null>(null);
+  // Home's yield card opens this tab on a range of days, such as this week, with `at` making each
+  // tap a new request. A valid range shows the harvests over exactly those days.
+  const params = useLocalSearchParams<{ from?: string; to?: string; at?: string }>();
+  const requested = params.from && params.to ? `${params.from}/${params.to}/${params.at}` : null;
+  const [shown, setShown] = useState<string | null>(null);
+  if (requested !== null && requested !== shown) {
+    setShown(requested);
+    if (!rangeError(params.from!, params.to!)) {
+      const range = { from: params.from!, to: params.to!, preset: "custom" };
+      setKind("harvests");
+      setPeriod(range);
+      setDraft(range);
+      setDateError(null);
+    }
+  }
   const gardenId = garden[0]?.id;
   const gardensLoad = useCallback(
     (signal: AbortSignal) => listStatisticsChoices("gardens", { limit: 1 }, signal),
     [],
   );
-  const gardens = useStatisticsResource("personal-gardens", gardensLoad);
+  const gardens = useStatisticsResource("gardens", gardensLoad);
   const cropsLoad = useCallback(
     (signal: AbortSignal) => listStatisticsChoices("crops", { gardenId, limit: 1 }, signal),
     [gardenId],
@@ -127,38 +144,29 @@ export function StatisticsScreen() {
     setUnits({});
     setMetric(undefined);
   }
-  const header = (
-    <PageHeader
-      title="Statistics"
-      action={{
-        label: "Refresh",
-        accessibilityLabel: "Refresh statistics",
-        onPress: () => {
-          gardens.refresh();
-          crops.refresh();
-          defaults.refresh();
-          chart.refresh();
-        },
-      }}
-    />
-  );
+  const header = <PageHeader title="Statistics" />;
+  // Pulling the page down refreshes everything on it.
+  const pullable = [gardens, crops, defaults, chart].map((resource) => ({
+    refresh: resource.pull,
+    refreshing: resource.refreshing,
+  }));
   if (!gardens.data)
     return (
       <Screen header={header}>
         {gardens.error ? (
           <LoadFailed message={gardens.error} onRetry={gardens.refresh} />
         ) : (
-          <LoadingNote label="Loading your personal gardens..." />
+          <LoadingNote label="Loading your gardens..." />
         )}
       </Screen>
     );
   if (!gardens.data.items.length)
     return (
-      <Screen header={header}>
+      <Screen header={header} refresh={pullable}>
         <Card>
-          <Text style={styles.title}>Your garden story starts here</Text>
+          <Text style={styles.title}>No gardens yet</Text>
           <Text style={styles.copy}>
-            Create a personal garden to see growth measurements and harvest trends.
+            Create a garden, or join an organization, to chart growth and harvests.
           </Text>
           <Button label="Create a garden" onPress={() => router.push("/gardens/new")} />
         </Card>
@@ -170,10 +178,9 @@ export function StatisticsScreen() {
       ? !!cropKey && !selected.length
       : !selected.length && !defaults.data?.items.length;
   return (
-    <Screen header={header}>
-      <Text style={styles.subtitle}>A closer look at your personal gardens</Text>
-      <OptionPicker
-        label="View"
+    <Screen header={header} refresh={pullable}>
+      <SegmentedControl
+        label="Chart"
         options={[
           { value: "harvests", label: "Harvests" },
           { value: "growth", label: "Growth" },
@@ -181,7 +188,8 @@ export function StatisticsScreen() {
         value={kind}
         onChange={setKind}
       />
-      <Card>
+      {/* What is charted: one row each, the way a settings list reads. */}
+      <LinkGroup>
         <StatisticsPicker
           label="Garden"
           kind="gardens"
@@ -217,7 +225,7 @@ export function StatisticsScreen() {
             if (kind === "growth") setMetric(undefined);
           }}
         />
-      </Card>
+      </LinkGroup>
       <OptionPicker
         label="Time range"
         options={ranges}
@@ -230,9 +238,7 @@ export function StatisticsScreen() {
           } else setPeriod({ ...periodFor(Number(value)), preset: value });
         }}
       />
-      <Text style={styles.period}>
-        {period.from} to {period.to}
-      </Text>
+      <Text style={styles.period}>{formatRange(period.from, period.to)}</Text>
       {custom ? (
         <Sheet visible onClose={() => setCustom(false)}>
           <Text style={styles.title}>Custom date range</Text>
@@ -284,19 +290,13 @@ export function StatisticsScreen() {
         </Card>
       ) : (
         <>
-          {kind === "harvests" ? (
-            <Text style={styles.copy}>
-              Only weights (g, kg, oz, lb) are plotted; bunches, heads, and other units are
-              excluded.
-            </Text>
-          ) : null}
           {chart.error ? <LoadFailed message={chart.error} onRetry={chart.refresh} /> : null}
           {!chart.data && chart.loading ? <LoadingNote label="Loading chart..." /> : null}
           {chart.data ? (
             <ChartCard
               key={`${kind}:${JSON.stringify(filters)}:${chart.data.metric}:${chart.data.unit}`}
               chart={chart.data}
-              plantingLabel={kind === "harvests" ? selected[0]?.label : undefined}
+              planting={kind === "harvests" ? selected[0] : undefined}
               mode={mode}
               onMode={setMode}
               onMetric={(value) => {
@@ -317,10 +317,11 @@ function ChartCard({
   onMode,
   onMetric,
   onUnit,
-  plantingLabel,
+  planting,
 }: {
   chart: StatisticsChart;
-  plantingLabel?: string;
+  // The one planting a harvest chart is about, named above the chart.
+  planting?: StatisticsOption;
   mode: "cumulative" | "bars";
   onMode: (mode: "cumulative" | "bars") => void;
   onMetric: (metric: string) => void;
@@ -337,41 +338,17 @@ function ChartCard({
   return (
     <>
       <Card style={styles.chart}>
-        {plantingLabel ? <Text style={styles.summaryLabel}>{plantingLabel}</Text> : null}
         <Text accessibilityRole="header" style={styles.title}>
           {title}
         </Text>
-        <Text style={styles.copy}>
-          {chart.bucket === "week" ? "Weekly values - weeks start Sunday" : "Daily values"}
-        </Text>
-        {growth && chart.metrics.length ? (
-          <StatisticsPicker
-            label="Measurement"
-            options={chart.metrics}
-            value={chart.metrics.filter((m) => m.id === chart.metric)}
-            onChange={(values) => {
-              if (values[0]) onMetric(values[0].id);
-            }}
-          />
-        ) : null}
-        {!growth && chart.unit ? (
-          <Text style={styles.copy}>
-            Defaults to the most frequently recorded weight unit across all harvests for this
-            planting. Other weights are converted to match.
-          </Text>
-        ) : null}
-        {chart.units.length ? (
-          <StatisticsPicker
-            label="Unit"
-            options={chart.units.map((unit) => ({ id: unit, label: unit }))}
-            value={chart.unit ? [{ id: chart.unit, label: chart.unit }] : []}
-            onChange={(values) => {
-              if (values[0]) onUnit(values[0].id);
-            }}
-          />
+        {planting ? (
+          <View>
+            <Text style={styles.plantingName}>{optionName(planting)}</Text>
+            <Text style={styles.copy}>{optionDetail(planting)}</Text>
+          </View>
         ) : null}
         {!growth ? (
-          <OptionPicker
+          <SegmentedControl
             label="Chart type"
             options={[
               { value: "cumulative", label: "Running total" },
@@ -381,6 +358,30 @@ function ChartCard({
             onChange={onMode}
           />
         ) : null}
+        <View style={styles.settings}>
+          {growth && chart.metrics.length ? (
+            <StatisticsPicker
+              appearance="chip"
+              label="Measurement"
+              options={chart.metrics}
+              value={chart.metrics.filter((m) => m.id === chart.metric)}
+              onChange={(values) => {
+                if (values[0]) onMetric(values[0].id);
+              }}
+            />
+          ) : null}
+          {chart.units.length ? (
+            <StatisticsPicker
+              appearance="chip"
+              label="Unit"
+              options={chart.units.map((unit) => ({ id: unit, label: unit }))}
+              value={chart.unit ? [{ id: chart.unit, label: chart.unit }] : []}
+              onChange={(values) => {
+                if (values[0]) onUnit(values[0].id);
+              }}
+            />
+          ) : null}
+        </View>
         {hasPoints && chart.unit ? (
           <>
             <TimeChart
@@ -391,7 +392,7 @@ function ChartCard({
               unit={chart.unit}
               mode={growth || mode === "cumulative" ? "line" : "bars"}
               cumulative={!growth && mode === "cumulative"}
-              label={`${plantingLabel ? `${plantingLabel}: ` : ""}${title}${chart.metric ? ` - ${chart.metric}` : ""} in ${chart.unit}`}
+              label={`${planting ? `${optionName(planting)}: ` : ""}${title}${chart.metric ? ` - ${chart.metric}` : ""} in ${chart.unit}`}
             />
             {growth ? (
               chart.series.map((s) => (
@@ -407,6 +408,7 @@ function ChartCard({
                       ? "Record another measurement to see a trend."
                       : `Change in this period: ${formatChartValue(s.change)} ${chart.unit}`}
                   </Text>
+                  <PlantingLinks plantingId={s.id} name={s.label} chart={chart} />
                 </View>
               ))
             ) : (
@@ -416,6 +418,13 @@ function ChartCard({
                   {formatChartValue(chart.total)} {chart.unit}
                 </Text>
                 <Text style={styles.copy}>{chart.recordCount} harvest records</Text>
+                {selected.length === 1 ? (
+                  <PlantingLinks
+                    plantingId={selected[0]!}
+                    name={planting ? optionName(planting) : undefined}
+                    chart={chart}
+                  />
+                ) : null}
               </View>
             )}
           </>
@@ -429,7 +438,7 @@ function ChartCard({
                 ? "Try another time range, measurement, or unit, or record your first measurement."
                 : "Try another time range, or record a harvest in g, kg, oz, or lb."}
             </Text>
-            {selected.length === 1 ? (
+            {selected.length === 1 && canRecord(chart, selected[0]!) ? (
               <Button
                 label={growth ? "Record an observation" : "Record a harvest"}
                 onPress={() =>
@@ -453,24 +462,83 @@ function ChartCard({
           </Text>
         ) : null}
       </Card>
-      <View style={styles.explanation}>
-        <Text style={styles.explanationTitle}>
-          {growth ? "Measurements, not estimates" : "Your harvest, over time"}
-        </Text>
-        <Text style={styles.explanationText}>
-          {growth
-            ? "Each line follows one planting. The latest measurement in each day or week is shown at its recorded time. Lines connect measurements; they do not add missing observations."
-            : mode === "cumulative"
-              ? "The running total starts at zero for this date range. Earlier harvests are not included. Switch to bars to see what was harvested each day or week."
-              : "Each bar shows what was harvested during that day or week. Empty periods are zero. All recorded weights are converted to the displayed unit. Non-weight harvests are excluded."}
-        </Text>
-      </View>
     </>
   );
 }
+// Whether the caller may record this chart's kind of record on a planting. The server says, per
+// planting asked for, because Statistics include organization gardens they can only view.
+function canRecord(chart: StatisticsChart, plantingId: string) {
+  const rights = chart.plantings.find((p) => p.id === plantingId);
+  return chart.kind === "growth" ? !!rights?.canAddObservation : !!rights?.canAddHarvest;
+}
+
+// Quiet shortcuts under a planting's figures: open it, and record the next harvest or observation
+// where the caller may. Small text links, because the chart is what the page is for.
+function PlantingLinks({
+  plantingId,
+  name,
+  chart,
+}: {
+  plantingId: string;
+  name?: string;
+  chart: StatisticsChart;
+}) {
+  const growth = chart.kind === "growth";
+  return (
+    <View style={styles.links}>
+      <TextLink
+        label="Open planting"
+        accessibilityLabel={name ? `Open ${name}` : undefined}
+        onPress={() => router.push(`/plantings/${plantingId}`)}
+      />
+      {canRecord(chart, plantingId) ? (
+        <TextLink
+          label={growth ? "Add an observation" : "Record a harvest"}
+          accessibilityLabel={
+            name ? `${growth ? "Add an observation to" : "Record a harvest of"} ${name}` : undefined
+          }
+          onPress={() =>
+            router.push(
+              growth
+                ? `/plantings/${plantingId}/observations/new`
+                : `/plantings/${plantingId}/harvests/new`,
+            )
+          }
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function TextLink({
+  label,
+  accessibilityLabel,
+  onPress,
+}: {
+  label: string;
+  accessibilityLabel?: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.link, pressed && styles.linkPressed]}
+    >
+      <Text style={styles.linkText}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  subtitle: { fontSize: 13, color: Palette.secondaryText, marginBottom: 4 },
+  links: { flexDirection: "row", flexWrap: "wrap", columnGap: 20 },
+  link: { minHeight: 44, justifyContent: "center" },
+  linkPressed: { opacity: 0.6 },
+  linkText: { color: Palette.actionGreen, fontSize: 14, fontWeight: "600" },
   title: { fontSize: 18, fontWeight: "700", color: Palette.forest },
+  plantingName: { fontSize: 15, fontWeight: "600", color: Palette.forest },
+  settings: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   copy: { fontSize: 13, lineHeight: 20, color: Palette.secondaryText },
   period: { fontSize: 12, color: Palette.secondaryText },
   chart: { borderRadius: 24, padding: 18, gap: 14 },
@@ -478,7 +546,4 @@ const styles = StyleSheet.create({
   summaryLabel: { color: Palette.forest, fontSize: 13, fontWeight: "600" },
   summaryValue: { color: Palette.forest, fontSize: 24, fontWeight: "600" },
   warning: { color: Palette.warningText, fontSize: 12, lineHeight: 18 },
-  explanation: { backgroundColor: Palette.deepGreen, padding: 18, borderRadius: 16, gap: 8 },
-  explanationTitle: { color: Palette.white, fontSize: 15, fontWeight: "600" },
-  explanationText: { color: Palette.softGreen, fontSize: 13, lineHeight: 20 },
 });

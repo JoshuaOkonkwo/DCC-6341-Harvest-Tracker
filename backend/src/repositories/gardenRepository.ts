@@ -141,6 +141,20 @@ function canView(executor: Executor, userId: string) {
   );
 }
 
+// The ids of every garden the user can see in a list, as a subquery for `inArray`: their own, and
+// organization gardens their access lets them view (see canView). Other people's public gardens
+// aren't included.
+export function visibleGardenIds(executor: Executor, userId: string) {
+  return executor
+    .select({ id: garden.id })
+    .from(garden)
+    .leftJoin(organization, eq(organization.id, garden.organizationId))
+    .leftJoin(organizationMembership, isActiveMembershipOf(userId))
+    .leftJoin(gardenPermission, isOverrideOfMembership)
+    .leftJoin(gardenRoleOverride, isOverrideOfRole)
+    .where(canView(executor, userId));
+}
+
 // The ids of the gardens with this owner (an organization, or a person) that the user can see.
 export async function findVisibleGardenIdsOfOwner(
   executor: Executor,
@@ -162,6 +176,24 @@ export async function findVisibleGardenIdsOfOwner(
     .leftJoin(gardenRoleOverride, isOverrideOfRole)
     .where(and(ownedBy, canView(executor, userId)));
   return rows.map((row) => row.id);
+}
+
+// Every garden of the organizations the user is an active member of, with the role they act as on
+// each (null for no access) and whether they own its organization. What that role lets them do is
+// the caller's to work out, from the role's capabilities.
+export async function listOrganizationGardenRoles(executor: Executor, userId: string) {
+  return executor
+    .select({
+      gardenId: garden.id,
+      organizationId: organizationMembership.organizationId,
+      roleId: heldRoleId,
+      isOrganizationOwner: sql<boolean>`${organization.ownerUserId} = ${userId}`,
+    })
+    .from(garden)
+    .innerJoin(organization, eq(organization.id, garden.organizationId))
+    .innerJoin(organizationMembership, isActiveMembershipOf(userId))
+    .leftJoin(gardenPermission, isOverrideOfMembership)
+    .leftJoin(gardenRoleOverride, isOverrideOfRole);
 }
 
 // The gardens a user can see: their own personal gardens, and organization gardens where their role

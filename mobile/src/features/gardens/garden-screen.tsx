@@ -54,6 +54,14 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
     reloadBeds();
   }, [reloadGarden, reloadBeds]);
   useRefreshOnFocus(refresh);
+  // Pulling down shows the garden as it is now, not as it was saved here.
+  const pullable = {
+    refresh: () => {
+      setSaved(undefined);
+      garden.refresh();
+    },
+    refreshing: garden.refreshing,
+  };
 
   const current = saved ?? garden.data;
 
@@ -107,7 +115,7 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
   }
 
   return (
-    <Screen>
+    <Screen refresh={mode === "viewing" ? [pullable, beds] : undefined}>
       {justSaved ? <SuccessNote message="Changes saved." /> : null}
 
       {mode === "editing" ? (

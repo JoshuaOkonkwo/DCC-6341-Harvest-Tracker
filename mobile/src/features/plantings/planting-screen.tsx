@@ -88,7 +88,7 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
   }
 
   return (
-    <Screen>
+    <Screen refresh={confirmingDelete ? undefined : [planting]}>
       {/* A refresh that failed. What's shown is from before it. */}
       {planting.error ? (
         <LoadFailed message={planting.error.message} onRetry={planting.reload} />

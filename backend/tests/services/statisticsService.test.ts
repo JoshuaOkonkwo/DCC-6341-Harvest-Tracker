@@ -6,6 +6,7 @@ vi.mock("../../src/repositories/statisticsRepository.js", () => ({
   checkStatisticsSelection: vi.fn(),
   harvestUnits: vi.fn(),
   harvestDataset: vi.fn(),
+  plantingGardens: vi.fn(),
 }));
 import * as repository from "../../src/repositories/statisticsRepository.js";
 import { getStatistics } from "../../src/services/statisticsService.js";
@@ -13,6 +14,8 @@ const query = { from: "2026-01-01", to: "2026-01-31", timeZone: "UTC", plantingI
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(repository.harvestDataset).mockResolvedValue([]);
+  // Recording rights are covered by the database tests.
+  vi.mocked(repository.plantingGardens).mockResolvedValue([]);
 });
 it("uses lifetime weight frequency even when count units or in-period weights are more common", async () => {
   vi.mocked(repository.harvestUnits).mockResolvedValue([

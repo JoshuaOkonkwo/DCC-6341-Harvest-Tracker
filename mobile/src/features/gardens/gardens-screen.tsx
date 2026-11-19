@@ -63,7 +63,7 @@ export function GardensScreen() {
   }
 
   return (
-    <Screen header={header}>
+    <Screen header={header} refresh={[gardens]}>
       {/* A refresh that failed. The gardens below are from before it. */}
       {gardens.error ? (
         <LoadFailed message={gardens.error.message} onRetry={gardens.reload} />

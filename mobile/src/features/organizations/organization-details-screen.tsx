@@ -67,7 +67,7 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
   }
 
   return (
-    <Screen>
+    <Screen refresh={[organization]}>
       <Card>
         <View style={styles.identity}>
           <OrganizationThumbnail name={org.name} size={52} />
