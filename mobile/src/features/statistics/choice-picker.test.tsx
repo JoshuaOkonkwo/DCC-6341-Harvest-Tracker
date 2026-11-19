@@ -70,7 +70,7 @@ it("names a planting by its crop, with where it grows and when on the line under
     bedName: "Bed A",
   };
   expect(optionName(planting)).toBe("Basil (Genovese)");
-  expect(optionDetail(planting)).toMatch(/^Bed A, Back yard\. Planted .*Mar.*2026$/);
+  expect(optionDetail(planting)).toMatch(/^Bed A, Back yard\nPlanted .*Mar.*2026$/);
   expect(optionName({ ...planting, variety: null })).toBe("Basil");
   // A garden shows its organization under its name; a personal garden has no second line.
   expect(optionDetail({ id: "g-2", label: "School garden", detail: "Garden Club" })).toBe(
@@ -82,6 +82,7 @@ it("names a planting by its crop, with where it grows and when on the line under
     <StatisticsPicker label="Planting" kind="plantings" value={[planting]} onChange={jest.fn()} />,
   );
   expect(screen.getByText("Basil (Genovese)")).toBeTruthy();
-  expect(screen.getByText(/^Bed A, Back yard\. Planted/)).toBeTruthy();
+  // The test library reads the line break as a space.
+  expect(screen.getByText(/^Bed A, Back yard\s+Planted/)).toBeTruthy();
   expect(screen.queryByText(/\//)).toBeNull();
 });

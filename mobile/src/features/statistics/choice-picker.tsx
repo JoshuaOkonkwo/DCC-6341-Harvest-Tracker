@@ -20,8 +20,9 @@ export function optionName(option: StatisticsOption | StatisticsPlanting) {
 export function optionDetail(option: StatisticsOption | StatisticsPlanting) {
   const planting = option as Partial<StatisticsPlanting>;
   if (!planting.cropName) return option.detail ?? undefined;
+  // The planting date on a line of its own, under where it grows.
   const planted = planting.plantedAt
-    ? `. Planted ${new Date(planting.plantedAt).toLocaleDateString(undefined, {
+    ? `\nPlanted ${new Date(planting.plantedAt).toLocaleDateString(undefined, {
         month: "short",
         day: "numeric",
         year: "numeric",
