@@ -95,7 +95,7 @@ function BarButton({
         <Ionicons name={icon} size={22} color={Palette.white} />
       </Animated.View>
       <Animated.View style={[styles.icon, overBar]}>
-        <Ionicons name={icon} size={22} color={Palette.deepGreen} />
+        <Ionicons name={icon} size={22} color={Palette.actionGreen} />
       </Animated.View>
     </Pressable>
   );
