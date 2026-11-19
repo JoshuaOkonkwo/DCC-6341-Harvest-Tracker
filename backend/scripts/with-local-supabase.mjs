@@ -2,16 +2,19 @@
 // say. Used by `npm run dev:local` and `npm run db:local:migrate` here, and `npm run start:local` in
 // mobile/. Its DATABASE_URL wins over .env, which drizzle.config.ts loads without overriding.
 //
-//   node with-local-supabase.mjs [--phone[=<address>]] <command...>
+//   node with-local-supabase.mjs [--phone[=<address>] | --cable] <command...>
 //
 // --phone gives the app and the API this computer's address on the local network instead of
 // 127.0.0.1, so a phone on the same Wi-Fi can reach them. The address is found on every run, because
 // it changes between networks. Give it explicitly (--phone=192.168.1.23) if the wrong one is picked.
-// Use it on both dev:local and start:local: the API builds photo links from its own Supabase address.
+// --cable does the same with the address on an iPhone's Personal Hotspot, for an iPhone plugged in
+// by cable. Use either on both dev:local and start:local: the API builds photo links from its own
+// Supabase address.
 
 import { execSync, spawn } from "node:child_process";
 import { networkInterfaces } from "node:os";
 import { dirname } from "node:path";
+import { cableAddress } from "./cable-address.mjs";
 
 let status;
 try {
@@ -39,9 +42,14 @@ for (const url of [status.DB_URL, status.API_URL]) {
 // Not the usual port, so this can run beside a normal `npm run dev`.
 const API_PORT = "3001";
 
-// --phone may come anywhere, since npm adds `-- --phone` after the script's own command.
+// --phone and --cable may come anywhere, since npm adds `-- --phone` after the script's own command.
 let phone;
+let cable = false;
 const args = process.argv.slice(2).filter((arg) => {
+  if (arg === "--cable") {
+    cable = true;
+    return false;
+  }
   if (arg !== "--phone" && !arg.startsWith("--phone=")) return true;
   phone = arg.slice("--phone=".length) || true;
   return false;
@@ -69,7 +77,9 @@ function networkAddresses() {
 }
 
 let host = "127.0.0.1";
-if (phone === true) {
+if (cable) {
+  host = cableAddress();
+} else if (phone === true) {
   const [chosen, ...others] = networkAddresses();
   if (!chosen) {
     console.error(
@@ -107,6 +117,8 @@ const env = {
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY ?? status.ANON_KEY,
   EXPO_PUBLIC_API_URL: `http://${host}:${API_PORT}`,
 };
+// Expo's QR code then points at the same address, rather than whichever one Expo picks itself.
+if (host !== "127.0.0.1") env.REACT_NATIVE_PACKAGER_HOSTNAME = host;
 
 const command = args.join(" ");
 const child = spawn(command, { env, shell: true, stdio: "inherit" });
