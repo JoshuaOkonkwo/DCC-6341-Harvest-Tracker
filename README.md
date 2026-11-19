@@ -149,6 +149,19 @@ Both print the address they chose, such as `Phone mode: using 192.168.1.23 (Wi-F
 - **Windows:** the firewall blocks incoming connections on networks marked Public. Mark your home Wi-Fi as Private (Settings → Network & internet → Wi-Fi → your network → Private), or allow Node.js when Windows asks.
 - If it picks the wrong address (for example with a VPN on), give it: `-- --phone=192.168.1.23`. `ipconfig` (Windows) or `ipconfig getifaddr en0` (Mac) shows yours.
 
+#### On an iPhone by cable
+
+When Wi-Fi gets in the way, plug the iPhone in with Personal Hotspot on (Settings → Personal Hotspot → Allow Others to Join), and use `--cable` instead of `--phone`. It finds the computer's address on the hotspot (`172.20.10.x`) each time it starts. Windows needs Apple's driver, from the **Apple Devices** app in the Microsoft Store.
+
+```bash
+npm start -- --cable              # mobile/, against the backend in .env (such as the deployed one)
+npm run dev:local -- --cable      # backend/, against the local stack
+npm run start:local -- --cable    # mobile/, against the local stack
+```
+
+- Phone and computer talk over the cable, but anything the computer sends to the internet may go through the phone's mobile data. Keep the computer on Wi-Fi too.
+- On Windows, mark the new Ethernet network as Private, as above.
+
 ## Scripts
 
 ### `backend/`
