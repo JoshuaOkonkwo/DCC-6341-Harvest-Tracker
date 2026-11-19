@@ -53,7 +53,7 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start",
+    "start": "node scripts/start.mjs",
     "start:local": "node ../backend/scripts/with-local-supabase.mjs expo start --clear",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",
