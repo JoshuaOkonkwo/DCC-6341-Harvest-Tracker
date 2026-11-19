@@ -1,5 +1,6 @@
+import { Ionicons } from "@react-native-vector-icons/ionicons";
 import { useCallback, useEffect, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { TextField } from "@/components/ui/text-field";
@@ -7,7 +8,27 @@ import { Chip } from "@/components/ui/chip";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { Palette } from "@/constants/palette";
 import { errorMessage } from "@/lib/api";
-import { listStatisticsChoices, type StatisticsOption } from "./api";
+import { listStatisticsChoices, type StatisticsOption, type StatisticsPlanting } from "./api";
+
+// What a choice is called, and the line under it: a planting's crop, then where it grows and when;
+// an organization garden's organization.
+export function optionName(option: StatisticsOption | StatisticsPlanting) {
+  const planting = option as Partial<StatisticsPlanting>;
+  if (!planting.cropName) return option.label;
+  return planting.variety ? `${planting.cropName} (${planting.variety})` : planting.cropName;
+}
+export function optionDetail(option: StatisticsOption | StatisticsPlanting) {
+  const planting = option as Partial<StatisticsPlanting>;
+  if (!planting.cropName) return option.detail ?? undefined;
+  const planted = planting.plantedAt
+    ? `. Planted ${new Date(planting.plantedAt).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })}`
+    : "";
+  return `${planting.bedName}, ${planting.gardenName}${planted}`;
+}
 
 type Props = {
   label: string;
@@ -19,18 +40,66 @@ type Props = {
   multiple?: boolean;
   allowAll?: boolean;
   onChange: (values: StatisticsOption[]) => void;
+  // "row" for what the page shows (Garden, Crop, Planting), in a LinkGroup. "chip" for a small
+  // setting of the chart (Measurement, Unit).
+  appearance?: "row" | "chip";
 };
 export function StatisticsPicker(props: Props) {
   const [visible, setVisible] = useState(false);
+  const one = props.value.length === 1 ? props.value[0] : undefined;
+  const name = props.value.map(optionName).join(", ") || (props.allowAll ? "All" : "Choose");
+  const detail = one ? optionDetail(one) : undefined;
+  const open = () => setVisible(true);
   return (
     <>
-      <Button
-        label={`${props.label}: ${props.value.map((v) => v.label).join("; ") || (props.allowAll ? "All" : "Choose")}`}
-        variant="secondary"
-        onPress={() => setVisible(true)}
-      />
+      {props.appearance === "chip" ? (
+        <Chip label={`${props.label}: ${name}`} onPress={open} />
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${props.label}: ${name}${detail ? `, ${detail}` : ""}`}
+          onPress={open}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        >
+          <Text style={styles.rowLabel}>{props.label}</Text>
+          <View style={styles.rowValue}>
+            <Text style={styles.name}>{name}</Text>
+            {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={Palette.subtleIcon} />
+        </Pressable>
+      )}
       {visible ? <PickerSheet {...props} close={() => setVisible(false)} /> : null}
     </>
+  );
+}
+
+// One choice in the sheet: its name, the line under it, and a check when it's chosen.
+function OptionRow({
+  name,
+  detail,
+  selected,
+  onPress,
+}: {
+  name: string;
+  detail?: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={detail ? `${name}, ${detail}` : name}
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.option, selected && styles.chosen, pressed && styles.pressed]}
+    >
+      <View style={styles.rowValue}>
+        <Text style={[styles.name, selected && styles.chosenName]}>{name}</Text>
+        {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+      </View>
+      {selected ? <Ionicons name="checkmark" size={20} color={Palette.actionGreen} /> : null}
+    </Pressable>
   );
 }
 function PickerSheet({
@@ -116,9 +185,9 @@ function PickerSheet({
       {multiple ? <Text>Choose up to three. {draft.length} selected.</Text> : null}
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
         {allowAll ? (
-          <Button
-            label="All"
-            variant="secondary"
+          <OptionRow
+            name="All"
+            selected={value.length === 0}
             onPress={() => {
               onChange([]);
               close();
@@ -128,12 +197,19 @@ function PickerSheet({
         {draft
           .filter((o) => !items.some((item) => item.id === o.id))
           .map((o) => (
-            <Chip key={o.id} label={o.label} selected onPress={() => choose(o)} />
+            <OptionRow
+              key={o.id}
+              name={optionName(o)}
+              detail={optionDetail(o)}
+              selected
+              onPress={() => choose(o)}
+            />
           ))}
         {items.map((o) => (
-          <Chip
+          <OptionRow
             key={o.id}
-            label={o.label}
+            name={optionName(o)}
+            detail={optionDetail(o)}
             selected={draft.some((v) => v.id === o.id)}
             onPress={() => choose(o)}
           />
@@ -179,3 +255,33 @@ function PickerSheet({
     </Sheet>
   );
 }
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 52,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  pressed: { backgroundColor: Palette.paleGreen },
+  rowLabel: { width: 72, color: Palette.secondaryText, fontSize: 13 },
+  rowValue: { flex: 1, gap: 2 },
+  name: { color: Palette.forest, fontSize: 15, fontWeight: "500" },
+  detail: { color: Palette.secondaryText, fontSize: 12, lineHeight: 16 },
+  option: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 52,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    backgroundColor: Palette.white,
+  },
+  chosen: { borderColor: Palette.actionGreen, backgroundColor: Palette.paleGreen },
+  chosenName: { fontWeight: "600" },
+});

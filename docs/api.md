@@ -894,25 +894,28 @@ Initial allowed formats: JPEG and PNG for photos and evidence, PDF for classroom
 - **Imports** are previewed with row- and field-level errors before anything is written. They're all-or-nothing: if any row is invalid, nothing is imported and the errors are reported. Rows that duplicate existing records are skipped and reported.
 - **Exports** apply normal access rules and include an explicit date range and units.
 
-## Statistics (personal gardens)
+## Statistics
 
 All five `/api/v1/statistics` endpoints require authentication and return `Cache-Control: no-store`.
-Statistics cover only gardens whose `owner_user_id` is the caller. Organization gardens, other people's
-public gardens, and their records are excluded. Records are included by garden ownership, not by the
-person who recorded them. Explicit garden or planting ids outside this scope return `404`.
+Statistics cover the gardens the caller can see in a list, the same as `GET /api/v1/gardens`: their
+own personal gardens, and organization gardens where their role or override has `view` (or that they
+own the organization of). Other people's public gardens, which are reached only by link, and their
+records are excluded. Records are included by garden, not by the person who recorded them. Explicit
+garden or planting ids outside this scope return `404`.
 
 ### Selector endpoints
 
 | Endpoint | Items |
 | --- | --- |
-| `GET /api/v1/statistics/gardens` | `{ id, label }`, owned gardens ordered by id |
+| `GET /api/v1/statistics/gardens` | `{ id, label, detail }`, the gardens in scope ordered by id. `detail` is the organization's name for an organization garden, `null` for a personal one |
 | `GET /api/v1/statistics/crops` | `{ id, label }`, crop names grouped by trimmed lowercase spelling, ordered by that spelling |
-| `GET /api/v1/statistics/plantings` | `{ id, label, crop, gardenId, plantedAt }`, newest planting first, then id descending |
+| `GET /api/v1/statistics/plantings` | `{ id, label, crop, gardenId, plantedAt, cropName, variety, gardenName, bedName }`, newest planting first, then id descending |
 
 Each returns `{ items, nextCursor }`, takes `limit` (1-100, default 20), opaque `cursor`, and optional
 `q` (up to 100 characters, a literal case-insensitive substring search). `gardenId` optionally restricts
 crops and plantings; `crop` restricts plantings by trimmed case-insensitive name. Varieties and planting
-batches remain distinct. Planting labels include crop, variety, garden, bed, and planting date.
+batches remain distinct. A planting's `label` reads crop, variety in brackets, bed, then garden
+("Basil (Genovese), Bed A, Back yard"), and the parts come separately so the app can lay them out.
 Choices include completed plantings and are independent of the chart period. Cursors are bound to
 selector kind, selection, and search; changing filters starts a new page sequence.
 
@@ -921,7 +924,7 @@ selector kind, selection, and search; changing filters starts a new page sequenc
 - `GET /api/v1/statistics/growth` retrieves the latest compatible observation measurement per planting
   and date bucket. Requires `plantingIds`, one to three plantings of a single crop.
 - `GET /api/v1/statistics/harvests` retrieves bucket totals and their running sum. Omit `plantingIds`
-  for all plantings matching the personal garden/crop scope, or specify one to three.
+  for all plantings matching the garden and crop scope, or specify one to three.
 
 | Query | Meaning |
 | --- | --- |

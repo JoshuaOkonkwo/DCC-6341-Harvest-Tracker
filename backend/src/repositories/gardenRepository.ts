@@ -141,6 +141,20 @@ function canView(executor: Executor, userId: string) {
   );
 }
 
+// The ids of every garden the user can see in a list, as a subquery for `inArray`: their own, and
+// organization gardens their access lets them view (see canView). Other people's public gardens
+// aren't included.
+export function visibleGardenIds(executor: Executor, userId: string) {
+  return executor
+    .select({ id: garden.id })
+    .from(garden)
+    .leftJoin(organization, eq(organization.id, garden.organizationId))
+    .leftJoin(organizationMembership, isActiveMembershipOf(userId))
+    .leftJoin(gardenPermission, isOverrideOfMembership)
+    .leftJoin(gardenRoleOverride, isOverrideOfRole)
+    .where(canView(executor, userId));
+}
+
 // The ids of the gardens with this owner (an organization, or a person) that the user can see.
 export async function findVisibleGardenIdsOfOwner(
   executor: Executor,

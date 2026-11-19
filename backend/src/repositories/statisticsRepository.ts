@@ -23,6 +23,7 @@ import {
   growthObservation,
   harvest,
   observationMeasurement,
+  organization,
   planting,
 } from "../db/schema/index.js";
 import { httpError } from "../lib/httpError.js";
@@ -35,17 +36,25 @@ import {
   type StatisticsQuery,
 } from "../lib/statistics.js";
 import type { Executor } from "./executor.js";
+import { visibleGardenIds } from "./gardenRepository.js";
 
 export type Choice = {
   id: string;
   label: string;
+  // A garden's organization, for an organization garden.
+  detail?: string | null;
   crop?: string;
   gardenId?: string;
   plantedAt?: string;
+  cropName?: string;
+  variety?: string | null;
+  gardenName?: string;
+  bedName?: string;
 };
 
-// Every selector and dataset starts with this ownership filter. Organization and other users'
-// gardens are excluded even when the caller could otherwise view those resources.
+// Every selector and dataset starts with this filter: plantings in gardens the caller can see in a
+// list, their own and their organizations' (gardenRepository's visibleGardenIds). Other people's
+// public gardens, reached only by link, are left out.
 function ownedPlantings(executor: Executor, userId: string, selection: StatisticsSelection) {
   return executor
     .select({
@@ -54,10 +63,13 @@ function ownedPlantings(executor: Executor, userId: string, selection: Statistic
       crop: sql<string>`lower(btrim(${planting.cropName}))`.as("crop"),
       gardenId: sql<string>`${garden.id}`.as("garden_id"),
       plantedAt: planting.plantedAt,
+      // "Basil (Genovese), Bed A, Back yard": the crop first, then where it grows.
       label: sql<string>`concat(${planting.cropName},
-      case when ${planting.variety} is not null then ' / ' || ${planting.variety} else '' end,
-      ' / ', ${garden.name}, ' / ', ${gardenBed.name}, ' / ',
-      to_char(${planting.plantedAt} at time zone 'UTC', 'YYYY-MM-DD'))`.as("label"),
+      case when ${planting.variety} is not null then ' (' || ${planting.variety} || ')' else '' end,
+      ', ', ${gardenBed.name}, ', ', ${garden.name})`.as("label"),
+      variety: planting.variety,
+      gardenName: sql<string>`${garden.name}`.as("garden_name"),
+      bedName: sql<string>`${gardenBed.name}`.as("bed_name"),
       searchText:
         sql<string>`concat(${planting.cropName}, ' ', ${planting.variety}, ' ', ${garden.name}, ' ', ${gardenBed.name})`.as(
           "search_text",
@@ -68,7 +80,7 @@ function ownedPlantings(executor: Executor, userId: string, selection: Statistic
     .innerJoin(garden, eq(gardenBed.gardenId, garden.id))
     .where(
       and(
-        eq(garden.ownerUserId, userId),
+        inArray(garden.id, visibleGardenIds(executor, userId)),
         selection.gardenId ? eq(garden.id, selection.gardenId) : undefined,
         selection.crop
           ? eq(sql`lower(btrim(${planting.cropName}))`, selection.crop.trim().toLowerCase())
@@ -88,7 +100,12 @@ export async function checkStatisticsSelection(
     const [ownedGarden] = await executor
       .select({ id: garden.id })
       .from(garden)
-      .where(and(eq(garden.id, selection.gardenId), eq(garden.ownerUserId, userId)))
+      .where(
+        and(
+          eq(garden.id, selection.gardenId),
+          inArray(garden.id, visibleGardenIds(executor, userId)),
+        ),
+      )
       .limit(1);
     if (!ownedGarden) {
       throw httpError(404, "Garden not found.");
@@ -119,12 +136,14 @@ export async function statisticsChoices(
 ): Promise<Choice[]> {
   const searchPattern = `%${searchText.replace(/[\\%_]/g, "\\$&")}%`;
   if (kind === "gardens") {
+    // An organization garden says whose it is, so two "School garden"s can be told apart.
     return executor
-      .select({ id: garden.id, label: garden.name })
+      .select({ id: garden.id, label: garden.name, detail: organization.name })
       .from(garden)
+      .leftJoin(organization, eq(organization.id, garden.organizationId))
       .where(
         and(
-          eq(garden.ownerUserId, userId),
+          inArray(garden.id, visibleGardenIds(executor, userId)),
           ilike(garden.name, searchPattern),
           after ? gt(garden.id, after) : undefined,
         ),
@@ -155,6 +174,10 @@ export async function statisticsChoices(
       crop: owned.crop,
       gardenId: owned.gardenId,
       plantedAt: owned.plantedAt,
+      cropName: owned.cropName,
+      variety: owned.variety,
+      gardenName: owned.gardenName,
+      bedName: owned.bedName,
     })
     .from(owned)
     .where(

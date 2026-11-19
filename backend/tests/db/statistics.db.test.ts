@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import { db } from "../../src/db/index.js";
 import {
   garden,
@@ -70,28 +71,62 @@ async function pick(p: string, userId: string, date: string, quantity: string, u
     yieldUnit: unit,
   });
 }
-it("isolates personal data and rejects even public foreign and organization resources", async () => {
+it("covers the caller's gardens and the organization gardens they can view, and nobody else's", async () => {
   const own = await setup(),
     other = await setup();
-  const org = await fixtures.organizationWithManager(own.userId);
-  const orgGarden = await fixtures.organizationGarden(org.organization.id, own.userId);
-  const orgPlant = await setup(own.userId, "Basil", orgGarden.id);
+  await db.update(garden).set({ isPublic: true }).where(eq(garden.id, other.gardenId));
+  const owner = await fixtures.user();
+  const org = await fixtures.organizationWithManager(owner);
+  await fixtures.member(org.organization.id, own.userId, "Viewer");
+  const orgGarden = await fixtures.organizationGarden(org.organization.id, owner);
+  const orgPlant = await setup(owner, "Basil", orgGarden.id);
+  const hidden = await fixtures.organizationGarden(org.organization.id, owner);
+  await fixtures.hideGardenFromRole(hidden.id, "Viewer");
+  const hiddenPlant = await setup(owner, "Basil", hidden.id);
+  const left = await fixtures.organizationWithManager(owner);
+  await fixtures.member(left.organization.id, own.userId, "Contributor", "removed");
+  const leftGarden = await fixtures.organizationGarden(left.organization.id, owner);
+  const leftPlant = await setup(owner, "Basil", leftGarden.id);
   await pick(own.plantingId, own.userId, "2026-01-02", "1");
   await pick(other.plantingId, other.userId, "2026-01-02", "100");
-  await pick(orgPlant.plantingId, own.userId, "2026-01-02", "200");
+  await pick(orgPlant.plantingId, owner, "2026-01-02", "20");
+  await pick(hiddenPlant.plantingId, owner, "2026-01-02", "300");
+  await pick(leftPlant.plantingId, owner, "2026-01-02", "4000");
+
   const result = await getStatistics(own.userId, "harvests", range);
-  expect(Number(result.total)).toBe(1);
-  expect(result.recordCount).toBe(1);
+  expect(Number(result.total)).toBe(21);
+  expect(result.recordCount).toBe(2);
+  const gardens = (await listStatisticsChoices(own.userId, "gardens", {}, { limit: 100 })).items;
+  expect(gardens.map((g) => g.id).sort()).toEqual([own.gardenId, orgGarden.id].sort());
+  // An organization garden names its organization; a personal one doesn't.
+  expect(gardens.find((g) => g.id === orgGarden.id)!.detail).toBe(org.organization.name);
+  expect(gardens.find((g) => g.id === own.gardenId)!.detail).toBeNull();
   expect(
-    (await listStatisticsChoices(own.userId, "gardens", {}, { limit: 100 })).items.map((g) => g.id),
-  ).toEqual([own.gardenId]);
-  for (const gardenId of [other.gardenId, orgGarden.id])
+    Number(
+      (await getStatistics(own.userId, "harvests", { ...range, gardenId: orgGarden.id })).total,
+    ),
+  ).toBe(20);
+  for (const gardenId of [other.gardenId, hidden.id, leftGarden.id])
     await expect(
       getStatistics(own.userId, "harvests", { ...range, gardenId }),
     ).rejects.toMatchObject({ status: 404 });
-  await expect(
-    getStatistics(own.userId, "growth", { ...range, plantingIds: [other.plantingId] }),
-  ).rejects.toMatchObject({ status: 404 });
+  for (const plantingId of [other.plantingId, hiddenPlant.plantingId, leftPlant.plantingId])
+    await expect(
+      getStatistics(own.userId, "growth", { ...range, plantingIds: [plantingId] }),
+    ).rejects.toMatchObject({ status: 404 });
+});
+it("names plantings crop first, then where they grow, with the parts given separately", async () => {
+  const own = await setup(undefined, "Basil");
+  await db.update(planting).set({ variety: "Genovese" }).where(eq(planting.id, own.plantingId));
+  const [choice] = (await listStatisticsChoices(own.userId, "plantings", {}, { limit: 10 })).items;
+  expect(choice).toMatchObject({
+    id: own.plantingId,
+    label: "Basil (Genovese), Bed, Personal",
+    cropName: "Basil",
+    variety: "Genovese",
+    gardenName: "Personal",
+    bedName: "Bed",
+  });
 });
 it("sums decimal quantities exactly, fills days and excludes prior harvests and incompatible units", async () => {
   const own = await setup();

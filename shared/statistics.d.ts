@@ -1,8 +1,18 @@
-export type StatisticsOption = { id: string; label: string };
+// detail is a garden's organization, for an organization garden.
+export type StatisticsOption = {
+  id: string;
+  label: string;
+  detail?: string | null;
+};
+// label reads "Basil (Genovese), Bed A, Back yard"; the parts are there to lay it out.
 export type StatisticsPlanting = StatisticsOption & {
   crop: string;
   gardenId: string;
   plantedAt: string;
+  cropName: string;
+  variety: string | null;
+  gardenName: string;
+  bedName: string;
 };
 export type StatisticsPage<T> = { items: T[]; nextCursor: string | null };
 export type StatisticsFilters = {

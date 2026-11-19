@@ -16,3 +16,26 @@ export function rangeError(from: string, to: string, now = new Date()) {
   if (days < 1 || days > 366) return "Choose a range from 1 to 366 days.";
   return to > dayText(now) ? "End date cannot be in the future." : null;
 }
+
+// A range of calendar days (YYYY-MM-DD) in words: "Jan 11 – 15, 2026" style, via the phone's
+// locale. The year is said once when both days share it.
+export function formatRange(from: string, to: string) {
+  const day = (value: string) => {
+    const [year, month, date] = value.split("-").map(Number);
+    return new Date(year!, month! - 1, date!);
+  };
+  const start = day(from);
+  const end = day(to);
+  const sameYear = start.getFullYear() === end.getFullYear();
+  const startText = start.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(sameYear ? {} : { year: "numeric" }),
+  });
+  const endText = end.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  return from === to ? endText : `${startText} – ${endText}`;
+}
