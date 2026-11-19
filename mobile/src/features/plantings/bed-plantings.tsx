@@ -10,6 +10,7 @@ import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Sheet } from "@/components/ui/sheet";
+import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Palette } from "@/constants/palette";
 import { useAction } from "@/hooks/use-action";
 import { usePagedResource } from "@/hooks/use-paged-resource";
@@ -75,6 +76,7 @@ export function BedPlantings({
   const plantings = usePagedResource(loadPage);
   const { reload, hasMore, loadingMore, moreError, showMore } = plantings;
   useRefreshOnFocus(reload);
+  useRefreshOnPull(plantings);
 
   useEffect(() => {
     AsyncStorage.getItem(VIEW_KEY)

@@ -9,6 +9,7 @@ import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { SuccessNote } from "@/components/ui/success-note";
+import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Palette } from "@/constants/palette";
 import { useAction } from "@/hooks/use-action";
 import { usePagedResource } from "@/hooks/use-paged-resource";
@@ -48,6 +49,7 @@ export function PlantingHarvests({
   const [confirming, setConfirming] = useState<string>();
   const [justDeleted, setJustDeleted] = useState(false);
   useRefreshOnFocus(harvests.reload);
+  useRefreshOnPull(harvests);
 
   async function remove(harvestId: string) {
     setJustDeleted(false);

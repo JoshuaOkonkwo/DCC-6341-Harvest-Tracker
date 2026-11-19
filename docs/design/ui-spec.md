@@ -124,6 +124,15 @@ Use the primary button for the main task on a screen; keep secondary actions qui
 - Selected item: `#DCEEDB` pill, dark-green icon, bold label. Inactive items: `#91A198`.
 - **Personal tabs:** Home, Gardens, Statistics, Organizations, Profile.
 
+### Headers and refreshing
+
+- **Headers:** a forest-green title, an action-green back arrow with no label beside it, and no line
+  underneath (`headerOptions` in `components/ui/screen-header.tsx`).
+- **Pull to refresh:** pages that show records (lists, and garden, bed, planting, organization, and
+  class pages) refresh when pulled down, with the platform's own spinner in action green, the
+  colour of the loading spinner. Forms and in-page editing don't, so a pull can't discard what
+  someone typed. Coming back to a page still refreshes it silently.
+
 ### Class colours
 
 A class picks one card colour: green `#3F7B59`, teal `#2C6B6E`, blue `#365D8C`, indigo `#4A4D8A`, plum `#6B4573`, rose `#8C4558`, amber `#80561D`, or slate `#4C5A63` (`mobile/src/features/classrooms/colors.ts`). Each keeps white text at 5:1 contrast or better. The class page's header and the class's card use it. The colour picker is a row of round swatches announced as a radio group, with a tick on the chosen one, so it never relies on colour alone.

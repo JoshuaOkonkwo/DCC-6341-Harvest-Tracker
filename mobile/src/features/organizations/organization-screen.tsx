@@ -23,6 +23,7 @@ import { LinkCard } from "@/components/ui/link-card";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Pill } from "@/components/ui/pill";
+import { PullProvider, usePullToRefresh } from "@/components/ui/pull-to-refresh";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
@@ -70,6 +71,11 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
     reloadGardens();
   }, [reloadOrganization, reloadGardens]);
   useRefreshOnFocus(refresh);
+  // The page draws its own scroll view, under its own top bar, so it sets up pulling down itself.
+  const { refreshControl, context: pullContext } = usePullToRefresh(
+    [organization, gardens],
+    insets.top + TOP_BAR_HEIGHT,
+  );
 
   // How far the page has scrolled decides how solid the top bar is: see-through over the banner,
   // solid once the banner has gone under it.
@@ -135,6 +141,7 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
         scrollEventThrottle={16}
         style={styles.page}
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+        refreshControl={refreshControl}
       >
         <View onLayout={(event) => setBannerHeight(event.nativeEvent.layout.height)}>
           <OrganizationBanner />
@@ -195,7 +202,9 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
           ) : null}
 
           {educational && tab === "classes" ? (
-            <ClassesSection organizationId={organizationId} capabilities={org.capabilities} />
+            <PullProvider value={pullContext}>
+              <ClassesSection organizationId={organizationId} capabilities={org.capabilities} />
+            </PullProvider>
           ) : (
             <>
               <SectionHeader

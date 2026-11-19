@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
+import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Palette } from "@/constants/palette";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
@@ -24,6 +25,7 @@ export function PlantingObservations({ plantingId }: { plantingId: string }) {
   );
   const observations = usePagedResource(loadPage);
   useRefreshOnFocus(observations.reload);
+  useRefreshOnPull(observations);
 
   if (observations.error && !observations.items) {
     return <LoadFailed message={observations.error.message} onRetry={observations.reload} />;

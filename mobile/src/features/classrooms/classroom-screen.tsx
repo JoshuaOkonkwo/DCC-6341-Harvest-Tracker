@@ -48,7 +48,7 @@ export function ClassroomScreen({ classroomId }: { classroomId: string }) {
   const seesStudents = c.actions.includes("view_students");
 
   return (
-    <Screen>
+    <Screen refresh={[classroom]}>
       <View style={[styles.header, { backgroundColor: colorOf(c.color) }]}>
         <Text accessibilityRole="header" style={styles.name}>
           {c.name}

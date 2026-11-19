@@ -41,6 +41,14 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
   // "Planting added." or "Planting deleted.", left by the planting screens on the way back here.
   const flash = useFlash(bedFlashKey(gardenBedId));
   const bed = saved ?? loaded.data;
+  // Pulling down shows the bed as it is now, not as it was saved here.
+  const pullable = {
+    refresh: () => {
+      setSaved(undefined);
+      loaded.refresh();
+    },
+    refreshing: loaded.refreshing,
+  };
 
   if (isNotFound(loaded.error)) return <NotFoundScreen message={loaded.error.message} />;
 
@@ -91,7 +99,7 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
   }
 
   return (
-    <Screen>
+    <Screen refresh={mode === "viewing" ? [pullable] : undefined}>
       {savedMessage ? <SuccessNote message={savedMessage} /> : null}
       {flash.message ? <SuccessNote message={flash.message} /> : null}
 

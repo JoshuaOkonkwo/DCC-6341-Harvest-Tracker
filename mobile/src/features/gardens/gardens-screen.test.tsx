@@ -163,4 +163,27 @@ describe("GardensScreen", () => {
     expect(await screen.findByText("Just created")).toBeTruthy();
     expect(listGardens).toHaveBeenCalledTimes(2);
   });
+
+  it("loads the gardens again when pulled down, spinning until they arrive", async () => {
+    await render(<GardensScreen />);
+    await screen.findByText("Back yard");
+    let finish!: (loaded: ReturnType<typeof page>) => void;
+    listGardens.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+
+    // The test renderer draws the spinner without its props, so read them off the scroll view.
+    const pullControl = () => {
+      let node = screen.getByText("Back yard").parent;
+      while (node && !("refreshControl" in node.props)) node = node.parent;
+      return node!.props.refreshControl.props as { refreshing: boolean; onRefresh: () => void };
+    };
+    await act(async () => pullControl().onRefresh());
+
+    expect(listGardens).toHaveBeenCalledTimes(2);
+    expect(pullControl().refreshing).toBe(true);
+    await act(async () =>
+      finish(page([garden(), garden({ id: "g-9", name: "Someone else's", description: null })])),
+    );
+    expect(screen.getByText("Someone else's")).toBeTruthy();
+    expect(pullControl().refreshing).toBe(false);
+  });
 });

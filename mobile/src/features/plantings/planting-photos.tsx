@@ -8,6 +8,7 @@ import { ConfirmPanel } from "@/components/ui/confirm-panel";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
+import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Palette } from "@/constants/palette";
 import { useAction } from "@/hooks/use-action";
 import { usePagedResource } from "@/hooks/use-paged-resource";
@@ -34,6 +35,7 @@ export function PlantingPhotos({ plantingId, canDelete = () => true }: PlantingP
   const removing = useAction();
   const [confirming, setConfirming] = useState<string>();
   useRefreshOnFocus(photos.reload);
+  useRefreshOnPull(photos);
 
   async function remove(photoId: string) {
     if (await removing.run(() => deletePlantingPhoto(photoId))) {

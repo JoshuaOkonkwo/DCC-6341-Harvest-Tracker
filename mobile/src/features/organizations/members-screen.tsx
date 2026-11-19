@@ -8,6 +8,7 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { Screen } from "@/components/ui/screen";
+import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Palette } from "@/constants/palette";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useResource } from "@/hooks/use-resource";
@@ -23,7 +24,8 @@ export function MembersScreen({ organizationId }: { organizationId: string }) {
   const [view, setView] = useState<MemberView>("active");
 
   return (
-    <Screen>
+    // The list loads in MemberList, which joins the pull with useRefreshOnPull.
+    <Screen refresh={[]}>
       <Button
         label="Invite people"
         icon="person-add-outline"
@@ -55,6 +57,7 @@ function MemberList({ organizationId, view }: { organizationId: string; view: Me
   const members = usePagedResource(loadPage);
   const roles = useResource(loadRoles);
   const organization = useResource(loadOrganization);
+  useRefreshOnPull(members);
   const isOwner = organization.data?.isOwner === true;
 
   if (members.error && !members.items) {

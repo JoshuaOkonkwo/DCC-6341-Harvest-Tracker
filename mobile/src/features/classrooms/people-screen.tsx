@@ -10,6 +10,7 @@ import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SuccessNote } from "@/components/ui/success-note";
+import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Palette } from "@/constants/palette";
 import { useAction } from "@/hooks/use-action";
 import { useFlash } from "@/hooks/use-flash";
@@ -56,7 +57,7 @@ export function PeopleScreen({ classroomId }: { classroomId: string }) {
     router.push(`/classrooms/${classroomId}/add-${role === "student" ? "students" : "educators"}`);
 
   return (
-    <Screen>
+    <Screen refresh={[classroom]}>
       {flash.message ? <SuccessNote message={flash.message} /> : null}
       <MemberList
         classroomId={classroomId}
@@ -99,6 +100,7 @@ function MemberList({
   );
   const members = usePagedResource(loadPage);
   useRefreshOnFocus(members.reload);
+  useRefreshOnPull(members);
   const noun = role === "student" ? "students" : "educators";
 
   return (

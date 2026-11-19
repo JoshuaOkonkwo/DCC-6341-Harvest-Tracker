@@ -65,4 +65,42 @@ describe("useResource", () => {
 
     expect(result.current.data).toBe("newer");
   });
+
+  it("says it is refreshing only for refresh, until its answer arrives", async () => {
+    const load = jest.fn().mockResolvedValueOnce("first");
+    const { result } = await renderHook(() => useResource(load));
+    await waitFor(() => expect(result.current.data).toBe("first"));
+    expect(result.current.refreshing).toBe(false);
+
+    const pulled = deferred<string>();
+    load.mockReturnValueOnce(pulled.promise);
+    await act(async () => result.current.refresh());
+    expect(result.current.refreshing).toBe(true);
+    expect(result.current.data).toBe("first");
+    await act(async () => pulled.resolve("pulled"));
+    expect(result.current.refreshing).toBe(false);
+    expect(result.current.data).toBe("pulled");
+
+    const quiet = deferred<string>();
+    load.mockReturnValueOnce(quiet.promise);
+    await act(async () => result.current.reload());
+    expect(result.current.loading).toBe(true);
+    expect(result.current.refreshing).toBe(false);
+    await act(async () => quiet.resolve("quiet"));
+  });
+
+  it("stops refreshing when a reload replaces the refresh", async () => {
+    const load = jest.fn().mockResolvedValueOnce("first");
+    const { result } = await renderHook(() => useResource(load));
+    await waitFor(() => expect(result.current.data).toBe("first"));
+
+    load.mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => result.current.refresh());
+    const latest = deferred<string>();
+    load.mockReturnValueOnce(latest.promise);
+    await act(async () => result.current.reload());
+
+    expect(result.current.refreshing).toBe(false);
+    await act(async () => latest.resolve("latest"));
+  });
 });

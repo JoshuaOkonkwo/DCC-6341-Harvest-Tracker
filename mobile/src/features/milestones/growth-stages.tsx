@@ -9,6 +9,7 @@ import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { SuccessDialog } from "@/components/ui/success-dialog";
+import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Palette } from "@/constants/palette";
 import { useAction } from "@/hooks/use-action";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
@@ -38,6 +39,7 @@ export function GrowthStages({ plantingId, canMark }: GrowthStagesProps) {
   const load = useCallback(() => listMilestones(plantingId), [plantingId]);
   const stages = useResource(load);
   useRefreshOnFocus(stages.reload);
+  useRefreshOnPull(stages);
   // The stage being marked, with the day typed for it.
   const [marking, setMarking] = useState<{ stage: GrowthStage; day: string; error?: string }>();
   const [unmarking, setUnmarking] = useState<Milestone>();
