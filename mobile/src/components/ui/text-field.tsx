@@ -154,7 +154,9 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.white,
     paddingHorizontal: 16,
   },
-  multiline: { minHeight: 64, paddingVertical: 10, textAlignVertical: "top" },
+  // Grows with what's typed up to about seven lines, then scrolls inside, so long notes don't push
+  // the rest of the form down the screen.
+  multiline: { minHeight: 64, maxHeight: 160, paddingVertical: 10, textAlignVertical: "top" },
   withToggle: { paddingRight: 52 },
   focused: { borderColor: Palette.actionGreen },
   invalid: { backgroundColor: Palette.invalidFill, borderColor: Palette.errorOutline },
