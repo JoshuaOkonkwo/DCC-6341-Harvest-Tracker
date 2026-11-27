@@ -30,12 +30,14 @@ jest.mock("expo-image", () => {
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
 const mockPush = jest.fn();
+const mockDismissTo = jest.fn();
 let mockCanGoBack = true;
 jest.mock("expo-router", () => ({
   useRouter: () => ({
     replace: mockReplace,
     back: mockBack,
     push: mockPush,
+    dismissTo: mockDismissTo,
     canGoBack: () => mockCanGoBack,
   }),
   useFocusEffect: jest.fn(),
@@ -254,6 +256,41 @@ describe("EditPlantingScreen", () => {
     await screen.findByLabelText("Crop");
     await screen.findByText("No photos yet.");
   }
+
+  describe("deleting the planting", () => {
+    it("deletes it after confirming, then goes back past it to the bed with a message", async () => {
+      deletePlanting.mockResolvedValue(undefined);
+      await showScreen();
+
+      await fireEvent.press(button("Delete planting"));
+      expect(deletePlanting).not.toHaveBeenCalled();
+      await fireEvent.press(button("Yes, delete planting"));
+      await act(async () => {});
+
+      expect(deletePlanting).toHaveBeenCalledWith("p-1");
+      expect(takeFlash(bedFlashKey("b-1"))).toBe("Planting deleted.");
+      expect(mockDismissTo).toHaveBeenCalledWith("/garden-beds/b-1");
+    });
+
+    it("keeps it, with the reason, when deleting fails", async () => {
+      deletePlanting.mockRejectedValue(new ApiError(403, "You can't delete this planting."));
+      await showScreen();
+
+      await fireEvent.press(button("Delete planting"));
+      await fireEvent.press(button("Yes, delete planting"));
+
+      expect(await screen.findByText("You can't delete this planting.")).toBeTruthy();
+      expect(mockDismissTo).not.toHaveBeenCalled();
+      expect(takeFlash(bedFlashKey("b-1"))).toBeUndefined();
+    });
+
+    it("isn't offered to someone who can't edit the planting", async () => {
+      getPlanting.mockResolvedValue(planting({ capabilities: ["view", "upload_photo"] }));
+      await showScreen();
+
+      expect(screen.queryByRole("button", { name: "Delete planting" })).toBeNull();
+    });
+  });
 
   it("shows what is saved", async () => {
     await showScreen();

@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ConfirmPanel } from "@/components/ui/confirm-panel";
+import { DeleteSection } from "@/components/ui/delete-section";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LinkCard } from "@/components/ui/link-card";
@@ -14,7 +14,6 @@ import { Screen } from "@/components/ui/screen";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
-import { useAction } from "@/hooks/use-action";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
@@ -25,7 +24,7 @@ import { gardenChangesFrom, ownerLabel } from "./garden-form";
 import { NameDescriptionForm, type FormValues } from "./name-description-form";
 import type { Garden } from "./types";
 
-type Mode = "viewing" | "editing" | "confirming-delete";
+type Mode = "viewing" | "editing";
 
 // One garden: its beds, each of which opens to its own grid of plantings. Whoever holds
 // edit_garden can also edit or delete it, and whoever holds manage_permissions can change who can
@@ -40,7 +39,6 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
   );
   const garden = useResource(loadGarden);
   const beds = usePagedResource(loadBeds);
-  const deleting = useAction();
   const [mode, setMode] = useState<Mode>("viewing");
   // The garden as the server returned it after a save, which is newer than what was first loaded.
   const [saved, setSaved] = useState<Garden>();
@@ -108,10 +106,9 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
   // Goes back to where the garden was opened from, which refreshes itself. A garden opened without
   // one underneath (a link) opens the list of gardens instead.
   async function remove() {
-    if (await deleting.run(() => deleteGarden(gardenId))) {
-      if (router.canGoBack()) router.back();
-      else router.replace("/gardens");
-    }
+    await deleteGarden(gardenId);
+    if (router.canGoBack()) router.back();
+    else router.replace("/gardens");
   }
 
   return (
@@ -119,17 +116,26 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
       {justSaved ? <SuccessNote message="Changes saved." /> : null}
 
       {mode === "editing" ? (
-        <Card>
-          <NameDescriptionForm
-            noun="garden"
-            initialName={current.name}
-            initialDescription={current.description ?? ""}
-            initialPublic={current.isPublic}
-            submitLabel="Save changes"
-            onSubmit={save}
-            onCancel={() => setMode("viewing")}
-          />
-        </Card>
+        <>
+          <Card>
+            <NameDescriptionForm
+              noun="garden"
+              initialName={current.name}
+              initialDescription={current.description ?? ""}
+              initialPublic={current.isPublic}
+              submitLabel="Save changes"
+              onSubmit={save}
+              onCancel={() => setMode("viewing")}
+            />
+          </Card>
+          {canManage ? (
+            <DeleteSection
+              label="Delete garden"
+              question={`Delete ${current.name}? This also deletes all its beds and everything recorded in them, and it can't be undone.`}
+              onDelete={remove}
+            />
+          ) : null}
+        </>
       ) : (
         <Card>
           <Text style={styles.title}>{current.name}</Text>
@@ -160,33 +166,10 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
                   setMode("editing");
                 }}
               />
-              <Button
-                label="Delete garden"
-                variant="destructive"
-                onPress={() => {
-                  deleting.clearError();
-                  setMode("confirming-delete");
-                }}
-              />
             </View>
           ) : null}
         </Card>
       )}
-
-      {mode === "confirming-delete" ? (
-        <Card>
-          <ConfirmPanel
-            question={`Delete ${current.name}? This also deletes all its beds and everything recorded in them, and it can't be undone.`}
-            confirmLabel="Yes, delete"
-            confirmAccessibilityLabel={`Yes, delete ${current.name}`}
-            cancelAccessibilityLabel={`Cancel deleting ${current.name}`}
-            busy={deleting.busy}
-            onConfirm={remove}
-            onCancel={() => setMode("viewing")}
-          />
-          {deleting.error ? <ErrorNote message={deleting.error} /> : null}
-        </Card>
-      ) : null}
 
       <SectionHeader
         title="Beds"

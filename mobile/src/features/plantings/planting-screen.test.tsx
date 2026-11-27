@@ -40,7 +40,6 @@ jest.mock("expo-router", () => ({
 }));
 
 const getPlanting = jest.mocked(api.getPlanting);
-const deletePlanting = jest.mocked(api.deletePlanting);
 const updatePlanting = jest.mocked(api.updatePlanting);
 const listPlantingPhotos = jest.mocked(api.listPlantingPhotos);
 const deletePlantingPhoto = jest.mocked(api.deletePlantingPhoto);
@@ -200,6 +199,13 @@ describe("PlantingScreen", () => {
     expect(screen.queryByRole("button", { name: /Delete photo/ })).toBeNull();
   });
 
+  it("has no delete button on the planting itself, since that's on its edit screen", async () => {
+    await show(planting({ capabilities: editor }));
+
+    expect(screen.getByRole("button", { name: "Edit planting" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete planting" })).toBeNull();
+  });
+
   it("lets an editor edit the planting and delete any photo", async () => {
     await show(planting({ capabilities: editor }), [photo()]);
 
@@ -267,42 +273,6 @@ describe("PlantingScreen", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Choose photo" }));
 
     expect(await screen.findByText("The photo couldn't be uploaded.")).toBeTruthy();
-  });
-
-  it("deletes the planting only after confirming, then goes back to the bed with a message", async () => {
-    deletePlanting.mockResolvedValue(undefined);
-    await show(planting({ capabilities: editor }));
-
-    await fireEvent.press(screen.getByRole("button", { name: "Delete planting" }));
-    expect(deletePlanting).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Tomato" }));
-
-    expect(deletePlanting).toHaveBeenCalledWith("p-1");
-    expect(mockBack).toHaveBeenCalled();
-    expect(takeFlash(bedFlashKey("b-1"))).toBe("Planting deleted.");
-  });
-
-  it("opens the bed after deleting when there's nothing to go back to", async () => {
-    mockCanGoBack = false;
-    deletePlanting.mockResolvedValue(undefined);
-    await show(planting({ capabilities: editor }));
-
-    await fireEvent.press(screen.getByRole("button", { name: "Delete planting" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Tomato" }));
-
-    expect(mockReplace).toHaveBeenCalledWith("/garden-beds/b-1");
-  });
-
-  it("keeps the planting, with the reason, when deleting fails", async () => {
-    deletePlanting.mockRejectedValue(new ApiError(403, "You can't delete this planting."));
-    await show(planting({ capabilities: editor }));
-
-    await fireEvent.press(screen.getByRole("button", { name: "Delete planting" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Tomato" }));
-
-    expect(await screen.findByText("You can't delete this planting.")).toBeTruthy();
-    expect(mockBack).not.toHaveBeenCalled();
-    expect(takeFlash(bedFlashKey("b-1"))).toBeUndefined();
   });
 
   it("gives the reason when the planting can't be loaded", async () => {

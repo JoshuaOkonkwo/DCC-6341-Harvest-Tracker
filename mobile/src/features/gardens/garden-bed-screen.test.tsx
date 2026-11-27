@@ -109,10 +109,12 @@ describe("GardenBedScreen: viewing", () => {
     expect(getGardenBed).toHaveBeenCalledWith("b-1");
   });
 
-  it("offers editing and deleting to someone who can edit the garden's beds", async () => {
+  it("offers editing to someone who can edit the garden's beds, with Delete inside it", async () => {
     await showScreen();
+    expect(screen.queryByRole("button", { name: "Delete bed" })).toBeNull();
 
-    expect(screen.getByRole("button", { name: "Edit bed" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+
     expect(screen.getByRole("button", { name: "Delete bed" })).toBeTruthy();
   });
 
@@ -277,10 +279,11 @@ describe("GardenBedScreen: deleting", () => {
   it("asks first, and can be cancelled", async () => {
     await showScreen();
 
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
     await fireEvent.press(screen.getByRole("button", { name: "Delete bed" }));
     expect(screen.getByText(/Delete Bed A\?/)).toBeTruthy();
     expect(deleteGardenBed).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole("button", { name: "Cancel deleting Bed A" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Don't delete bed" }));
 
     expect(screen.queryByText(/Delete Bed A\?/)).toBeNull();
     expect(deleteGardenBed).not.toHaveBeenCalled();
@@ -289,8 +292,9 @@ describe("GardenBedScreen: deleting", () => {
   it("deletes the bed once confirmed, and goes back to the garden it came from", async () => {
     await showScreen();
 
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
     await fireEvent.press(screen.getByRole("button", { name: "Delete bed" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Bed A" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete bed" }));
 
     expect(deleteGardenBed).toHaveBeenCalledWith("b-1");
     expect(mockBack).toHaveBeenCalledTimes(1);
@@ -301,8 +305,9 @@ describe("GardenBedScreen: deleting", () => {
     mockCanGoBack = false;
     await showScreen();
 
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
     await fireEvent.press(screen.getByRole("button", { name: "Delete bed" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Bed A" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete bed" }));
 
     expect(mockReplace).toHaveBeenCalledWith("/gardens/g-1");
     expect(mockBack).not.toHaveBeenCalled();
@@ -314,8 +319,9 @@ describe("GardenBedScreen: deleting", () => {
     );
     await showScreen();
 
+    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
     await fireEvent.press(screen.getByRole("button", { name: "Delete bed" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Bed A" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete bed" }));
 
     expect(
       await screen.findByText("You do not have permission to delete this garden bed."),
