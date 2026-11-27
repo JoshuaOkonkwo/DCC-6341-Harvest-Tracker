@@ -1,6 +1,7 @@
 import { fromDateAndTimeText, toDateText, toTimeText } from "@/lib/date-text";
 import { formatPlantedOn } from "@/features/plantings/format";
 import { plantedOnFrom } from "@/features/plantings/planting-form";
+import type { UnitGroup } from "@/features/plantings/units";
 
 // The API's limits (see "Growth observations" in docs/api.md).
 export const MAX_NOTES_LENGTH = 2000;
@@ -13,15 +14,36 @@ export const MAX_UNIT_LENGTH = 50;
 // A count must be a whole number; other units can have decimals.
 const COUNT_UNIT = "count";
 
-// Common measurements, offered as one-tap rows. Anything else is typed into a blank row. Metric
+// Common measurements, offered as one-tap rows. Anything else is typed into a row from "Other…". Metric
 // names and units are plain text (see docs/data-model.md, Units), so these are only suggestions.
-export const SUGGESTED_METRICS: { metricName: string; unit: string }[] = [
-  { metricName: "height", unit: "cm" },
-  { metricName: "width", unit: "cm" },
-  { metricName: "leaf count", unit: COUNT_UNIT },
-  { metricName: "stem width", unit: "mm" },
-  { metricName: "flower count", unit: COUNT_UNIT },
-  { metricName: "fruit count", unit: COUNT_UNIT },
+// A size is measured in a length unit; a count always in "count". The order is the order the
+// backend lists measurements in (growthObservationRepository.ts), so keep the two in step.
+export type SuggestedMetric = { metricName: string; unit: string; kind: "size" | "count" };
+
+export const SUGGESTED_METRICS: SuggestedMetric[] = [
+  { metricName: "height", unit: "cm", kind: "size" },
+  { metricName: "width", unit: "cm", kind: "size" },
+  { metricName: "stem width", unit: "mm", kind: "size" },
+  { metricName: "leaf count", unit: COUNT_UNIT, kind: "count" },
+  { metricName: "flower count", unit: COUNT_UNIT, kind: "count" },
+  { metricName: "fruit count", unit: COUNT_UNIT, kind: "count" },
+];
+
+// The suggestion a metric name is, if any, ignoring case and surrounding spaces.
+export function suggestionFor(metricName: string) {
+  return SUGGESTED_METRICS.find((s) => sameMetric(s.metricName, metricName));
+}
+
+// The standard units for a measurement, listed first in the unit picker. Anything else is typed
+// there.
+export const LENGTH_UNIT_GROUP: UnitGroup = {
+  label: "Length",
+  units: ["mm", "cm", "m", "in", "ft"],
+};
+
+export const OBSERVATION_UNIT_GROUPS: UnitGroup[] = [
+  LENGTH_UNIT_GROUP,
+  { label: "Count", units: [COUNT_UNIT] },
 ];
 
 // One measurement row as typed. key tells rows apart while they are added and removed.

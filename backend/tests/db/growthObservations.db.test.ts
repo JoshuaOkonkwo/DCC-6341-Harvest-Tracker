@@ -245,6 +245,26 @@ describe("recording an observation", () => {
     expect(await measurementsOf(res.body.id)).toHaveLength(2);
   });
 
+  it("lists the common measurements first, in the app's order, then the rest by name", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const measurements = [
+      { metricName: "root depth", value: "7", unit: "cm" },
+      { metricName: "fruit count", value: "3", unit: "count" },
+      { metricName: "Width", value: "20", unit: "cm" },
+      { metricName: "aroma", value: "4", unit: "score" },
+      { metricName: "height", value: "18", unit: "cm" },
+    ];
+    const order = ["height", "Width", "fruit count", "aroma", "root depth"];
+
+    const res = await recordAs(ownerId, tomato.id, { ...VALID, measurements });
+    const viewed = await viewAs(ownerId, res.body.id);
+
+    const names = (body: { measurements: { metricName: string }[] }) =>
+      body.measurements.map((m) => m.metricName);
+    expect(names(res.body)).toEqual(order);
+    expect(names(viewed.body)).toEqual(order);
+  });
+
   it("keeps standard units, custom units, decimals and zero exactly as entered", async () => {
     const { ownerId, planting: tomato } = await personalSetup();
     const measurements = [

@@ -41,7 +41,7 @@ export async function insertObservation(executor: Executor, input: NewObservatio
           .insert(observationMeasurement)
           .values(measurements.map((m) => ({ ...m, growthObservationId: created.id })))
           .returning(measurementColumns);
-  return { ...created, measurements: saved.sort(byMetricName) };
+  return { ...created, measurements: saved.sort(byDisplayOrder) };
 }
 
 // An observation, with the garden it is in, since access is decided on the garden.
@@ -83,7 +83,8 @@ export async function listObservationsOfPlanting(
   return toPage(rows, options.limit, (row) => row.id);
 }
 
-// The measurements of these observations, by observation, each list in metric name order.
+// The measurements of these observations, by observation, each list in display order (see
+// byDisplayOrder).
 export async function listMeasurementsOf(executor: Executor, observationIds: string[]) {
   const byObservation = new Map<string, Measurement[]>(observationIds.map((id) => [id, []]));
   if (observationIds.length === 0) return byObservation;
@@ -97,13 +98,32 @@ export async function listMeasurementsOf(executor: Executor, observationIds: str
   for (const { growthObservationId, ...measurement } of rows) {
     byObservation.get(growthObservationId)?.push(measurement);
   }
-  for (const list of byObservation.values()) list.sort(byMetricName);
+  for (const list of byObservation.values()) list.sort(byDisplayOrder);
   return byObservation;
 }
 
-// Sorted here rather than in SQL, so a new observation and a fetched one list their measurements in
-// the same order whatever the database's collation.
-function byMetricName(a: Measurement, b: Measurement) {
+// The app's common measurements, in the order they're shown: sizes, then counts. Any other metric
+// comes after them.
+const COMMON_METRICS = [
+  "height",
+  "width",
+  "stem width",
+  "leaf count",
+  "flower count",
+  "fruit count",
+];
+
+function rank(metricName: string) {
+  const index = COMMON_METRICS.indexOf(metricName.trim().toLowerCase());
+  return index === -1 ? COMMON_METRICS.length : index;
+}
+
+// The common measurements first, in COMMON_METRICS's order, so every observation lines up the same
+// way; then the rest by name. Sorted here rather than in SQL, so a new observation and a fetched
+// one list their measurements in the same order whatever the database's collation.
+function byDisplayOrder(a: Measurement, b: Measurement) {
+  const byRank = rank(a.metricName) - rank(b.metricName);
+  if (byRank !== 0) return byRank;
   if (a.metricName !== b.metricName) return a.metricName < b.metricName ? -1 : 1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }

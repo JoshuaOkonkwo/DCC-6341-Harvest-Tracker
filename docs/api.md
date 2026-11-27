@@ -553,7 +553,7 @@ An observation needs notes, a measurement, or a photo.
 
 To include photos, upload each file first with steps 1 and 2 of [Planting photos](#planting-photos) (`POST /plantings/:plantingId/photo-uploads`, then `PUT` the file), then send their `storedFileId`s here instead of step 3. A file can be attached once, to the planting or to one observation.
 
-An observation comes back as `id`, `plantingId`, `observedAt`, `notes`, `recordedByUserId`, `createdAt`, `updatedAt`, `measurements`, each `{ "id", "metricName", "value", "unit" }` in metric name order, and `photos`, each `{ "id", "caption", "createdAt", "mediaType", "uploadedByUserId", "url" }`, oldest first. `url` is a view link that lasts 15 minutes, or `null` if Storage can't find the file. Recording or changing one answers with the same shape. The list is `{ "items": [...], "nextCursor": "..." | null }` with `?limit=` (1 to 100, default 20) and `?cursor=`.
+An observation comes back as `id`, `plantingId`, `observedAt`, `notes`, `recordedByUserId`, `createdAt`, `updatedAt`, `measurements`, each `{ "id", "metricName", "value", "unit" }`, with the common ones first in the order height, width, stem width, leaf count, flower count, fruit count (ignoring case), then the rest by name, and `photos`, each `{ "id", "caption", "createdAt", "mediaType", "uploadedByUserId", "url" }`, oldest first. `url` is a view link that lasts 15 minutes, or `null` if Storage can't find the file. Recording or changing one answers with the same shape. The list is `{ "items": [...], "nextCursor": "..." | null }` with `?limit=` (1 to 100, default 20) and `?cursor=`.
 
 Rules these endpoints enforce:
 

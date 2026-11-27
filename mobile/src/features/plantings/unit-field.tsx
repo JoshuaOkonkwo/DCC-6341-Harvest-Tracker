@@ -40,25 +40,54 @@ type QuantityUnitFieldProps = {
 // button says "Unit" in placeholder grey.
 export function QuantityUnitField({
   label,
+  quantityError,
+  unitError,
+  ...input
+}: QuantityUnitFieldProps) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <AmountUnitInput label={label} invalid={Boolean(quantityError || unitError)} {...input} />
+      {quantityError ? <ErrorNote message={quantityError} /> : null}
+      {unitError ? <ErrorNote message={unitError} /> : null}
+    </View>
+  );
+}
+
+type AmountUnitInputProps = Omit<QuantityUnitFieldProps, "quantityError" | "unitError"> & {
+  // What a screen reader calls the unit button, before the unit itself. "Unit" unless given, as
+  // when several of these share a screen.
+  unitLabel?: string;
+  invalid?: boolean;
+  // How the unit is chosen. "any": from the sheet, which also lists units used before and takes a
+  // new one. "listed": only from `groups`. "fixed": not at all; `unit` is shown as plain text, as
+  // for a count.
+  unitChoice?: "any" | "listed" | "fixed";
+};
+
+// The box of QuantityUnitField on its own, without a label above it or errors below, for rows that
+// name themselves, such as an observation's measurements. `label` is what a screen reader calls the
+// number.
+export function AmountUnitInput({
+  label,
   quantity,
   onQuantityChange,
   quantityPlaceholder,
   maxQuantityLength,
-  quantityError,
   unit,
   onUnitChange,
-  unitError,
   gardenBedId,
   groups = UNIT_GROUPS,
-}: QuantityUnitFieldProps) {
+  unitLabel = "Unit",
+  invalid = false,
+  unitChoice = "any",
+}: AmountUnitInputProps) {
   const [picking, setPicking] = useState(false);
   const [focused, setFocused] = useState(false);
   const chosen = unit.trim() !== "" ? unit.trim() : undefined;
-  const invalid = Boolean(quantityError || unitError);
 
   return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+    <>
       <View style={[styles.box, focused && styles.focused, invalid && styles.invalid]}>
         <TextInput
           accessibilityLabel={label}
@@ -79,30 +108,37 @@ export function QuantityUnitField({
           style={styles.input}
         />
         <View style={styles.divider} />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={chosen ? `Unit, ${chosen}` : "Unit, not chosen"}
-          accessibilityHint="Opens the list of units."
-          onPress={() => setPicking(true)}
-          style={({ pressed }) => [styles.unitButton, pressed && styles.unitPressed]}
-        >
-          <Text numberOfLines={1} style={[styles.unitText, !chosen && styles.unitPlaceholder]}>
-            {chosen ?? "Unit"}
-          </Text>
-          <Ionicons
-            name="chevron-down"
-            size={16}
-            color={chosen ? Palette.deepGreen : Palette.subtleIcon}
-          />
-        </Pressable>
+        {unitChoice === "fixed" ? (
+          <View style={styles.unitFixed}>
+            <Text numberOfLines={1} style={styles.unitFixedText}>
+              {chosen}
+            </Text>
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={chosen ? `${unitLabel}, ${chosen}` : `${unitLabel}, not chosen`}
+            accessibilityHint="Opens the list of units."
+            onPress={() => setPicking(true)}
+            style={({ pressed }) => [styles.unitButton, pressed && styles.unitPressed]}
+          >
+            <Text numberOfLines={1} style={[styles.unitText, !chosen && styles.unitPlaceholder]}>
+              {chosen ?? "Unit"}
+            </Text>
+            <Ionicons
+              name="chevron-down"
+              size={16}
+              color={chosen ? Palette.deepGreen : Palette.subtleIcon}
+            />
+          </Pressable>
+        )}
       </View>
-      {quantityError ? <ErrorNote message={quantityError} /> : null}
-      {unitError ? <ErrorNote message={unitError} /> : null}
 
       {picking ? (
         <UnitSheet
           gardenBedId={gardenBedId}
           groups={groups}
+          listedOnly={unitChoice === "listed"}
           value={unit}
           onPick={(picked) => {
             onUnitChange(picked);
@@ -112,7 +148,7 @@ export function QuantityUnitField({
           onClose={() => setPicking(false)}
         />
       ) : null}
-    </View>
+    </>
   );
 }
 
@@ -121,18 +157,21 @@ type UnitSheetProps = {
   groups: UnitGroup[];
   // The unit chosen now, ticked in the lists.
   value: string;
+  // Offers only `groups`: no search, no units used before, and no new unit.
+  listedOnly?: boolean;
   onPick: (unit: string) => void;
   onClose: () => void;
 };
 
 // Mounted only while open, so the units used in the garden are loaded the first time someone
 // actually looks for one.
-function UnitSheet({ gardenBedId, groups, value, onPick, onClose }: UnitSheetProps) {
+function UnitSheet({ gardenBedId, groups, value, listedOnly, onPick, onClose }: UnitSheetProps) {
   const [search, setSearch] = useState("");
   const [recents, setRecents] = useState<string[]>([]);
   const loadUsed = useCallback(
-    () => (gardenBedId ? listUsedUnits(gardenBedId) : Promise.resolve(NO_USED_UNITS)),
-    [gardenBedId],
+    () =>
+      gardenBedId && !listedOnly ? listUsedUnits(gardenBedId) : Promise.resolve(NO_USED_UNITS),
+    [gardenBedId, listedOnly],
   );
   const used = useResource(loadUsed);
 
@@ -154,7 +193,7 @@ function UnitSheet({ gardenBedId, groups, value, onPick, onClose }: UnitSheetPro
     .map((group) => ({ ...group, units: group.units.filter(found) }))
     .filter((group) => group.units.length > 0);
   const matches = (unit: string) => !isStandardUnit(unit, groups) && found(unit);
-  const shownRecents = recents.filter(matches);
+  const shownRecents = listedOnly ? [] : recents.filter(matches);
   const shownGarden = (used.data?.thisGarden ?? []).filter((item) => matches(item.unit));
   const shownElsewhere = (used.data?.elsewhere ?? []).filter((item) => matches(item.unit));
   const shownUnits = [
@@ -170,13 +209,15 @@ function UnitSheet({ gardenBedId, groups, value, onPick, onClose }: UnitSheetPro
       <Text accessibilityRole="header" style={styles.sheetTitle}>
         Choose a unit
       </Text>
-      <TextField
-        label="Search or type a new unit"
-        autoCapitalize="none"
-        maxLength={MAX_UNIT_LENGTH}
-        value={search}
-        onChangeText={setSearch}
-      />
+      {listedOnly ? null : (
+        <TextField
+          label="Search or type a new unit"
+          autoCapitalize="none"
+          maxLength={MAX_UNIT_LENGTH}
+          value={search}
+          onChangeText={setSearch}
+        />
+      )}
       <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
         {offerNew ? <Option label={`+ Use "${typed}"`} onPress={() => onPick(typed)} /> : null}
         {shownGroups.map((group) => (
@@ -336,11 +377,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 6,
-    minWidth: 96,
+    minWidth: 80,
     maxWidth: "50%",
     paddingHorizontal: 12,
   },
   unitPressed: { backgroundColor: Palette.greenHighlight },
+  // A unit that can't be changed reads as part of the value, in quieter text and with no arrow.
+  unitFixed: { justifyContent: "center", minWidth: 64, paddingHorizontal: 12 },
+  unitFixedText: { color: Palette.secondaryText, fontSize: 14 },
   unitText: { flexShrink: 1, color: Palette.forest, fontSize: 14, fontWeight: "600" },
   unitPlaceholder: { color: Palette.subtleIcon, fontWeight: "400" },
   pressed: { backgroundColor: Palette.paleGreen },

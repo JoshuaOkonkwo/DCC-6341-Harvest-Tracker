@@ -122,7 +122,7 @@ Fields marked `?` are optional. A planting can be harvested any number of times;
 | Photos       | No, up to 10, and only for those with `upload_photo` |
 
 - An observation needs notes, a measurement, or a photo. A blank measurement row is ignored.
-- Common metrics (height, width, leaf count, stem width, flower count, fruit count) are one-tap rows with their unit filled in. Any other metric is typed.
+- Each measurement is one line: its name, the value and unit in one field, and a remove button. Common metrics are one-tap chips ("+ Height", "+ Width", "+ Stem width", "+ Leaf count", "+ Flower count", "+ Fruit count"), each adding a row with its unit filled in. The last chip, "+ Other…", adds a row whose name is typed. A size (height, width, stem width) takes only a length unit (mm, cm, m, in, ft); a count is always in count, with nothing to choose; a typed one takes any unit from the unit sheet. A saved observation lists its measurements in that same order, then any others by name.
 - The date and time can't be in the future or before the planting's day. Values are 0 or more, a `count` is a whole number, and a metric appears once.
 - A planting can't be dated after today, but one saved before that rule might be. It can't have observations until its day comes, so the form says so as it opens, rather than refusing each date.
 - Mistakes show next to their field and keep everything entered. Photos are sent first and the observation is saved with them in one request, so it's saved whole or not at all. Trying again doesn't send the photos again.
