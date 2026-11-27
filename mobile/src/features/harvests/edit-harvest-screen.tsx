@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { StyleSheet, Text } from "react-native";
 
 import { Card } from "@/components/ui/card";
+import { DeleteSection } from "@/components/ui/delete-section";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
@@ -10,12 +11,13 @@ import { SectionHeader } from "@/components/ui/section-header";
 import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
 import { useAuth } from "@/contexts/AuthContext";
+import { leaveFlash, plantingFlashKey } from "@/hooks/use-flash";
 import { useResource } from "@/hooks/use-resource";
 import { deletePlantingPhoto, getPlanting } from "@/features/plantings/api";
 import { plantingTitle } from "@/features/plantings/format";
 import { PhotoGrid } from "@/features/photos/photo-grid";
 
-import { getHarvest, updateHarvest } from "./api";
+import { deleteHarvest, getHarvest, updateHarvest } from "./api";
 import {
   canChangeHarvest,
   harvestChangesFrom,
@@ -26,7 +28,8 @@ import { HarvestFormView } from "./harvest-form-view";
 import type { Harvest } from "./types";
 
 // One harvest's details, edited in place, and its photos, which open full size, where each can be
-// deleted by those allowed. Only what changed is sent.
+// deleted by those allowed. Only what changed is sent. The harvest itself is deleted from the
+// bottom of the screen, after a confirmation, which goes back to the planting.
 // New photos can't be added to a harvest that's already recorded. Changing it takes edit_planting,
 // or having recorded it while still able to record harvests; the planting says which the person has,
 // and the API refuses everyone else anyway.
@@ -121,6 +124,16 @@ export function EditHarvestScreen({ harvestId }: { harvestId: string }) {
         photos={harvest.photos}
         label={(index) => `Harvest photo ${index + 1}`}
         deleting={{ canDelete: canDeletePhoto, onDelete: (photo) => removePhoto(photo.id) }}
+      />
+
+      <DeleteSection
+        label="Delete harvest"
+        question="Delete this harvest? This also deletes its photos, and it can't be undone."
+        onDelete={async () => {
+          await deleteHarvest(harvestId);
+          leaveFlash(plantingFlashKey(planting.id), "Harvest deleted.");
+          leave();
+        }}
       />
     </Screen>
   );

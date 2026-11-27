@@ -48,7 +48,6 @@ const uploadPlantingPhoto = jest.mocked(api.uploadPlantingPhoto);
 const choose = jest.mocked(choosePhoto);
 const listObservations = jest.mocked(observationsApi.listObservations);
 const listHarvests = jest.mocked(harvestsApi.listHarvests);
-const deleteHarvest = jest.mocked(harvestsApi.deleteHarvest);
 const listMilestones = jest.mocked(milestonesApi.listMilestones);
 
 function planting(overrides: Partial<PlantingDetail> = {}): PlantingDetail {
@@ -505,28 +504,15 @@ describe("PlantingScreen observations", () => {
     expect(screen.getByText("Not available")).toBeTruthy();
   });
 
-  it("lets an editor edit or delete any observation, after a confirmation", async () => {
-    const deleteObservation = jest.mocked(observationsApi.deleteObservation);
-    deleteObservation.mockResolvedValue(undefined);
+  it("lets an editor edit any observation, with no delete button on the card", async () => {
     await show(planting({ capabilities: editor }), [], [observation()]);
-    const when = "Apr 14, 2025";
 
     await fireEvent.press(
-      screen.getByRole("button", { name: new RegExp(`^Edit the observation from ${when}`) }),
+      screen.getByRole("button", { name: /^Edit the observation from Apr 14, 2025/ }),
     );
+
     expect(mockPush).toHaveBeenCalledWith("/observations/o-1/edit");
-
-    await fireEvent.press(
-      screen.getByRole("button", { name: new RegExp(`^Delete the observation from ${when}`) }),
-    );
-    expect(deleteObservation).not.toHaveBeenCalled();
-    await fireEvent.press(
-      screen.getByRole("button", { name: new RegExp(`^Yes, delete the observation from ${when}`) }),
-    );
-    await act(async () => {});
-
-    expect(deleteObservation).toHaveBeenCalledWith("o-1");
-    expect(screen.getByText("Observation deleted.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Delete the observation/ })).toBeNull();
   });
 
   it("lets someone change only the observations they recorded", async () => {
@@ -540,7 +526,6 @@ describe("PlantingScreen observations", () => {
     );
 
     expect(screen.getAllByRole("button", { name: /^Edit the observation/ })).toHaveLength(1);
-    expect(screen.getAllByRole("button", { name: /^Delete the observation/ })).toHaveLength(1);
   });
 
   it("offers no changes to someone who can only view", async () => {
@@ -644,13 +629,13 @@ describe("PlantingScreen changing harvests", () => {
     recordedByUserId: "u-me",
   });
 
-  it("lets someone with edit_planting edit or delete any harvest", async () => {
+  it("lets someone with edit_planting edit any harvest, with no delete button on the card", async () => {
     await show(planting({ capabilities: ["view", "edit_planting"] }), [], [], [otherPersons]);
 
     await fireEvent.press(screen.getByRole("button", { name: "Edit the harvest on Jun 10, 2025" }));
 
     expect(mockPush).toHaveBeenCalledWith("/harvests/h-other/edit");
-    expect(screen.getByRole("button", { name: "Delete the harvest on Jun 10, 2025" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Delete the harvest/ })).toBeNull();
   });
 
   it("lets someone without edit_planting change only the harvests they recorded", async () => {
@@ -666,59 +651,5 @@ describe("PlantingScreen changing harvests", () => {
 
     expect(screen.queryByRole("button", { name: /Edit the harvest/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Delete the harvest/ })).toBeNull();
-  });
-
-  it("deletes a harvest after a confirmation, and says so", async () => {
-    deleteHarvest.mockResolvedValue(undefined);
-    await show(planting({ capabilities: ["view", "edit_planting"] }), [], [], [otherPersons]);
-
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Delete the harvest on Jun 10, 2025" }),
-    );
-    expect(deleteHarvest).not.toHaveBeenCalled();
-    expect(screen.getByText(/Delete the harvest of 3 lb on Jun 10, 2025\?/)).toBeTruthy();
-    listHarvests.mockResolvedValue({ items: [], nextCursor: null });
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Yes, delete the harvest on Jun 10, 2025" }),
-    );
-    await act(async () => {});
-
-    expect(deleteHarvest).toHaveBeenCalledWith("h-other");
-    expect(screen.getByText("Harvest deleted.")).toBeTruthy();
-    // The harvest stages may have changed, so the growth stages load again.
-    expect(listMilestones).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("No harvests yet.")).toBeTruthy();
-  });
-
-  it("keeps the harvest when deleting is cancelled", async () => {
-    await show(planting({ capabilities: ["view", "edit_planting"] }), [], [], [otherPersons]);
-
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Delete the harvest on Jun 10, 2025" }),
-    );
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Cancel deleting the harvest on Jun 10, 2025" }),
-    );
-
-    expect(deleteHarvest).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Edit the harvest on Jun 10, 2025" })).toBeTruthy();
-  });
-
-  it("says why a delete failed, and keeps the harvest", async () => {
-    deleteHarvest.mockRejectedValue(
-      new ApiError(403, "You do not have permission to delete this harvest."),
-    );
-    await show(planting({ capabilities: ["view", "edit_planting"] }), [], [], [otherPersons]);
-
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Delete the harvest on Jun 10, 2025" }),
-    );
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Yes, delete the harvest on Jun 10, 2025" }),
-    );
-    await act(async () => {});
-
-    expect(screen.getByText("You do not have permission to delete this harvest.")).toBeTruthy();
-    expect(screen.getByText("3 lb")).toBeTruthy();
   });
 });

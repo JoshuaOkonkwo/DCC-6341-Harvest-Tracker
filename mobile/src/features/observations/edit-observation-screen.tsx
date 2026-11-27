@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { StyleSheet, Text } from "react-native";
 
 import { Card } from "@/components/ui/card";
+import { DeleteSection } from "@/components/ui/delete-section";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
@@ -10,12 +11,13 @@ import { SectionHeader } from "@/components/ui/section-header";
 import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
 import { useAuth } from "@/contexts/AuthContext";
+import { leaveFlash, plantingFlashKey } from "@/hooks/use-flash";
 import { useResource } from "@/hooks/use-resource";
 import { deletePlantingPhoto, getPlanting } from "@/features/plantings/api";
 import { plantingTitle } from "@/features/plantings/format";
 import { PhotoGrid } from "@/features/photos/photo-grid";
 
-import { getObservation, updateObservation } from "./api";
+import { deleteObservation, getObservation, updateObservation } from "./api";
 import {
   canChangeObservation,
   observationChangesFrom,
@@ -26,7 +28,9 @@ import { ObservationFormView } from "./observation-form-view";
 import type { GrowthObservation } from "./types";
 
 // One observation's time, notes, and measurements, edited in place, and its photos, which open full
-// size, where each can be deleted by those allowed. Only what changed is sent. New photos can't be
+// size, where each can be deleted by those allowed. Only what changed is sent. The observation
+// itself is deleted from the bottom of the screen, after a confirmation, which goes back to the
+// planting. New photos can't be
 // added to an observation that's already recorded. Changing it takes edit_planting, or having
 // recorded it while still able to add observations; the planting says which the person has, and the
 // API refuses everyone else anyway.
@@ -129,6 +133,16 @@ export function EditObservationScreen({ observationId }: { observationId: string
         photos={observation.photos}
         label={(index) => `Observation photo ${index + 1}`}
         deleting={{ canDelete: canDeletePhoto, onDelete: (photo) => removePhoto(photo.id) }}
+      />
+
+      <DeleteSection
+        label="Delete observation"
+        question="Delete this observation? This also deletes its measurements and photos, and it can't be undone."
+        onDelete={async () => {
+          await deleteObservation(observationId);
+          leaveFlash(plantingFlashKey(planting.id), "Observation deleted.");
+          leave();
+        }}
       />
     </Screen>
   );

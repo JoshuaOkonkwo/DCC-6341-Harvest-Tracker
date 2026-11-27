@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import * as plantingsApi from "@/features/plantings/api";
 import type { PlantingDetail } from "@/features/plantings/types";
+import { plantingFlashKey, takeFlash } from "@/hooks/use-flash";
 import { ApiError } from "@/lib/api";
 
 import * as api from "./api";
@@ -28,6 +29,7 @@ jest.mock("expo-router", () => ({
 
 const getHarvest = jest.mocked(api.getHarvest);
 const updateHarvest = jest.mocked(api.updateHarvest);
+const deleteHarvest = jest.mocked(api.deleteHarvest);
 const getPlanting = jest.mocked(plantingsApi.getPlanting);
 const deletePhoto = jest.mocked(plantingsApi.deletePlantingPhoto);
 
@@ -252,5 +254,45 @@ describe("EditHarvestScreen", () => {
     await act(async () => {});
 
     expect(screen.getByText("Harvest not found.")).toBeTruthy();
+  });
+
+  describe("deleting the harvest", () => {
+    it("deletes it after a confirmation, then goes back to the planting saying so", async () => {
+      deleteHarvest.mockResolvedValue(undefined);
+      await open();
+
+      await fireEvent.press(button("Delete harvest"));
+      expect(deleteHarvest).not.toHaveBeenCalled();
+      await fireEvent.press(button("Yes, delete harvest"));
+      await act(async () => {});
+
+      expect(deleteHarvest).toHaveBeenCalledWith("h-1");
+      expect(takeFlash(plantingFlashKey("p-1"))).toBe("Harvest deleted.");
+      expect(mockBack).toHaveBeenCalled();
+    });
+
+    it("keeps it when cancelled", async () => {
+      await open();
+
+      await fireEvent.press(button("Delete harvest"));
+      await fireEvent.press(button("Don't delete harvest"));
+
+      expect(deleteHarvest).not.toHaveBeenCalled();
+      expect(button("Delete harvest")).toBeTruthy();
+    });
+
+    it("says why when deleting fails, and stays", async () => {
+      deleteHarvest.mockRejectedValue(
+        new ApiError(403, "You do not have permission to delete this harvest."),
+      );
+      await open();
+
+      await fireEvent.press(button("Delete harvest"));
+      await fireEvent.press(button("Yes, delete harvest"));
+      await act(async () => {});
+
+      expect(screen.getByText("You do not have permission to delete this harvest.")).toBeTruthy();
+      expect(mockBack).not.toHaveBeenCalled();
+    });
   });
 });

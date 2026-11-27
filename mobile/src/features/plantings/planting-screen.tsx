@@ -46,7 +46,6 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // Bumped after a photo is added, so the list shows it.
   // Bumped after a harvest is deleted here, so the growth stages show what it changed.
-  const [harvestsVersion, setHarvestsVersion] = useState(0);
   const flash = useFlash(plantingFlashKey(plantingId));
   useRefreshOnFocus(planting.reload);
 
@@ -176,7 +175,7 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
       {/* Its stages follow the planting's date, type, and status, and its harvests, so they reload
           when those change. */}
       <GrowthStages
-        key={`${shown.plantedAt}-${shown.cropCategory}-${shown.plantingMethod}-${shown.status}-${harvestsVersion}`}
+        key={`${shown.plantedAt}-${shown.cropCategory}-${shown.plantingMethod}-${shown.status}`}
         plantingId={plantingId}
         canMark={canMarkStages}
       />
@@ -197,7 +196,6 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
         plantingId={plantingId}
         canChange={(harvest) => canChangeHarvest(harvest, shown.capabilities, userId)}
         onEdit={(harvest) => router.push(`/harvests/${harvest.id}/edit`)}
-        onDeleted={() => setHarvestsVersion((version) => version + 1)}
         canDeletePhoto={canDeletePhoto}
       />
 

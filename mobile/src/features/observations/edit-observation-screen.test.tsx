@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import * as plantingsApi from "@/features/plantings/api";
 import type { PlantingDetail } from "@/features/plantings/types";
+import { plantingFlashKey, takeFlash } from "@/hooks/use-flash";
 import { ApiError } from "@/lib/api";
 
 import * as api from "./api";
@@ -27,6 +28,7 @@ jest.mock("expo-router", () => ({
 
 const getObservation = jest.mocked(api.getObservation);
 const updateObservation = jest.mocked(api.updateObservation);
+const deleteObservation = jest.mocked(api.deleteObservation);
 const getPlanting = jest.mocked(plantingsApi.getPlanting);
 const deletePhoto = jest.mocked(plantingsApi.deletePlantingPhoto);
 
@@ -185,5 +187,47 @@ describe("EditObservationScreen", () => {
     await act(async () => {});
 
     expect(screen.getByText("Observation not found.")).toBeTruthy();
+  });
+
+  describe("deleting the observation", () => {
+    it("deletes it after a confirmation, then goes back to the planting saying so", async () => {
+      deleteObservation.mockResolvedValue(undefined);
+      await open();
+
+      await fireEvent.press(button("Delete observation"));
+      expect(deleteObservation).not.toHaveBeenCalled();
+      await fireEvent.press(button("Yes, delete observation"));
+      await act(async () => {});
+
+      expect(deleteObservation).toHaveBeenCalledWith("o-1");
+      expect(takeFlash(plantingFlashKey("p-1"))).toBe("Observation deleted.");
+      expect(mockBack).toHaveBeenCalled();
+    });
+
+    it("keeps it when cancelled", async () => {
+      await open();
+
+      await fireEvent.press(button("Delete observation"));
+      await fireEvent.press(button("Don't delete observation"));
+
+      expect(deleteObservation).not.toHaveBeenCalled();
+      expect(button("Delete observation")).toBeTruthy();
+    });
+
+    it("says why when deleting fails, and stays", async () => {
+      deleteObservation.mockRejectedValue(
+        new ApiError(403, "You do not have permission to delete this observation."),
+      );
+      await open();
+
+      await fireEvent.press(button("Delete observation"));
+      await fireEvent.press(button("Yes, delete observation"));
+      await act(async () => {});
+
+      expect(
+        screen.getByText("You do not have permission to delete this observation."),
+      ).toBeTruthy();
+      expect(mockBack).not.toHaveBeenCalled();
+    });
   });
 });
