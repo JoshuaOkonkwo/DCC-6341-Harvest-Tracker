@@ -179,6 +179,7 @@ A short success message after saving and going back, such as "Changes saved." af
 
 ## 7. Imagery and icons
 
+- **Long text:** a record's notes (planting, observation, harvest) and the description on a garden, bed, class, or organization page show three lines, then **More** in action green (white on a class's coloured header) to read the rest and **Less** to fold it (`components/ui/expandable-text.tsx`). Notes are main text (`#173B2A`), since they're the record's own words. On list cards, a description stops at two lines.
 - **Photos** sit inside rounded content surfaces. Names, dates, and actions go outside the image, never on top of it. The one exception is the "+N" tile below, whose count sits on the dimmed photo. The upload prompt reads "Add a photo — Choose from library or take a photo."
 - **Saved photos** use two shared layouts (`features/photos/`), and any photo opens the full-size view:
   - **Photo row,** for a record's card (observations, harvests): 72 px squares on one line. When they don't all fit, the last place shows the next photo dimmed (`#173B2A99`) with "+N" in white, counting every photo not shown, so it never says "+1". "+N" opens a full-screen page of all the record's photos, three across; only tapping a photo opens the full-size view.

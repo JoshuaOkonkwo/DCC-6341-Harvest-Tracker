@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DeleteSection } from "@/components/ui/delete-section";
 import { ErrorNote } from "@/components/ui/error-note";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LinkCard } from "@/components/ui/link-card";
 import { LoadingNote } from "@/components/ui/loading-note";
@@ -140,7 +141,7 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
         <Card>
           <Text style={styles.title}>{current.name}</Text>
           {current.description ? (
-            <Text style={styles.description}>{current.description}</Text>
+            <ExpandableText text={current.description} style={styles.description} />
           ) : null}
           <View style={styles.pills}>
             <Pill label={ownerLabel(current)} />

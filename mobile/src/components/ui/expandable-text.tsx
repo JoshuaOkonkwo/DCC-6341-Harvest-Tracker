@@ -8,6 +8,8 @@ type ExpandableTextProps = {
   // How many lines show until More is pressed.
   lines?: number;
   style?: StyleProp<TextStyle>;
+  // The More and Less link's colour: action green unless given, such as white on a coloured header.
+  toggleColor?: string;
 };
 
 // About this many characters fill one line of a phone-width card. Text is measured this way,
@@ -16,7 +18,12 @@ const CHARACTERS_PER_LINE = 45;
 
 // Long text, such as a record's notes, cut to a few lines with More to show the rest and Less to
 // fold it again. Short text shows whole, with neither.
-export function ExpandableText({ text, lines = 3, style }: ExpandableTextProps) {
+export function ExpandableText({
+  text,
+  lines = 3,
+  style,
+  toggleColor = Palette.actionGreen,
+}: ExpandableTextProps) {
   const [expanded, setExpanded] = useState(false);
   const long = text.length > CHARACTERS_PER_LINE * lines || text.split("\n").length > lines;
 
@@ -32,7 +39,7 @@ export function ExpandableText({ text, lines = 3, style }: ExpandableTextProps) 
           hitSlop={8}
           onPress={() => setExpanded(!expanded)}
         >
-          <Text style={styles.toggle}>{expanded ? "Less" : "More"}</Text>
+          <Text style={[styles.toggle, { color: toggleColor }]}>{expanded ? "Less" : "More"}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -41,5 +48,5 @@ export function ExpandableText({ text, lines = 3, style }: ExpandableTextProps) 
 
 const styles = StyleSheet.create({
   wrap: { gap: 2, alignItems: "flex-start" },
-  toggle: { color: Palette.actionGreen, fontSize: 14, fontWeight: "600", lineHeight: 21 },
+  toggle: { fontSize: 14, fontWeight: "600", lineHeight: 21 },
 });

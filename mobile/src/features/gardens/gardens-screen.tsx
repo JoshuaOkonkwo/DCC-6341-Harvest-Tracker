@@ -87,7 +87,11 @@ export function GardensScreen() {
           onPress={() => router.push(`/gardens/${garden.id}`)}
         >
           <Text style={styles.name}>{garden.name}</Text>
-          {garden.description ? <Text style={styles.description}>{garden.description}</Text> : null}
+          {garden.description ? (
+            <Text style={styles.description} numberOfLines={2}>
+              {garden.description}
+            </Text>
+          ) : null}
           <View style={styles.pills}>
             <Pill label={ownerLabel(garden)} />
           </View>

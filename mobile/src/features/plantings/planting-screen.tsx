@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ErrorNote } from "@/components/ui/error-note";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { Fact, FactList } from "@/components/ui/fact-list";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
@@ -94,7 +95,7 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
           <Fact label="Spot" value={cellName(shown.gridRow, shown.gridColumn)} />
           <Fact label="Status" value={shown.status === "completed" ? "Finished" : "Growing"} />
         </FactList>
-        {shown.notes ? <Text style={styles.notes}>{shown.notes}</Text> : null}
+        {shown.notes ? <ExpandableText text={shown.notes} style={styles.notes} /> : null}
       </Card>
 
       {canEdit ? (
@@ -188,6 +189,7 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
 
 const styles = StyleSheet.create({
   title: { color: Palette.forest, fontSize: 22, fontWeight: "500" },
-  notes: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
+  // The planting's own words, so main text, as on its observations and harvests.
+  notes: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
   actions: { gap: 8 },
 });

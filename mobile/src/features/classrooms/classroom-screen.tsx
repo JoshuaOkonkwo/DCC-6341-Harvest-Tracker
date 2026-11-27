@@ -8,6 +8,7 @@ import { LoadingNote } from "@/components/ui/loading-note";
 import { Pill } from "@/components/ui/pill";
 import { Screen } from "@/components/ui/screen";
 import { SuccessNote } from "@/components/ui/success-note";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { Palette } from "@/constants/palette";
 import { classroomFlashKey, useFlash } from "@/hooks/use-flash";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
@@ -54,7 +55,13 @@ export function ClassroomScreen({ classroomId }: { classroomId: string }) {
           {c.name}
         </Text>
         {c.sectionLabel ? <Text style={styles.section}>{c.sectionLabel}</Text> : null}
-        {c.description ? <Text style={styles.description}>{c.description}</Text> : null}
+        {c.description ? (
+          <ExpandableText
+            text={c.description}
+            style={styles.description}
+            toggleColor={Palette.white}
+          />
+        ) : null}
         <Text style={styles.educators}>
           {educators ? `Educators: ${educators}` : "No educators yet"}
         </Text>

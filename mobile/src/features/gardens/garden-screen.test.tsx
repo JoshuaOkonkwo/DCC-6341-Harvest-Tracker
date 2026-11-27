@@ -87,6 +87,18 @@ describe("GardenScreen", () => {
     expect(screen.getByText("Personal")).toBeTruthy();
   });
 
+  it("cuts a long description short, with More to read the rest", async () => {
+    const description = "Raised beds along the south fence, watered by the drip line. "
+      .repeat(4)
+      .trim();
+    getGarden.mockResolvedValue(garden({ description }));
+    await render(<GardenScreen gardenId="g-1" />);
+
+    expect((await screen.findByText(description)).props.numberOfLines).toBe(3);
+    await fireEvent.press(screen.getByRole("button", { name: "Show more" }));
+    expect(screen.getByText(description).props.numberOfLines).toBeUndefined();
+  });
+
   it("lists the beds, each opening its own page", async () => {
     await showScreen();
 

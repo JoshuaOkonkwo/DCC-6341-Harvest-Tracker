@@ -2,7 +2,7 @@ import { Ionicons } from "@react-native-vector-icons/ionicons";
 import { StatusBar } from "expo-status-bar";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -26,6 +26,7 @@ import { Pill } from "@/components/ui/pill";
 import { PullProvider, usePullToRefresh } from "@/components/ui/pull-to-refresh";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SuccessNote } from "@/components/ui/success-note";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { Palette } from "@/constants/palette";
 import { ClassesSection } from "@/features/classrooms/classes-section";
 import { listGardens } from "@/features/gardens/api";
@@ -42,7 +43,6 @@ import { OrganizationTopBar, TOP_BAR_HEIGHT } from "./organization-top-bar";
 // Same as Screen's, so the page lines up with the rest of the app on wide screens.
 const MAX_CONTENT_WIDTH = 800;
 // Descriptions longer than this start folded to three lines.
-const LONG_DESCRIPTION = 160;
 const THUMBNAIL = 76;
 
 // One organization, laid out like a Facebook group: its banner and name at the top, then its
@@ -160,7 +160,11 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
               {`${typeLabel(org.organizationType)} · ${membersLabel(org)}`}
             </Text>
             <Pill label={`You: ${org.role.name}`} />
-            {org.description ? <Description text={org.description} /> : null}
+            {org.description ? (
+              <View style={styles.description}>
+                <ExpandableText text={org.description} style={styles.descriptionText} />
+              </View>
+            ) : null}
           </View>
 
           {/* Below the thumbnail, which overlaps the top of this section. */}
@@ -233,24 +237,6 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
         onDetails={showDetails}
         onInvite={canManage ? invite : undefined}
       />
-    </View>
-  );
-}
-
-function Description({ text }: { text: string }) {
-  const long = text.length > LONG_DESCRIPTION;
-  const [expanded, setExpanded] = useState(false);
-
-  return (
-    <View style={styles.description}>
-      <Text style={styles.descriptionText} numberOfLines={long && !expanded ? 3 : undefined}>
-        {text}
-      </Text>
-      {long ? (
-        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setExpanded(!expanded)}>
-          <Text style={styles.more}>{expanded ? "Show less" : "Show more"}</Text>
-        </Pressable>
-      ) : null}
     </View>
   );
 }
@@ -339,7 +325,6 @@ const styles = StyleSheet.create({
   context: { color: Palette.secondaryText, fontSize: 13 },
   description: { gap: 2, marginTop: 4 },
   descriptionText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
-  more: { color: Palette.actionGreen, fontSize: 14, fontWeight: "600" },
   nudgeHeading: { flexDirection: "row", alignItems: "center", gap: 10 },
   nudgeTitle: { color: Palette.forest, fontSize: 14, fontWeight: "700" },
   nudgeText: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19 },

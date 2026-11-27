@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DeleteSection } from "@/components/ui/delete-section";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
@@ -123,7 +124,9 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
       ) : (
         <Card>
           <Text style={styles.title}>{bed.name}</Text>
-          {bed.description ? <Text style={styles.description}>{bed.description}</Text> : null}
+          {bed.description ? (
+            <ExpandableText text={bed.description} style={styles.description} />
+          ) : null}
           <View style={styles.pills}>
             <Pill label={`${bed.gridRows} × ${bed.gridColumns} grid`} />
           </View>

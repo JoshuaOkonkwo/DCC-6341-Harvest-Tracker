@@ -148,6 +148,15 @@ beforeEach(() => {
 });
 
 describe("PlantingScreen", () => {
+  it("cuts long planting notes short, with More to read the rest", async () => {
+    const notes = "Staked and mulched after the first heavy rain of the spring. ".repeat(4).trim();
+    await show(planting({ notes }));
+
+    expect(screen.getByText(notes).props.numberOfLines).toBe(3);
+    await fireEvent.press(screen.getByRole("button", { name: "Show more" }));
+    expect(screen.getByText(notes).props.numberOfLines).toBeUndefined();
+  });
+
   it("shows the planting to someone who can only view, photos included", async () => {
     await show(planting(), [photo()]);
 
