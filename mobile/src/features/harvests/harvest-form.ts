@@ -12,7 +12,7 @@ export const MAX_DESTINATION_LENGTH = 100;
 export const MAX_NOTES_LENGTH = 2000;
 export const MAX_PHOTOS = 10;
 
-// The standard units for a yield, as chips. Anything else is typed in the unit picker. Units are
+// The standard units for a yield, listed first in the unit picker. Anything else is typed there. Units are
 // plain text (see docs/data-model.md, Units), so these are only suggestions.
 export const HARVEST_UNIT_GROUPS: UnitGroup[] = [
   { label: "Weight", units: ["g", "kg", "oz", "lb"] },

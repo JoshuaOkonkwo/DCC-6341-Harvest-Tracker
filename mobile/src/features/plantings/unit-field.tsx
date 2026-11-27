@@ -1,9 +1,8 @@
 import { Ionicons } from "@react-native-vector-icons/ionicons";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
-import { Chip, chipStyles } from "@/components/ui/chip";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Sheet } from "@/components/ui/sheet";
@@ -16,90 +15,98 @@ import { getRecentUnits, rememberUnit } from "./recent-units";
 import { isStandardUnit, sameUnit, UNIT_GROUPS, type UnitGroup } from "./units";
 import { listUsedUnits, type UsedUnit } from "./units-api";
 
-type UnitFieldProps = {
+type QuantityUnitFieldProps = {
+  // The field's label, such as "Quantity" or "Amount". It names the number; the unit button
+  // announces itself as "Unit".
+  label: string;
+  quantity: string;
+  onQuantityChange: (quantity: string) => void;
+  quantityPlaceholder?: string;
+  maxQuantityLength: number;
+  quantityError?: string;
+  unit: string;
+  onUnitChange: (unit: string) => void;
+  unitError?: string;
   // The bed the planting is in, to suggest units already used on plantings in its garden. Left out
   // where those units don't apply, such as a harvest's yield.
   gardenBedId?: string;
-  value: string;
-  onChange: (unit: string) => void;
-  error?: string;
-  // The standard units shown as chips. The planting units unless others are given.
+  // The standard units listed first in the picker. The planting units unless others are given.
   groups?: UnitGroup[];
 };
 
-// A unit, such as for how much was planted. The standard units are chips in labeled rows. Anything
-// else is chosen from "Other unit…", which lists units used on this phone (and, given a bed, in its
-// garden) and lets a new one be typed. A custom unit, once chosen, shows as its own chip that can be
-// cleared.
-export function UnitField({
+// An amount and its unit as one field: the number on the left and, past a divider, the unit, such
+// as "30 | seeds ▾". The unit opens a sheet that lists the standard units, then units used on this
+// phone (and, given a bed, in its garden), and lets a new one be typed. With no unit chosen, the
+// button says "Unit" in placeholder grey.
+export function QuantityUnitField({
+  label,
+  quantity,
+  onQuantityChange,
+  quantityPlaceholder,
+  maxQuantityLength,
+  quantityError,
+  unit,
+  onUnitChange,
+  unitError,
   gardenBedId,
-  value,
-  onChange,
-  error,
   groups = UNIT_GROUPS,
-}: UnitFieldProps) {
+}: QuantityUnitFieldProps) {
   const [picking, setPicking] = useState(false);
-  const custom = value.trim() !== "" && !isStandardUnit(value, groups) ? value.trim() : undefined;
+  const [focused, setFocused] = useState(false);
+  const chosen = unit.trim() !== "" ? unit.trim() : undefined;
+  const invalid = Boolean(quantityError || unitError);
 
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>Unit</Text>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Unit" style={styles.groups}>
-        {groups.map((group) => (
-          <View key={group.label} style={styles.group}>
-            <Text style={styles.groupLabel}>{group.label}</Text>
-            <View style={styles.chips}>
-              {group.units.map((unit) => (
-                <Chip
-                  key={unit}
-                  role="radio"
-                  label={unit}
-                  selected={sameUnit(unit, value)}
-                  onPress={() => onChange(unit)}
-                />
-              ))}
-            </View>
-          </View>
-        ))}
-        <View style={styles.group}>
-          <Text style={styles.groupLabel}>Other</Text>
-          <View style={styles.chips}>
-            {custom ? (
-              <View style={[chipStyles.chip, chipStyles.selected, styles.customChip]}>
-                <Text
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: true }}
-                  style={[chipStyles.label, chipStyles.selectedLabel]}
-                >
-                  {custom}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Clear unit ${custom}`}
-                  hitSlop={10}
-                  onPress={() => onChange("")}
-                >
-                  <Ionicons name="close" size={16} color={Palette.deepGreen} />
-                </Pressable>
-              </View>
-            ) : null}
-            <Chip
-              label="Other unit…"
-              accessibilityLabel="Other unit"
-              onPress={() => setPicking(true)}
-            />
-          </View>
-        </View>
+      <Text style={styles.label}>{label}</Text>
+      <View style={[styles.box, focused && styles.focused, invalid && styles.invalid]}>
+        <TextInput
+          accessibilityLabel={label}
+          value={quantity}
+          onChangeText={onQuantityChange}
+          placeholder={quantityPlaceholder}
+          placeholderTextColor={Palette.subtleIcon}
+          keyboardType="decimal-pad"
+          returnKeyType="done"
+          // A value already over the limit (saved before the limit was lowered) is left alone, as
+          // in TextField: Android would cut it short.
+          maxLength={quantity.length > maxQuantityLength ? undefined : maxQuantityLength}
+          // No autofill, as in TextField: phones guess at number fields and tint them.
+          importantForAutofill="no"
+          textContentType="none"
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={styles.input}
+        />
+        <View style={styles.divider} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={chosen ? `Unit, ${chosen}` : "Unit, not chosen"}
+          accessibilityHint="Opens the list of units."
+          onPress={() => setPicking(true)}
+          style={({ pressed }) => [styles.unitButton, pressed && styles.unitPressed]}
+        >
+          <Text numberOfLines={1} style={[styles.unitText, !chosen && styles.unitPlaceholder]}>
+            {chosen ?? "Unit"}
+          </Text>
+          <Ionicons
+            name="chevron-down"
+            size={16}
+            color={chosen ? Palette.deepGreen : Palette.subtleIcon}
+          />
+        </Pressable>
       </View>
-      {error ? <ErrorNote message={error} /> : null}
+      {quantityError ? <ErrorNote message={quantityError} /> : null}
+      {unitError ? <ErrorNote message={unitError} /> : null}
 
       {picking ? (
         <UnitSheet
           gardenBedId={gardenBedId}
           groups={groups}
-          onPick={(unit) => {
-            onChange(unit);
-            void rememberUnit(unit);
+          value={unit}
+          onPick={(picked) => {
+            onUnitChange(picked);
+            void rememberUnit(picked);
             setPicking(false);
           }}
           onClose={() => setPicking(false)}
@@ -112,13 +119,15 @@ export function UnitField({
 type UnitSheetProps = {
   gardenBedId?: string;
   groups: UnitGroup[];
+  // The unit chosen now, ticked in the lists.
+  value: string;
   onPick: (unit: string) => void;
   onClose: () => void;
 };
 
 // Mounted only while open, so the units used in the garden are loaded the first time someone
 // actually looks for one.
-function UnitSheet({ gardenBedId, groups, onPick, onClose }: UnitSheetProps) {
+function UnitSheet({ gardenBedId, groups, value, onPick, onClose }: UnitSheetProps) {
   const [search, setSearch] = useState("");
   const [recents, setRecents] = useState<string[]>([]);
   const loadUsed = useCallback(
@@ -138,19 +147,23 @@ function UnitSheet({ gardenBedId, groups, onPick, onClose }: UnitSheetProps) {
   }, []);
 
   const typed = search.trim();
-  // Standard units have their own chips, so only custom ones are listed here.
-  const matches = (unit: string) =>
-    !isStandardUnit(unit, groups) &&
-    (typed === "" || unit.toLocaleLowerCase().includes(typed.toLocaleLowerCase()));
+  const found = (unit: string) =>
+    typed === "" || unit.toLocaleLowerCase().includes(typed.toLocaleLowerCase());
+  // The standard units are listed in their own groups, so the other lists hold only custom ones.
+  const shownGroups = groups
+    .map((group) => ({ ...group, units: group.units.filter(found) }))
+    .filter((group) => group.units.length > 0);
+  const matches = (unit: string) => !isStandardUnit(unit, groups) && found(unit);
   const shownRecents = recents.filter(matches);
   const shownGarden = (used.data?.thisGarden ?? []).filter((item) => matches(item.unit));
   const shownElsewhere = (used.data?.elsewhere ?? []).filter((item) => matches(item.unit));
-  // Measured against what's shown, so typing a standard unit is never met with an empty list.
-  const offerNew =
-    typed !== "" &&
-    ![...shownRecents, ...[...shownGarden, ...shownElsewhere].map((item) => item.unit)].some(
-      (unit) => sameUnit(unit, typed),
-    );
+  const shownUnits = [
+    ...shownGroups.flatMap((group) => group.units),
+    ...shownRecents,
+    ...[...shownGarden, ...shownElsewhere].map((item) => item.unit),
+  ];
+  const offerNew = typed !== "" && !shownUnits.some((unit) => sameUnit(unit, typed));
+  const isChosen = (unit: string) => sameUnit(unit, value);
 
   return (
     <Sheet visible onClose={onClose}>
@@ -166,10 +179,27 @@ function UnitSheet({ gardenBedId, groups, onPick, onClose }: UnitSheetProps) {
       />
       <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
         {offerNew ? <Option label={`+ Use "${typed}"`} onPress={() => onPick(typed)} /> : null}
+        {shownGroups.map((group) => (
+          <Section key={group.label} title={group.label}>
+            {group.units.map((unit) => (
+              <Option
+                key={unit}
+                label={unit}
+                selected={isChosen(unit)}
+                onPress={() => onPick(unit)}
+              />
+            ))}
+          </Section>
+        ))}
         {shownRecents.length > 0 ? (
           <Section title="Recent on this phone">
             {shownRecents.map((unit) => (
-              <Option key={unit} label={unit} onPress={() => onPick(unit)} />
+              <Option
+                key={unit}
+                label={unit}
+                selected={isChosen(unit)}
+                onPress={() => onPick(unit)}
+              />
             ))}
           </Section>
         ) : null}
@@ -182,14 +212,24 @@ function UnitSheet({ gardenBedId, groups, onPick, onClose }: UnitSheetProps) {
         {shownGarden.length > 0 ? (
           <Section title="Used in this garden">
             {shownGarden.map((item) => (
-              <UsedOption key={item.unit} item={item} onPick={onPick} />
+              <UsedOption
+                key={item.unit}
+                item={item}
+                selected={isChosen(item.unit)}
+                onPick={onPick}
+              />
             ))}
           </Section>
         ) : null}
         {shownElsewhere.length > 0 ? (
           <Section title="Used in your other gardens">
             {shownElsewhere.map((item) => (
-              <UsedOption key={item.unit} item={item} onPick={onPick} />
+              <UsedOption
+                key={item.unit}
+                item={item}
+                selected={isChosen(item.unit)}
+                onPick={onPick}
+              />
             ))}
           </Section>
         ) : null}
@@ -216,45 +256,93 @@ function times(count: number) {
   return count === 1 ? "1 time" : `${count} times`;
 }
 
-function UsedOption({ item, onPick }: { item: UsedUnit; onPick: (unit: string) => void }) {
-  return <Option label={item.unit} detail={times(item.count)} onPress={() => onPick(item.unit)} />;
+function UsedOption({
+  item,
+  selected,
+  onPick,
+}: {
+  item: UsedUnit;
+  selected: boolean;
+  onPick: (unit: string) => void;
+}) {
+  return (
+    <Option
+      label={item.unit}
+      detail={times(item.count)}
+      selected={selected}
+      onPress={() => onPick(item.unit)}
+    />
+  );
 }
 
 function Option({
   label,
   detail,
+  selected = false,
   onPress,
 }: {
   label: string;
   detail?: string;
+  selected?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={detail ? `${label}, used ${detail}` : label}
+      accessibilityState={{ selected }}
       onPress={onPress}
-      style={({ pressed }) => [styles.option, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.option,
+        selected && styles.optionSelected,
+        pressed && styles.pressed,
+      ]}
     >
-      <Text style={styles.optionLabel}>{label}</Text>
-      {detail ? <Text style={styles.optionDetail}>{detail}</Text> : null}
+      <Text style={[styles.optionLabel, selected && styles.optionLabelSelected]}>{label}</Text>
+      <View style={styles.optionEnd}>
+        {detail ? <Text style={styles.optionDetail}>{detail}</Text> : null}
+        {selected ? <Ionicons name="checkmark" size={18} color={Palette.deepGreen} /> : null}
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  field: { gap: 8 },
+  field: { gap: 6 },
   label: { color: Palette.forest, fontSize: 13, fontWeight: "600" },
-  groups: { gap: 8 },
-  group: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  groupLabel: {
-    width: 56,
-    paddingTop: 14,
-    color: Palette.secondaryText,
-    fontSize: 12,
+  // Drawn like TextField's input, with the number and the unit inside one outline.
+  box: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    minHeight: 44,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    backgroundColor: Palette.paleGreen,
+    overflow: "hidden",
   },
-  chips: { flex: 1, flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  customChip: { flexDirection: "row", alignItems: "center", gap: 8 },
+  focused: { borderColor: Palette.actionGreen },
+  invalid: { backgroundColor: Palette.invalidFill, borderColor: Palette.errorOutline },
+  input: {
+    flex: 1,
+    minHeight: 44,
+    color: Palette.forest,
+    fontSize: 14,
+    paddingHorizontal: 14,
+  },
+  divider: { width: 1, marginVertical: 8, backgroundColor: Palette.supportingBorder },
+  unitButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
+    minWidth: 96,
+    maxWidth: "50%",
+    paddingHorizontal: 12,
+  },
+  unitPressed: { backgroundColor: Palette.greenHighlight },
+  unitText: { flexShrink: 1, color: Palette.forest, fontSize: 14, fontWeight: "600" },
+  unitPlaceholder: { color: Palette.subtleIcon, fontWeight: "400" },
   pressed: { backgroundColor: Palette.paleGreen },
   sheetTitle: { color: Palette.forest, fontSize: 18, fontWeight: "700" },
   list: { flexGrow: 0 },
@@ -275,7 +363,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 12,
   },
+  optionSelected: { backgroundColor: Palette.selectedGreen },
   optionLabel: { color: Palette.forest, fontSize: 14, fontWeight: "500" },
+  optionLabelSelected: { fontWeight: "700" },
+  optionEnd: { flexDirection: "row", alignItems: "center", gap: 8 },
   optionDetail: { color: Palette.secondaryText, fontSize: 12 },
   quiet: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19, marginBottom: 12 },
 });

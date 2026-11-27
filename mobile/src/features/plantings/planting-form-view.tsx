@@ -22,7 +22,7 @@ import {
   type PlantingFields,
   type PlantingValues,
 } from "./planting-form";
-import { UnitField } from "./unit-field";
+import { QuantityUnitField } from "./unit-field";
 
 const EMPTY: PlantingFields = {
   cropName: "",
@@ -113,18 +113,17 @@ export function PlantingFormView({
         {errors.plantingMethod ? <ErrorNote message={errors.plantingMethod} /> : null}
       </View>
       <DateField label="Date planted" {...fieldProps("plantedOn")} />
-      <TextField
+      <QuantityUnitField
         label="Quantity"
-        placeholder="e.g. 30"
-        keyboardType="decimal-pad"
-        maxLength={MAX_QUANTITY_LENGTH}
-        {...fieldProps("initialQuantity")}
-      />
-      <UnitField
         gardenBedId={gardenBedId}
-        value={fields.initialQuantityUnit}
-        onChange={(unit) => setFields((current) => ({ ...current, initialQuantityUnit: unit }))}
-        error={errors.initialQuantityUnit}
+        quantity={fields.initialQuantity}
+        onQuantityChange={fieldProps("initialQuantity").onChangeText}
+        quantityPlaceholder="e.g. 30"
+        maxQuantityLength={MAX_QUANTITY_LENGTH}
+        quantityError={errors.initialQuantity}
+        unit={fields.initialQuantityUnit}
+        onUnitChange={(unit) => setFields((current) => ({ ...current, initialQuantityUnit: unit }))}
+        unitError={errors.initialQuantityUnit}
       />
       <TextField
         label="Notes"

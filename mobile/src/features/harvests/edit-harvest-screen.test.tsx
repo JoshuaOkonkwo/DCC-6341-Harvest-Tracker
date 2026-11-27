@@ -111,7 +111,7 @@ describe("EditHarvestScreen", () => {
     expect(screen.getByRole("header", { name: "Tomato (Roma)" })).toBeTruthy();
     expect(screen.getByLabelText("Date harvested").props.value).toBe("2026-06-10");
     expect(screen.getByLabelText("Amount").props.value).toBe("3");
-    expect(screen.getByRole("radio", { name: "lb" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Unit, lb" })).toBeTruthy();
     expect(screen.getByLabelText("Where it went").props.value).toBe("Cafeteria");
     expect(screen.getByLabelText("Notes").props.value).toBe("First pick");
   });

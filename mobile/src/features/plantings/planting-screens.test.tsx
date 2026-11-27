@@ -14,8 +14,10 @@ import { NewPlantingScreen } from "./new-planting-screen";
 import { choosePhoto, takePhoto, type PickedPhoto } from "./photo-picker";
 import { BedPlantings } from "./bed-plantings";
 import type { PlantingDetail, PlantingPhoto } from "./types";
+import * as unitsApi from "./units-api";
 
 jest.mock("./api");
+jest.mock("./units-api");
 jest.mock("@/components/ui/toast", () => ({ showToast: jest.fn() }));
 jest.mock("@react-native-async-storage/async-storage", () =>
   jest.requireActual("@react-native-async-storage/async-storage/jest/async-storage-mock"),
@@ -49,6 +51,7 @@ const deletePlanting = jest.mocked(api.deletePlanting);
 const listPlantingPhotos = jest.mocked(api.listPlantingPhotos);
 const deletePlantingPhoto = jest.mocked(api.deletePlantingPhoto);
 const choose = jest.mocked(choosePhoto);
+jest.mocked(unitsApi.listUsedUnits).mockResolvedValue({ thisGarden: [], elsewhere: [] });
 const take = jest.mocked(takePhoto);
 
 const PHOTO: PickedPhoto = {
@@ -101,7 +104,8 @@ async function fillRequired() {
   await fireEvent.press(screen.getByRole("radio", { name: "Seed" }));
   await fireEvent.changeText(screen.getByLabelText("Date planted"), "2026-03-15");
   await fireEvent.changeText(screen.getByLabelText("Quantity"), "6");
-  await fireEvent.press(screen.getByRole("radio", { name: "plants" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Unit, not chosen" }));
+  await fireEvent.press(screen.getByRole("button", { name: "plants" }));
 }
 
 const button = (name: string) => screen.getByRole("button", { name });

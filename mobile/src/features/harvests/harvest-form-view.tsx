@@ -9,7 +9,7 @@ import { TextField } from "@/components/ui/text-field";
 import { useAction } from "@/hooks/use-action";
 import { PhotosField } from "@/features/observations/photos-field";
 import type { PickedPhoto } from "@/features/plantings/photo-picker";
-import { UnitField } from "@/features/plantings/unit-field";
+import { QuantityUnitField } from "@/features/plantings/unit-field";
 
 import {
   emptyHarvest,
@@ -80,20 +80,17 @@ export function HarvestFormView({
         onChangeText={set("harvestedOn")}
         error={errors.harvestedOn}
       />
-      <TextField
+      <QuantityUnitField
         label="Amount"
-        placeholder="e.g. 3"
-        keyboardType="decimal-pad"
-        maxLength={MAX_QUANTITY_LENGTH}
-        value={fields.yieldQuantity}
-        onChangeText={set("yieldQuantity")}
-        error={errors.yieldQuantity}
-      />
-      <UnitField
         groups={HARVEST_UNIT_GROUPS}
-        value={fields.yieldUnit}
-        onChange={set("yieldUnit")}
-        error={errors.yieldUnit}
+        quantity={fields.yieldQuantity}
+        onQuantityChange={set("yieldQuantity")}
+        quantityPlaceholder="e.g. 3"
+        maxQuantityLength={MAX_QUANTITY_LENGTH}
+        quantityError={errors.yieldQuantity}
+        unit={fields.yieldUnit}
+        onUnitChange={set("yieldUnit")}
+        unitError={errors.yieldUnit}
       />
 
       <View style={styles.section}>

@@ -1,8 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import type { ComponentProps } from "react";
 
 import { getRecentUnits, rememberUnit } from "./recent-units";
-import { UnitField } from "./unit-field";
+import { QuantityUnitField } from "./unit-field";
 import * as unitsApi from "./units-api";
 
 jest.mock("./units-api");
@@ -21,66 +22,100 @@ beforeEach(async () => {
   });
 });
 
-async function openPicker() {
-  await fireEvent.press(screen.getByRole("button", { name: "Other unit" }));
+type Props = ComponentProps<typeof QuantityUnitField>;
+
+async function renderField(props: Partial<Props> = {}) {
+  const onQuantityChange = jest.fn();
+  const onUnitChange = jest.fn();
+  await render(
+    <QuantityUnitField
+      label="Quantity"
+      gardenBedId="b-1"
+      quantity=""
+      onQuantityChange={onQuantityChange}
+      maxQuantityLength={20}
+      unit=""
+      onUnitChange={onUnitChange}
+      {...props}
+    />,
+  );
+  return { onQuantityChange, onUnitChange };
 }
 
-describe("UnitField: standard units", () => {
-  it("shows the standard units in labeled groups and picks one", async () => {
-    const onChange = jest.fn();
-    await render(<UnitField gardenBedId="b-1" value="" onChange={onChange} />);
+const unitButton = (name: string | RegExp = /^Unit,/) => screen.getByRole("button", { name });
+const search = () => screen.getByLabelText("Search or type a new unit");
 
-    expect(screen.getByText("Count")).toBeTruthy();
-    expect(screen.getByText("Length")).toBeTruthy();
-    expect(screen.getByText("Weight")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("radio", { name: "row m" }));
+describe("QuantityUnitField: the field", () => {
+  it("takes the amount in the field named by its label", async () => {
+    const { onQuantityChange } = await renderField();
 
-    expect(onChange).toHaveBeenCalledWith("row m");
-    expect(await getRecentUnits()).toEqual([]);
+    await fireEvent.changeText(screen.getByLabelText("Quantity"), "30");
+
+    expect(onQuantityChange).toHaveBeenCalledWith("30");
   });
 
-  it("marks the chosen unit, ignoring capitals", async () => {
-    await render(<UnitField gardenBedId="b-1" value="Seeds" onChange={jest.fn()} />);
+  it("says Unit when none is chosen, and starts on none", async () => {
+    await renderField();
 
-    expect(screen.getByRole("radio", { name: "seeds" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "plants" })).not.toBeChecked();
+    expect(unitButton("Unit, not chosen")).toBeTruthy();
+    expect(screen.getByText("Unit")).toBeTruthy();
   });
 
-  it("shows its error", async () => {
-    await render(
-      <UnitField gardenBedId="b-1" value="" onChange={jest.fn()} error="Choose a unit." />,
-    );
+  it("shows the chosen unit on its button", async () => {
+    await renderField({ unit: "cloves" });
 
+    expect(unitButton("Unit, cloves")).toBeTruthy();
+    expect(screen.getByText("cloves")).toBeTruthy();
+  });
+
+  it("shows the amount's and the unit's errors", async () => {
+    await renderField({ quantityError: "Enter the quantity.", unitError: "Choose a unit." });
+
+    expect(screen.getByText("Enter the quantity.")).toBeTruthy();
     expect(screen.getByText("Choose a unit.")).toBeTruthy();
   });
 });
 
-describe("UnitField: custom units", () => {
-  it("shows a custom unit as a chosen chip that can be cleared", async () => {
-    const onChange = jest.fn();
-    await render(<UnitField gardenBedId="b-1" value="cloves" onChange={onChange} />);
+describe("QuantityUnitField: the unit picker", () => {
+  it("lists the standard units in labeled groups first, and picks one", async () => {
+    const { onUnitChange } = await renderField();
 
-    expect(screen.getByRole("radio", { name: "cloves" })).toBeChecked();
-    await fireEvent.press(screen.getByRole("button", { name: "Clear unit cloves" }));
+    await fireEvent.press(unitButton());
 
-    expect(onChange).toHaveBeenCalledWith("");
+    expect(screen.getByText("Count")).toBeTruthy();
+    expect(screen.getByText("Length")).toBeTruthy();
+    expect(screen.getByText("Weight")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "row m" }));
+
+    expect(onUnitChange).toHaveBeenCalledWith("row m");
+    expect(screen.queryByText("Choose a unit")).toBeNull();
+    // Standard units are always listed, so they aren't kept as recents.
+    expect(await getRecentUnits()).toEqual([]);
   });
 
-  it("loads units only once the picker is opened", async () => {
-    await render(<UnitField gardenBedId="b-1" value="" onChange={jest.fn()} />);
+  it("ticks the chosen unit, ignoring capitals", async () => {
+    await renderField({ unit: "Seeds" });
+
+    await fireEvent.press(unitButton());
+
+    expect(screen.getByRole("button", { name: "seeds" })).toBeSelected();
+    expect(screen.getByRole("button", { name: "plants" })).not.toBeSelected();
+  });
+
+  it("loads units used before only once it's opened", async () => {
+    await renderField();
     expect(listUsedUnits).not.toHaveBeenCalled();
 
-    await openPicker();
+    await fireEvent.press(unitButton());
 
     expect(listUsedUnits).toHaveBeenCalledWith("b-1");
   });
 
   it("lists recent, this garden's, and elsewhere's units, and picks one", async () => {
     await rememberUnit("cloves");
-    const onChange = jest.fn();
-    await render(<UnitField gardenBedId="b-1" value="" onChange={onChange} />);
+    const { onUnitChange } = await renderField();
 
-    await openPicker();
+    await fireEvent.press(unitButton());
 
     expect(await screen.findByText("Used in this garden")).toBeTruthy();
     expect(await screen.findByText("Recent on this phone")).toBeTruthy();
@@ -89,12 +124,11 @@ describe("UnitField: custom units", () => {
     expect(screen.getByText("1 time")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "flats, used 12 times" }));
 
-    expect(onChange).toHaveBeenCalledWith("flats");
-    expect(screen.queryByText("Choose a unit")).toBeNull();
+    expect(onUnitChange).toHaveBeenCalledWith("flats");
     expect(await getRecentUnits()).toEqual(["flats", "cloves"]);
   });
 
-  it("lists only custom units, since standard ones have their own chips", async () => {
+  it("lists standard units used before only in their groups", async () => {
     listUsedUnits.mockResolvedValue({
       thisGarden: [
         { unit: "seeds", count: 40 },
@@ -102,110 +136,93 @@ describe("UnitField: custom units", () => {
       ],
       elsewhere: [{ unit: "LB", count: 5 }],
     });
-    await render(<UnitField gardenBedId="b-1" value="" onChange={jest.fn()} />);
+    await renderField();
 
-    await openPicker();
+    await fireEvent.press(unitButton());
 
     expect(await screen.findByRole("button", { name: "flats, used 12 times" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "seeds, used 40 times" })).toBeNull();
+    expect(screen.getByRole("button", { name: "seeds" })).toBeTruthy();
     expect(screen.queryByText("Used in your other gardens")).toBeNull();
   });
 
-  it("narrows the lists as you search, and offers a new unit", async () => {
-    const onChange = jest.fn();
-    await render(<UnitField gardenBedId="b-1" value="" onChange={onChange} />);
-    await openPicker();
+  it("narrows every list as you search, and offers a new unit", async () => {
+    const { onUnitChange } = await renderField();
+    await fireEvent.press(unitButton());
     await screen.findByText("Used in this garden");
 
-    await fireEvent.changeText(screen.getByLabelText("Search or type a new unit"), "sl");
+    await fireEvent.changeText(search(), "sl");
     expect(screen.queryByText("flats")).toBeNull();
+    expect(screen.queryByText("seeds")).toBeNull();
     expect(screen.getByText("slips")).toBeTruthy();
 
-    await fireEvent.changeText(screen.getByLabelText("Search or type a new unit"), " clumps ");
+    await fireEvent.changeText(search(), " clumps ");
     await fireEvent.press(screen.getByRole("button", { name: '+ Use "clumps"' }));
 
-    expect(onChange).toHaveBeenCalledWith("clumps");
+    expect(onUnitChange).toHaveBeenCalledWith("clumps");
     expect(await getRecentUnits()).toEqual(["clumps"]);
   });
 
-  it("doesn't offer a new unit that's already listed", async () => {
-    await render(<UnitField gardenBedId="b-1" value="" onChange={jest.fn()} />);
-    await openPicker();
+  it("doesn't offer a new unit that's already listed, standard or used before", async () => {
+    await renderField();
+    await fireEvent.press(unitButton());
     await screen.findByText("Used in this garden");
 
-    await fireEvent.changeText(screen.getByLabelText("Search or type a new unit"), "FLATS");
-
+    await fireEvent.changeText(search(), "FLATS");
     expect(screen.queryByRole("button", { name: /\+ Use/ })).toBeNull();
-  });
 
-  it("offers a standard unit that was typed, even when it has been used before", async () => {
-    listUsedUnits.mockResolvedValue({ thisGarden: [{ unit: "kg", count: 4 }], elsewhere: [] });
-    const onChange = jest.fn();
-    await render(<UnitField gardenBedId="b-1" value="" onChange={onChange} />);
-    await openPicker();
-    await screen.findByLabelText("Search or type a new unit");
-
-    await fireEvent.changeText(screen.getByLabelText("Search or type a new unit"), "kg");
-    await fireEvent.press(await screen.findByRole("button", { name: '+ Use "kg"' }));
-
-    expect(onChange).toHaveBeenCalledWith("kg");
+    await fireEvent.changeText(search(), "Seeds");
+    expect(screen.queryByRole("button", { name: /\+ Use/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "seeds" })).toBeTruthy();
   });
 
   it("still lets you type a unit when used units can't be loaded", async () => {
     listUsedUnits.mockRejectedValue(new Error("offline"));
-    const onChange = jest.fn();
-    await render(<UnitField gardenBedId="b-1" value="" onChange={onChange} />);
-    await openPicker();
+    const { onUnitChange } = await renderField();
+    await fireEvent.press(unitButton());
 
     expect(await screen.findByText(/couldn't be loaded/)).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText("Search or type a new unit"), "bunches");
+    await fireEvent.changeText(search(), "bunches");
     await fireEvent.press(screen.getByRole("button", { name: '+ Use "bunches"' }));
 
-    expect(onChange).toHaveBeenCalledWith("bunches");
+    expect(onUnitChange).toHaveBeenCalledWith("bunches");
   });
 
   it("closes without changing anything on Cancel", async () => {
-    const onChange = jest.fn();
-    await render(<UnitField gardenBedId="b-1" value="" onChange={onChange} />);
-    await openPicker();
+    const { onUnitChange } = await renderField();
+    await fireEvent.press(unitButton());
     await screen.findByText("Used in this garden");
 
     await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
 
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onUnitChange).not.toHaveBeenCalled();
     expect(screen.queryByText("Choose a unit")).toBeNull();
   });
 });
 
-describe("UnitField: other standard units", () => {
+describe("QuantityUnitField: other standard units", () => {
   const HARVEST_GROUPS = [
     { label: "Weight", units: ["kg", "lb"] },
     { label: "Count", units: ["bunches"] },
   ];
 
-  it("shows the groups it's given instead of the planting units", async () => {
-    const onChange = jest.fn();
-    await render(<UnitField groups={HARVEST_GROUPS} value="" onChange={onChange} />);
+  it("lists the groups it's given instead of the planting units", async () => {
+    const { onUnitChange } = await renderField({ groups: HARVEST_GROUPS, gardenBedId: undefined });
+    await fireEvent.press(unitButton());
 
-    expect(screen.queryByRole("radio", { name: "seeds" })).toBeNull();
-    await fireEvent.press(screen.getByRole("radio", { name: "bunches" }));
+    expect(screen.queryByRole("button", { name: "seeds" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "bunches" }));
 
-    expect(onChange).toHaveBeenCalledWith("bunches");
-  });
-
-  it("treats a planting unit as custom when it isn't one of the given groups", async () => {
-    await render(<UnitField groups={HARVEST_GROUPS} value="seeds" onChange={jest.fn()} />);
-
-    expect(screen.getByRole("button", { name: "Clear unit seeds" })).toBeTruthy();
+    expect(onUnitChange).toHaveBeenCalledWith("bunches");
   });
 
   it("doesn't ask for a garden's units without a bed", async () => {
-    await render(<UnitField groups={HARVEST_GROUPS} value="" onChange={jest.fn()} />);
+    await renderField({ groups: HARVEST_GROUPS, gardenBedId: undefined });
 
-    await openPicker();
+    await fireEvent.press(unitButton());
 
     expect(listUsedUnits).not.toHaveBeenCalled();
     expect(screen.queryByText("Used in this garden")).toBeNull();
-    expect(screen.getByLabelText("Search or type a new unit")).toBeTruthy();
+    expect(search()).toBeTruthy();
   });
 });

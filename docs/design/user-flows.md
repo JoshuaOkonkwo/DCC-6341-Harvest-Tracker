@@ -101,7 +101,7 @@ Fields marked `?` are optional. A planting can be harvested any number of times;
 | Field           | Required                                                                                         |
 | --------------- | ------------------------------------------------------------------------------------------------ |
 | Date harvested  | Yes, and it starts at today                                                                      |
-| Amount and unit | Yes. Units are weight (g, kg, oz, lb) or count (items, bunches, heads) chips, or any other typed |
+| Amount and unit | Yes. One field: the amount, then the unit. Units are weight (g, kg, oz, lb) or count (items, bunches, heads), or any other typed. The unit starts as the planting's latest harvest's, and is empty on its first |
 | Where it went   | No. Free text, with one-tap suggestions: Cafeteria, Taken home, Donated, Sold, Composted         |
 | Notes           | No                                                                                               |
 | Photos          | No, up to 10, and only for those with `upload_photo`                                             |

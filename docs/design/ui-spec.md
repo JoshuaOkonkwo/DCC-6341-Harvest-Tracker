@@ -157,6 +157,7 @@ Labels sit outside fields. Mark optional fields, keep entered values after error
 | Garden data fields  | 44 px high, 14 px radius, 13 px semibold label, 14 px value; notes area 64 px high |
 | Account fields      | 56 px high, 16 px radius, label plus supporting guidance |
 | Invalid input       | `#FFF3F0` fill, `#B85448` outline and icon, `#8F3F37` message |
+| Amount with a unit  | One garden data field: the number, a 1 px `#BFD3C3` divider, then the unit button (14 px semibold, with a ▾). With no unit chosen it says "Unit" in `#91A198`. It opens the unit sheet: the standard units in labelled groups, then recent, this garden's, and other gardens' units, and a search that can add a new one. The chosen unit is ticked on `#DCEEDB` |
 
 Error messages are specific and actionable — e.g. "Use at least 8 characters with an uppercase letter, lowercase letter, and number." Always pair error styling with an icon and text, and keep the next action visible.
 
