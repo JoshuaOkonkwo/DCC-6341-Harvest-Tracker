@@ -12,6 +12,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import Animated, { SlideInDown, SlideOutDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ConfirmPanel } from "@/components/ui/confirm-panel";
@@ -32,8 +33,8 @@ type PhotoViewerProps<T extends ViewablePhoto> = {
 };
 
 // One photo at a time, filling the screen, with its caption. Swipe sideways for the others. "3 of 7"
-// says where you are. Those allowed can delete the photo shown, after a confirmation, as in the
-// phone's own photo app. Mounted only while open.
+// says where you are. Those allowed can delete the photo shown, after a confirmation that slides up
+// from the bottom. Mounted only while open.
 export function PhotoViewer<T extends ViewablePhoto>({
   photos,
   startIndex,
@@ -134,21 +135,28 @@ export function PhotoViewer<T extends ViewablePhoto>({
 
         <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
           {photo.caption ? <Text style={styles.caption}>{photo.caption}</Text> : null}
-          {confirming ? (
-            <View style={styles.confirm}>
-              <ConfirmPanel
-                question="Delete this photo? This can't be undone."
-                confirmLabel="Yes, delete"
-                confirmAccessibilityLabel={`Yes, delete ${name}`}
-                cancelAccessibilityLabel={`Cancel deleting ${name}`}
-                busy={removing.busy}
-                onConfirm={remove}
-                onCancel={() => setConfirming(false)}
-              />
-              {removing.error ? <ErrorNote message={removing.error} /> : null}
-            </View>
-          ) : null}
         </View>
+
+        {/* Floats over the bottom of the view, so the photo doesn't move when it opens. */}
+        {confirming ? (
+          <Animated.View
+            accessibilityViewIsModal
+            entering={SlideInDown.duration(220)}
+            exiting={SlideOutDown.duration(180)}
+            style={[styles.confirm, { paddingBottom: insets.bottom + 16 }]}
+          >
+            <ConfirmPanel
+              question="Delete this photo? This can't be undone."
+              confirmLabel="Yes, delete"
+              confirmAccessibilityLabel={`Yes, delete ${name}`}
+              cancelAccessibilityLabel={`Cancel deleting ${name}`}
+              busy={removing.busy}
+              onConfirm={remove}
+              onCancel={() => setConfirming(false)}
+            />
+            {removing.error ? <ErrorNote message={removing.error} /> : null}
+          </Animated.View>
+        ) : null}
       </View>
     </Modal>
   );
@@ -171,5 +179,17 @@ const styles = StyleSheet.create({
   missing: { color: Palette.white, fontSize: 14 },
   footer: { paddingHorizontal: 16, paddingTop: 12, gap: 12 },
   caption: { color: Palette.white, fontSize: 14, lineHeight: 21 },
-  confirm: { gap: 8, backgroundColor: Palette.white, borderRadius: 16, padding: 16 },
+  // The app's usual white sheet, floating over the bottom of the view so the photo stays put.
+  confirm: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    backgroundColor: Palette.white,
+  },
 });
