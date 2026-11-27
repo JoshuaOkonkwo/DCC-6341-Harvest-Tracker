@@ -28,7 +28,7 @@ export function PlantingList({ plantings }: { plantings: Planting[] }) {
             <CellTag row={planting.gridRow} column={planting.gridColumn} />
           </View>
           <Text style={styles.details}>
-            {`${quantityLabel(planting)} · planted ${formatPlantedOn(planting.plantedAt)}`}
+            {`${quantityLabel(planting)} planted ${formatPlantedOn(planting.plantedAt)}`}
           </Text>
         </LinkCard>
       ))}

@@ -157,7 +157,7 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
               {org.name}
             </Text>
             <Text style={styles.context}>
-              {`${typeLabel(org.organizationType)} · ${membersLabel(org)}`}
+              {`${typeLabel(org.organizationType)}, ${membersLabel(org)}`}
             </Text>
             <Pill label={`You: ${org.role.name}`} />
             {org.description ? (

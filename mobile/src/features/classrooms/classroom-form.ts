@@ -65,9 +65,9 @@ export function classroomChangesFrom(
   return changes;
 }
 
-// "Biology · Period 2", or just the name.
+// "Biology (Period 2)", or just the name, as a planting is "Tomato (Roma)".
 export function classTitle(classroom: { name: string; sectionLabel: string | null }) {
-  return classroom.sectionLabel ? `${classroom.name} · ${classroom.sectionLabel}` : classroom.name;
+  return classroom.sectionLabel ? `${classroom.name} (${classroom.sectionLabel})` : classroom.name;
 }
 
 export function studentsLabel(count: number) {

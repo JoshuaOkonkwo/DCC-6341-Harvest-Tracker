@@ -96,7 +96,7 @@ describe("ClassesSection", () => {
     await render(<ClassesSection organizationId="o-1" capabilities={["view"]} />);
 
     await fireEvent.press(
-      await screen.findByRole("button", { name: "Open Biology · Period 2, you're a student" }),
+      await screen.findByRole("button", { name: "Open Biology (Period 2), you're a student" }),
     );
     expect(mockPush).toHaveBeenCalledWith("/classrooms/c-1");
     expect(screen.queryByText("All classes")).toBeNull();
