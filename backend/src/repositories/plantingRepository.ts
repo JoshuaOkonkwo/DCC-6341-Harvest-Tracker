@@ -78,6 +78,16 @@ export async function findPlantingOutsideGrid(
   return found;
 }
 
+// Locks a planting's row until the transaction ends, so changes that count something of the
+// planting's (such as its photos) take turns.
+export async function lockPlanting(executor: Executor, plantingId: string) {
+  await executor
+    .select({ id: planting.id })
+    .from(planting)
+    .where(eq(planting.id, plantingId))
+    .for("update");
+}
+
 // A bed's unfinished plantings, which are the ones that hold a cell.
 export async function listUnfinishedPlantingsInBed(
   executor: Executor,

@@ -1,112 +1,91 @@
-import { Image } from "expo-image";
-import { useCallback, useState } from "react";
+import { useRouter } from "expo-router";
+import { useCallback } from "react";
 import { StyleSheet, Text } from "react-native";
 
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { ConfirmPanel } from "@/components/ui/confirm-panel";
-import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Palette } from "@/constants/palette";
-import { useAction } from "@/hooks/use-action";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
+import { PhotoGrid } from "@/features/photos/photo-grid";
 
+import { AddPhoto } from "./add-photo";
 import { deletePlantingPhoto, listPlantingPhotos } from "./api";
 import type { PlantingPhoto } from "./types";
+
+// Three rows of three. Past that, the last tile is "+N" and opens the planting's photos page.
+const PREVIEW_TILES = 9;
+// The most photos a planting can have of its own (MAX_PLANTING_PHOTOS in the backend's
+// photoService.ts). The API checks again.
+export const MAX_PLANTING_PHOTOS = 50;
+// More than a planting can hold, so the preview has every photo: "+N" is exact, and the count
+// below can tell when the planting is full.
+const PREVIEW_PAGE = 100;
 
 type PlantingPhotosProps = {
   plantingId: string;
   // Whether the person may delete this photo: anyone with edit_planting, or whoever added it. The API
   // refuses everyone else anyway. Without it, every photo can be deleted.
   canDelete?: (photo: PlantingPhoto) => boolean;
+  // Whether the person may add photos (upload_photo). Given, the add prompt sits above the grid
+  // until the planting is full.
+  canAdd?: boolean;
 };
 
-// A planting's photos, each removable after a confirmation by those allowed to. Their links expire,
-// so the list reloads whenever the screen comes back into focus.
-export function PlantingPhotos({ plantingId, canDelete = () => true }: PlantingPhotosProps) {
+// A planting's photos as a preview grid. A photo opens them full size, where those allowed can
+// delete one after a confirmation; "+N" opens the page of every photo. Their links expire, so the
+// grid reloads whenever the screen comes back into focus.
+export function PlantingPhotos({
+  plantingId,
+  canDelete = () => true,
+  canAdd = false,
+}: PlantingPhotosProps) {
+  const router = useRouter();
   const loadPage = useCallback(
-    (cursor?: string) => listPlantingPhotos(plantingId, { cursor }),
+    (cursor?: string) => listPlantingPhotos(plantingId, { cursor, limit: PREVIEW_PAGE }),
     [plantingId],
   );
   const photos = usePagedResource(loadPage);
-  const removing = useAction();
-  const [confirming, setConfirming] = useState<string>();
   useRefreshOnFocus(photos.reload);
   useRefreshOnPull(photos);
-
-  async function remove(photoId: string) {
-    if (await removing.run(() => deletePlantingPhoto(photoId))) {
-      setConfirming(undefined);
-      photos.reload();
-    }
-  }
 
   if (photos.error && !photos.items) {
     return <LoadFailed message={photos.error.message} onRetry={photos.reload} />;
   }
   if (!photos.items) return <LoadingNote label="Loading photos…" />;
 
+  const full = photos.items.length >= MAX_PLANTING_PHOTOS;
+
   return (
     <>
+      {canAdd && !full ? <AddPhoto plantingId={plantingId} onAdded={photos.reload} /> : null}
+      {canAdd && full ? (
+        <Text style={styles.full}>
+          {`This planting has ${MAX_PLANTING_PHOTOS} photos, the most it can have. Delete one to add another.`}
+        </Text>
+      ) : null}
       {photos.error ? <LoadFailed message={photos.error.message} onRetry={photos.reload} /> : null}
       {photos.items.length === 0 ? <Text style={styles.empty}>No photos yet.</Text> : null}
-      {photos.items.map((photo, index) => (
-        <Card key={photo.id}>
-          {photo.url ? (
-            <Image
-              source={{ uri: photo.url }}
-              style={styles.image}
-              contentFit="cover"
-              accessibilityLabel={photo.caption ?? `Photo ${index + 1}`}
-            />
-          ) : (
-            <Text style={styles.empty}>This photo isn&apos;t available right now.</Text>
-          )}
-          {photo.caption ? <Text style={styles.caption}>{photo.caption}</Text> : null}
-          {!canDelete(photo) ? null : confirming === photo.id ? (
-            <>
-              <ConfirmPanel
-                question="Delete this photo? This can't be undone."
-                confirmLabel="Yes, delete"
-                confirmAccessibilityLabel={`Yes, delete photo ${index + 1}`}
-                cancelAccessibilityLabel={`Cancel deleting photo ${index + 1}`}
-                busy={removing.busy}
-                onConfirm={() => remove(photo.id)}
-                onCancel={() => setConfirming(undefined)}
-              />
-              {removing.error ? <ErrorNote message={removing.error} /> : null}
-            </>
-          ) : (
-            <Button
-              label="Delete photo"
-              accessibilityLabel={`Delete photo ${index + 1}`}
-              variant="destructive"
-              onPress={() => {
-                removing.clearError();
-                setConfirming(photo.id);
-              }}
-            />
-          )}
-        </Card>
-      ))}
-      {photos.moreError ? <ErrorNote message={photos.moreError} /> : null}
-      {photos.hasMore ? (
-        <Button
-          label="Show more photos"
-          variant="secondary"
-          loading={photos.loadingMore}
-          onPress={photos.showMore}
-        />
-      ) : null}
+      <PhotoGrid
+        photos={photos.items}
+        label={(index) => `Photo ${index + 1}`}
+        maxTiles={PREVIEW_TILES}
+        hasMore={photos.hasMore}
+        onMore={() => router.push(`/plantings/${plantingId}/photos`)}
+        deleting={{
+          canDelete,
+          onDelete: async (photo) => {
+            await deletePlantingPhoto(photo.id);
+            photos.reload();
+          },
+        }}
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  image: { width: "100%", aspectRatio: 4 / 3, borderRadius: 14 },
-  caption: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
+  full: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
 });

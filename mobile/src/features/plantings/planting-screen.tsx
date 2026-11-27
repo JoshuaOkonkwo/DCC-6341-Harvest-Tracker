@@ -24,7 +24,6 @@ import { GrowthStages } from "@/features/milestones/growth-stages";
 import { PlantingObservations } from "@/features/observations/planting-observations";
 import { isNotFound, NotFoundScreen } from "@/features/gardens/access-notes";
 
-import { AddPhoto } from "./add-photo";
 import { deletePlanting, getPlanting, updatePlanting } from "./api";
 import { cropCategoryLabel, plantingMethodLabel } from "./crop-types";
 import { cellName, formatPlantedOn, plantingTitle, quantityLabel } from "./format";
@@ -45,7 +44,6 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const finishing = useAction();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // Bumped after a photo is added, so the list shows it.
-  const [photosVersion, setPhotosVersion] = useState(0);
   // Bumped after a harvest is deleted here, so the growth stages show what it changed.
   const [harvestsVersion, setHarvestsVersion] = useState(0);
   const flash = useFlash(plantingFlashKey(plantingId));
@@ -76,6 +74,10 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const canAddHarvests = shown.capabilities.includes("add_harvest");
   const canMarkStages = shown.capabilities.includes("add_milestone");
   const userId = session?.user.id;
+  // The same rule for every photo here, the planting's own and its observations' and harvests':
+  // edit_planting, or having added it. The API refuses everyone else anyway.
+  const canDeletePhoto = (photo: { uploadedByUserId: string }) =>
+    canEdit || (userId !== undefined && photo.uploadedByUserId === userId);
 
   // Back to the bed, which says the planting is gone. A planting opened without its bed underneath
   // (a link) opens the bed instead.
@@ -195,6 +197,7 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
         canChange={(harvest) => canChangeHarvest(harvest, shown.capabilities, userId)}
         onEdit={(harvest) => router.push(`/harvests/${harvest.id}/edit`)}
         onDeleted={() => setHarvestsVersion((version) => version + 1)}
+        canDeletePhoto={canDeletePhoto}
       />
 
       <SectionHeader
@@ -209,19 +212,10 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
             : undefined
         }
       />
-      <PlantingObservations plantingId={plantingId} />
+      <PlantingObservations plantingId={plantingId} canDeletePhoto={canDeletePhoto} />
 
       <SectionHeader title="Photos" />
-      {canAddPhotos ? (
-        <AddPhoto plantingId={plantingId} onAdded={() => setPhotosVersion((v) => v + 1)} />
-      ) : null}
-      <PlantingPhotos
-        key={photosVersion}
-        plantingId={plantingId}
-        canDelete={(photo) =>
-          canEdit || (userId !== undefined && photo.uploadedByUserId === userId)
-        }
-      />
+      <PlantingPhotos plantingId={plantingId} canAdd={canAddPhotos} canDelete={canDeletePhoto} />
     </Screen>
   );
 }

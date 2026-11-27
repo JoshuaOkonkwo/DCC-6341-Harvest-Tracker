@@ -1,4 +1,3 @@
-import { Image } from "expo-image";
 import { useCallback, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -6,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmPanel } from "@/components/ui/confirm-panel";
 import { ErrorNote } from "@/components/ui/error-note";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { SuccessNote } from "@/components/ui/success-note";
@@ -14,10 +14,12 @@ import { Palette } from "@/constants/palette";
 import { useAction } from "@/hooks/use-action";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
+import { PhotoRow } from "@/features/photos/photo-row";
+import { deletePlantingPhoto } from "@/features/plantings/api";
 
 import { deleteHarvest, listHarvests } from "./api";
 import { formatHarvestedOn, yieldLabel } from "./format";
-import type { Harvest } from "./types";
+import type { Harvest, HarvestPhoto } from "./types";
 
 type PlantingHarvestsProps = {
   plantingId: string;
@@ -28,6 +30,9 @@ type PlantingHarvestsProps = {
   onEdit?: (harvest: Harvest) => void;
   // After a harvest is deleted, since the planting's harvest stages may have changed.
   onDeleted?: () => void;
+  // Whether the person may delete this photo: anyone with edit_planting, or whoever added it. The API
+  // refuses everyone else anyway. Without it, no photo can be deleted here.
+  canDeletePhoto?: (photo: HarvestPhoto) => boolean;
 };
 
 // A planting's harvests, most recently harvested first, each with its amount, where it went, notes,
@@ -39,6 +44,7 @@ export function PlantingHarvests({
   canChange = () => false,
   onEdit,
   onDeleted,
+  canDeletePhoto = () => false,
 }: PlantingHarvestsProps) {
   const loadPage = useCallback(
     (cursor?: string) => listHarvests(plantingId, { cursor }),
@@ -84,26 +90,19 @@ export function PlantingHarvests({
           {harvest.destination ? (
             <Text style={styles.destination}>{`Went to: ${harvest.destination}`}</Text>
           ) : null}
-          {harvest.notes ? <Text style={styles.notes}>{harvest.notes}</Text> : null}
-          {harvest.photos.length > 0 ? (
-            <View style={styles.photos}>
-              {harvest.photos.map((photo, index) =>
-                photo.url ? (
-                  <Image
-                    key={photo.id}
-                    source={{ uri: photo.url }}
-                    style={styles.photo}
-                    contentFit="cover"
-                    accessibilityLabel={photo.caption ?? `Harvest photo ${index + 1}`}
-                  />
-                ) : (
-                  <View key={photo.id} style={[styles.photo, styles.missing]}>
-                    <Text style={styles.missingText}>Not available</Text>
-                  </View>
-                ),
-              )}
-            </View>
-          ) : null}
+          {harvest.notes ? <ExpandableText text={harvest.notes} style={styles.notes} /> : null}
+          <PhotoRow
+            title="Harvest photos"
+            photos={harvest.photos}
+            label={(index) => `Harvest photo ${index + 1}`}
+            deleting={{
+              canDelete: canDeletePhoto,
+              onDelete: async (photo) => {
+                await deletePlantingPhoto(photo.id);
+                harvests.reload();
+              },
+            }}
+          />
           {!canChange(harvest) ? null : confirming === harvest.id ? (
             <>
               <ConfirmPanel
@@ -161,11 +160,8 @@ const styles = StyleSheet.create({
   when: { color: Palette.forest, fontSize: 15, fontWeight: "600" },
   amount: { color: Palette.forest, fontSize: 15, fontWeight: "500" },
   destination: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
-  notes: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
-  photos: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  photo: { width: 96, height: 96, borderRadius: 12 },
-  missing: { backgroundColor: Palette.paleGreen, alignItems: "center", justifyContent: "center" },
-  missingText: { color: Palette.secondaryText, fontSize: 11, textAlign: "center" },
+  // Notes are the record's own words, so they read as main text, not as a hint.
+  notes: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
   actions: { flexDirection: "row", gap: 8 },
   action: { flex: 1 },
   empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },

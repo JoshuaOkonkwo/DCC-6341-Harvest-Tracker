@@ -43,6 +43,7 @@ const getPlanting = jest.mocked(api.getPlanting);
 const deletePlanting = jest.mocked(api.deletePlanting);
 const updatePlanting = jest.mocked(api.updatePlanting);
 const listPlantingPhotos = jest.mocked(api.listPlantingPhotos);
+const deletePlantingPhoto = jest.mocked(api.deletePlantingPhoto);
 const uploadPlantingPhoto = jest.mocked(api.uploadPlantingPhoto);
 const choose = jest.mocked(choosePhoto);
 const listObservations = jest.mocked(observationsApi.listObservations);
@@ -161,8 +162,34 @@ describe("PlantingScreen", () => {
     expect(screen.getByRole("header", { name: "Growth stages" })).toBeTruthy();
     expect(screen.getByText("Added with the planting")).toBeTruthy();
     expect(listMilestones).toHaveBeenCalledWith("p-1");
-    expect(screen.getByText("First fruit")).toBeTruthy();
     expect(getPlanting).toHaveBeenCalledWith("p-1");
+
+    await fireEvent.press(screen.getByRole("button", { name: "Open First fruit" }));
+    expect(screen.getByText("First fruit")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete First fruit" })).toBeNull();
+  });
+
+  it("previews three rows of photos, the last saying how many more, which opens them all", async () => {
+    await show(
+      planting(),
+      Array.from({ length: 11 }, (_, i) => photo({ id: `ph-${i}`, caption: null })),
+    );
+
+    expect(screen.getAllByRole("button", { name: /^Open Photo/ })).toHaveLength(8);
+    expect(screen.getByText("+3")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Show all 11 photos" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/plantings/p-1/photos");
+  });
+
+  it("shows every photo when they fit in the preview", async () => {
+    await show(
+      planting(),
+      Array.from({ length: 9 }, (_, i) => photo({ id: `ph-${i}`, caption: null })),
+    );
+
+    expect(screen.getAllByRole("button", { name: /^Open Photo/ })).toHaveLength(9);
+    expect(screen.queryByText(/^\+\d/)).toBeNull();
   });
 
   it("offers no changes to someone who can only view", async () => {
@@ -180,7 +207,8 @@ describe("PlantingScreen", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Edit planting" }));
 
     expect(mockPush).toHaveBeenCalledWith("/plantings/p-1/edit");
-    expect(screen.getByRole("button", { name: "Delete photo 1" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Open First fruit" }));
+    expect(screen.getByRole("button", { name: "Delete First fruit" })).toBeTruthy();
   });
 
   it("lets someone delete a photo they added, even without editing the planting", async () => {
@@ -189,8 +217,12 @@ describe("PlantingScreen", () => {
       photo({ id: "theirs", caption: "Theirs" }),
     ]);
 
-    expect(screen.getByRole("button", { name: "Delete photo 1" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Delete photo 2" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Open First fruit" }));
+    expect(screen.getByRole("button", { name: "Delete First fruit" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Open Theirs" }));
+    expect(screen.queryByRole("button", { name: "Delete Theirs" })).toBeNull();
   });
 
   it("adds a photo for someone with upload_photo, then shows the list again", async () => {
@@ -333,9 +365,77 @@ describe("PlantingScreen observations", () => {
     await show(planting(), [], [observation()]);
 
     expect(listObservations).toHaveBeenCalledWith("p-1", { cursor: undefined });
-    expect(screen.getByText("Height: 18 cm")).toBeTruthy();
-    expect(screen.getByText("Leaf count: 11")).toBeTruthy();
+    expect(screen.getByLabelText("Height: 18 cm")).toBeTruthy();
+    expect(screen.getByText("18 cm")).toBeTruthy();
+    expect(screen.getByLabelText("Leaf count: 11")).toBeTruthy();
     expect(screen.getByText("Healthy growth")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("cuts long notes short, with More to read the rest", async () => {
+    const notes = "Leaves yellowing at the base. ".repeat(8).trim();
+    await show(planting(), [], [observation({ notes })]);
+
+    expect(screen.getByText(notes).props.numberOfLines).toBe(3);
+    await fireEvent.press(screen.getByRole("button", { name: "Show more" }));
+
+    expect(screen.getByText(notes).props.numberOfLines).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Show less" })).toBeTruthy();
+  });
+
+  it("shows photos on one line, the last place saying how many more", async () => {
+    const shared = { caption: null, createdAt: "", mediaType: "image/png", uploadedByUserId: "u" };
+    await show(
+      planting(),
+      [],
+      [
+        observation({
+          photos: Array.from({ length: 6 }, (_, i) => ({
+            id: `ph-${i}`,
+            ...shared,
+            url: `https://view/${i}`,
+          })),
+        }),
+      ],
+    );
+
+    expect(screen.getAllByRole("button", { name: /^Open Observation photo/ })).toHaveLength(3);
+    await fireEvent.press(screen.getByRole("button", { name: "Show all 6 photos" }));
+
+    // "+N" opens a page of them all; only a photo opens the full-size view.
+    expect(screen.getByRole("header", { name: "Observation photos" })).toBeTruthy();
+    expect(screen.queryByText(/ of 6$/)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Open Observation photo 5" }));
+    expect(screen.getByText("5 of 6")).toBeTruthy();
+  });
+
+  it("lets someone delete a photo they added to an observation", async () => {
+    const shared = { caption: null, createdAt: "", mediaType: "image/png", url: "https://view/a" };
+    deletePlantingPhoto.mockResolvedValue(undefined);
+    await show(
+      planting(),
+      [],
+      [
+        observation({
+          photos: [
+            { id: "ph-mine", ...shared, uploadedByUserId: "u-me" },
+            { id: "ph-theirs", ...shared, uploadedByUserId: "u-other" },
+          ],
+        }),
+      ],
+    );
+
+    await fireEvent.press(screen.getByRole("button", { name: "Open Observation photo 2" }));
+    expect(screen.queryByRole("button", { name: "Delete Observation photo 2" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Open Observation photo 1" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Delete Observation photo 1" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Observation photo 1" }));
+    await act(async () => {});
+
+    expect(deletePlantingPhoto).toHaveBeenCalledWith("ph-mine");
+    expect(listObservations).toHaveBeenCalledTimes(2);
   });
 
   it("says when there are none", async () => {
@@ -372,7 +472,7 @@ describe("PlantingScreen observations", () => {
       ],
     );
 
-    expect(screen.getByLabelText("Observation photo 1")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Observation photo 1" })).toBeTruthy();
     expect(screen.getByText("Not available")).toBeTruthy();
   });
 
@@ -431,7 +531,7 @@ describe("PlantingScreen harvests", () => {
       ],
     );
 
-    expect(screen.getByLabelText("Harvest photo 1")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Harvest photo 1" })).toBeTruthy();
     expect(screen.getByText("Not available")).toBeTruthy();
   });
 

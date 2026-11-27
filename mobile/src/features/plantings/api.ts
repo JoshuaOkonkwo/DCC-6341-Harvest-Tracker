@@ -62,9 +62,13 @@ export function deletePlanting(plantingId: string) {
   return apiRequest<void>(`/plantings/${plantingId}`, { method: "DELETE" });
 }
 
-export function listPlantingPhotos(plantingId: string, options: { cursor?: string } = {}) {
+// Oldest first. `limit` is how many to a page: 1 to 100, 20 unless given.
+export function listPlantingPhotos(
+  plantingId: string,
+  options: { cursor?: string; limit?: number } = {},
+) {
   return apiRequest<Page<PlantingPhoto>>(`/plantings/${plantingId}/photos`, {
-    query: { cursor: options.cursor },
+    query: { cursor: options.cursor, limit: options.limit },
   });
 }
 

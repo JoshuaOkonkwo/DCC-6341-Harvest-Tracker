@@ -508,6 +508,7 @@ Rules these endpoints enforce:
 
 - A caller who can't see the planting or photo gets `404`, the same as for one that doesn't exist. A caller who can see it but lacks the capability gets `403`.
 - Only the person who started an upload can attach it, and only to the planting it was started for. Anyone else gets `404`.
+- A planting has at most 50 photos of its own; attaching one more gets `409` "This planting already has 50 photos, the most it can have. Delete one to add another." Its observations' and harvests' photos don't count toward it (each of those has its own limit of 10). The check is made when attaching, not when starting an upload, since an upload doesn't say what it's for.
 - Attaching a file that hasn't arrived gets `409`, and so does attaching one twice. A file whose size or type doesn't match what was promised gets `400`, and the file is removed.
 - The API checks the declared type and size. It doesn't open the file to confirm it is really an image.
 - View links last 15 minutes and aren't stored, so ask for the list again once one expires. `url` is `null` if Storage can't find the file.

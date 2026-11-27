@@ -379,16 +379,16 @@ describe("EditPlantingScreen", () => {
     expect(await screen.findByText("Planting not found.")).toBeTruthy();
   });
 
-  it("deletes a photo only after confirming", async () => {
+  it("deletes a photo from its full-size view, only after confirming", async () => {
     listPlantingPhotos.mockResolvedValue({ items: [savedPhoto()], nextCursor: null });
     deletePlantingPhoto.mockResolvedValue(undefined);
     await render(<EditPlantingScreen plantingId="p-1" />);
-    await screen.findByLabelText("Photo 1");
+    await fireEvent.press(await screen.findByRole("button", { name: "Open Photo 1" }));
 
-    await fireEvent.press(button("Delete photo 1"));
+    await fireEvent.press(button("Delete Photo 1"));
     expect(deletePlantingPhoto).not.toHaveBeenCalled();
     listPlantingPhotos.mockResolvedValue({ items: [], nextCursor: null });
-    await fireEvent.press(button("Yes, delete photo 1"));
+    await fireEvent.press(button("Yes, delete Photo 1"));
 
     expect(deletePlantingPhoto).toHaveBeenCalledWith("ph-1");
     expect(await screen.findByText("No photos yet.")).toBeTruthy();
@@ -398,20 +398,22 @@ describe("EditPlantingScreen", () => {
     listPlantingPhotos.mockResolvedValue({ items: [savedPhoto()], nextCursor: null });
     deletePlantingPhoto.mockRejectedValue(new Error("You do not have permission."));
     await render(<EditPlantingScreen plantingId="p-1" />);
-    await screen.findByLabelText("Photo 1");
+    await fireEvent.press(await screen.findByRole("button", { name: "Open Photo 1" }));
 
-    await fireEvent.press(button("Delete photo 1"));
-    await fireEvent.press(button("Yes, delete photo 1"));
+    await fireEvent.press(button("Delete Photo 1"));
+    await fireEvent.press(button("Yes, delete Photo 1"));
 
     expect(await screen.findByText("You do not have permission.")).toBeTruthy();
-    expect(screen.getByLabelText("Photo 1")).toBeTruthy();
+    expect(button("Open Photo 1")).toBeTruthy();
   });
 
   it("says so when a photo's file can't be found", async () => {
     listPlantingPhotos.mockResolvedValue({ items: [savedPhoto({ url: null })], nextCursor: null });
     await render(<EditPlantingScreen plantingId="p-1" />);
 
-    expect(await screen.findByText("This photo isn't available right now.")).toBeTruthy();
+    expect(await screen.findByText("Not available")).toBeTruthy();
+    await fireEvent.press(button("Open Photo 1"));
+    expect(screen.getByText("This photo isn't available right now.")).toBeTruthy();
   });
 });
 

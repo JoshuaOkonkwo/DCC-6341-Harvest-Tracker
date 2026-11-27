@@ -88,6 +88,7 @@ Gardens
 ```text
 Planting detail
 ├── Edit planting      → details and photos → back to the planting, "Changes saved." toast
+├── Photos (+N)        → every photo, three across → full size, delete there if allowed
 ├── Record harvest     → date, quantity and unit, destination?, notes?, photo? → harvest added
 ├── Add observation    → date/time, measurements?, notes?, photos?           → observation added
 ├── Growth stages      → see the stages reached and to come, mark or unmark one
@@ -108,7 +109,7 @@ Fields marked `?` are optional. A planting can be harvested any number of times;
 
 - The date can't be in the future or before the planting's day. The amount is a number greater than 0.
 - Mistakes show next to their field and keep everything entered. Photos are sent first and the harvest is saved with them in one request, so it's saved whole or not at all. Trying again doesn't send the photos again.
-- Success goes back to the planting, which says "Harvest recorded." and lists its harvests, most recently harvested first, with their amount, where they went, notes, and photos.
+- Success goes back to the planting, which says "Harvest recorded." and lists its harvests, most recently harvested first, with their amount, where they went, notes (cut to three lines, with More), and photos on one line.
 - Each harvest in the list has **Edit** and **Delete** for anyone with `edit_planting`, and for whoever recorded it while they still have `add_harvest`. Edit opens the same form filled in, with Save changes; only what changed is sent, and it says "Changes saved." Its photos are listed below the form, each deletable after a confirmation (by `edit_planting`, or whoever added it). Photos can't be added to a harvest once it's recorded.
 - Delete asks for confirmation inside the harvest's card, then removes it and its photos and says "Harvest deleted."
 
@@ -126,7 +127,7 @@ Fields marked `?` are optional. A planting can be harvested any number of times;
 - The date and time can't be in the future or before the planting's day. Values are 0 or more, a `count` is a whole number, and a metric appears once.
 - A planting can't be dated after today, but one saved before that rule might be. It can't have observations until its day comes, so the form says so as it opens, rather than refusing each date.
 - Mistakes show next to their field and keep everything entered. Photos are sent first and the observation is saved with them in one request, so it's saved whole or not at all. Trying again doesn't send the photos again.
-- Success goes back to the planting, which says "Observation added." and lists its observations, most recently observed first, with their measurements, notes, and photos.
+- Success goes back to the planting, which says "Observation added." and lists its observations, most recently observed first. Each shows its measurements as tiles (the amount large, its name under it), its notes cut to three lines with More, and its photos on one line.
 - Growth stages aren't part of the observation form. They are marked on their own (below).
 
 **Growth stages** (milestones), shown on the planting as a timeline from Planted to Crop completed:

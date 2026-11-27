@@ -43,6 +43,7 @@ Use colors by role, not as interchangeable decoration.
 | Pale green      | `#EDF6EC` | Form fills, icon surfaces, and notes       |
 | Soft green      | `#EAF4EC` | Supporting surfaces and copy on deep green |
 | White           | `#FFFFFF` | Cards, dialogs, and text on action green   |
+| Photo backdrop  | `#000000E6` | Black at 90% behind a full-size photo, so its colours read true |
 
 ### Information and warning
 
@@ -178,6 +179,10 @@ A short success message after saving and going back, such as "Changes saved." af
 
 ## 7. Imagery and icons
 
-- **Photos** sit inside rounded content surfaces. Names, dates, and actions go outside the image, never on top of it. The upload prompt reads "Add a photo — Choose from library or take a photo."
+- **Photos** sit inside rounded content surfaces. Names, dates, and actions go outside the image, never on top of it. The one exception is the "+N" tile below, whose count sits on the dimmed photo. The upload prompt reads "Add a photo — Choose from library or take a photo."
+- **Saved photos** use two shared layouts (`features/photos/`), and any photo opens the full-size view:
+  - **Photo row,** for a record's card (observations, harvests): 72 px squares on one line. When they don't all fit, the last place shows the next photo dimmed (`#173B2A99`) with "+N" in white, counting every photo not shown, so it never says "+1". "+N" opens a full-screen page of all the record's photos, three across; only tapping a photo opens the full-size view.
+  - **Photo grid,** for where photos are the subject: three across, 6 px apart. The planting page previews three rows; past nine photos the ninth tile is "+N" and opens the planting's Photos page, which shows them all. A harvest's edit page shows all its photos (at most 10). A planting holds at most 50 photos of its own; at 50, "Add a photo" gives way to a note saying so.
+  - **Full-size view:** one photo at a time over the page on black at 90% (`#000000E6`), neutral so a photo's colours read true, swiped sideways, "3 of 7" at the top with Close, and the caption below. Those allowed to delete the photo get a trash button at the top, which asks to confirm. Deleting a saved photo happens only here, including the photos of observations and harvests. Who may delete is the same everywhere: anyone with `edit_planting`, or whoever added the photo.
 - **Icons** use the app's existing line-icon set (sprout, leaf, camera, profile, reminder, date). Green icons sit on pale-green rounded surfaces; subtle icons mark inactive navigation and form context.
 - **Identity and decoration:** initials represent accounts. Ambient circles and small botanical ornaments are decorative and must never look like controls.
