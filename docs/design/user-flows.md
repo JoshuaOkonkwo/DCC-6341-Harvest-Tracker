@@ -127,7 +127,7 @@ Fields marked `?` are optional. A planting can be harvested any number of times;
 - The date and time can't be in the future or before the planting's day. Values are 0 or more, a `count` is a whole number, and a metric appears once.
 - A planting can't be dated after today, but one saved before that rule might be. It can't have observations until its day comes, so the form says so as it opens, rather than refusing each date.
 - Mistakes show next to their field and keep everything entered. Photos are sent first and the observation is saved with them in one request, so it's saved whole or not at all. Trying again doesn't send the photos again.
-- Success goes back to the planting, which says "Observation added." and lists its observations, most recently observed first. Each shows its measurements as tiles (the amount large, its name under it), its notes cut to three lines with More, and its photos on one line.
+- Success goes back to the planting, which says "Observation added." and lists its observations, most recently observed first. Each shows its measurements as rows divided by thin lines, the name on the left and the value on the right with its unit quieter ("Height   **18** cm"). Up to three show whole; with more, the first three show with "Show all N measurements". Opened, the list grows to about six rows and then scrolls inside, with a thin line above and below to mark its edges. Then its notes cut to three lines with More, and its photos on one line.
 - Growth stages aren't part of the observation form. They are marked on their own (below).
 
 **Growth stages** (milestones), shown on the planting as a timeline from Planted to Crop completed:

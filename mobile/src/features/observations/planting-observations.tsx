@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -16,12 +16,14 @@ import { PhotoRow } from "@/features/photos/photo-row";
 import { deletePlantingPhoto } from "@/features/plantings/api";
 
 import { listObservations } from "./api";
-import { formatObservedAt, measurementLabel, measurementParts } from "./format";
+import { formatObservedAt } from "./format";
+import { MeasurementList } from "./measurement-list";
 import type { ObservationPhoto } from "./types";
 
-// A planting's observations, most recently observed first, each with its measurements as tiles, its
-// notes cut to three lines, and its photos on one line that open them full size. Photo links expire, and a new observation is added on another screen, so the list reloads
-// whenever the screen comes back into focus.
+// A planting's observations, most recently observed first, each with its measurements as label
+// and value rows divided by thin lines, its notes cut to three lines, and its photos on one
+// line that open them full size. Photo links expire, and a new observation is added on another
+// screen, so the list reloads whenever the screen comes back into focus.
 type PlantingObservationsProps = {
   plantingId: string;
   // Whether the person may delete this photo: anyone with edit_planting, or whoever added it. The API
@@ -59,24 +61,7 @@ export function PlantingObservations({
           <Text accessibilityRole="header" style={styles.when}>
             {formatObservedAt(observation.observedAt)}
           </Text>
-          {observation.measurements.length > 0 ? (
-            <View style={styles.tiles}>
-              {observation.measurements.map((measurement) => {
-                const { name, amount } = measurementParts(measurement);
-                return (
-                  <View
-                    key={measurement.id}
-                    accessible
-                    accessibilityLabel={measurementLabel(measurement)}
-                    style={styles.tile}
-                  >
-                    <Text style={styles.amount}>{amount}</Text>
-                    <Text style={styles.name}>{name}</Text>
-                  </View>
-                );
-              })}
-            </View>
-          ) : null}
+          <MeasurementList measurements={observation.measurements} />
           {observation.notes ? (
             <ExpandableText text={observation.notes} style={styles.notes} />
           ) : null}
@@ -109,18 +94,6 @@ export function PlantingObservations({
 
 const styles = StyleSheet.create({
   when: { color: Palette.forest, fontSize: 15, fontWeight: "600" },
-  // Each measurement as a small tile, the amount large and its name under it, so the numbers read
-  // at a glance and line up from one observation to the next.
-  tiles: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tile: {
-    minWidth: 84,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: Palette.paleGreen,
-  },
-  amount: { color: Palette.forest, fontSize: 17, fontWeight: "700" },
-  name: { color: Palette.secondaryText, fontSize: 12, marginTop: 2 },
   // Notes are the record's own words, so they read as main text, not as a hint.
   notes: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
   empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },

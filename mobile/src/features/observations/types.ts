@@ -25,7 +25,7 @@ export type GrowthObservation = {
   recordedByUserId: string;
   createdAt: string;
   updatedAt: string;
-  // In metric name order.
+  // The common ones first, then the rest by name (see "Growth observations" in docs/api.md).
   measurements: ObservationMeasurement[];
   // Oldest first.
   photos: ObservationPhoto[];

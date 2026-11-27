@@ -365,11 +365,40 @@ describe("PlantingScreen observations", () => {
     await show(planting(), [], [observation()]);
 
     expect(listObservations).toHaveBeenCalledWith("p-1", { cursor: undefined });
-    expect(screen.getByLabelText("Height: 18 cm")).toBeTruthy();
+    expect(screen.getByText("Height")).toBeTruthy();
     expect(screen.getByText("18 cm")).toBeTruthy();
-    expect(screen.getByLabelText("Leaf count: 11")).toBeTruthy();
+    expect(screen.getByText("Leaf count")).toBeTruthy();
+    expect(screen.getByText("11")).toBeTruthy();
     expect(screen.getByText("Healthy growth")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("shows up to three measurements, and folds more behind a button", async () => {
+    const measurements = ["height", "width", "stem width", "leaf count", "fruit count"].map(
+      (metricName, i) => ({ id: `m-${i}`, metricName, value: `${i + 1}`, unit: "cm" }),
+    );
+    await show(planting(), [], [observation({ measurements })]);
+
+    expect(screen.getByText("Stem width")).toBeTruthy();
+    expect(screen.queryByText("Leaf count")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Show all 5 measurements" }));
+
+    expect(screen.getByText("Fruit count")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Show less" }));
+    expect(screen.queryByText("Fruit count")).toBeNull();
+  });
+
+  it("shows three measurements whole", async () => {
+    const measurements = ["height", "width", "stem width"].map((metricName, i) => ({
+      id: `m-${i}`,
+      metricName,
+      value: `${i + 1}`,
+      unit: "cm",
+    }));
+    await show(planting(), [], [observation({ measurements })]);
+
+    expect(screen.getByText("Stem width")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Show all .* measurements$/ })).toBeNull();
   });
 
   it("cuts long notes short, with More to read the rest", async () => {
