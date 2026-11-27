@@ -3,6 +3,8 @@ import { formatPlantedOn } from "@/features/plantings/format";
 import { plantedOnFrom } from "@/features/plantings/planting-form";
 import type { UnitGroup } from "@/features/plantings/units";
 
+import type { GrowthObservation } from "./types";
+
 // The API's limits (see "Growth observations" in docs/api.md).
 export const MAX_NOTES_LENGTH = 2000;
 export const MAX_MEASUREMENTS = 20;
@@ -206,4 +208,66 @@ export function validateObservation(
       })),
     },
   };
+}
+
+// What to send to change an observation (see "Growth observations" in docs/api.md): only what
+// differs. null clears the notes; measurements replaces them all.
+export type ObservationChanges = {
+  observedAt?: string;
+  notes?: string | null;
+  measurements?: MeasurementValues[];
+};
+
+// The form filled in with an observation as it is now, for editing it. Its time is shown to the
+// minute, in the person's time zone, as when it was recorded.
+export function observationFieldsFrom(observation: GrowthObservation): ObservationFields {
+  const observedAt = new Date(observation.observedAt);
+  return {
+    observedOn: toDateText(observedAt),
+    observedTime: toTimeText(observedAt),
+    notes: observation.notes ?? "",
+    measurements: observation.measurements.map((m, index) => ({
+      key: `m${index + 1}`,
+      metricName: m.metricName,
+      value: m.value,
+      unit: m.unit,
+    })),
+  };
+}
+
+function measurementKey(m: MeasurementValues) {
+  return JSON.stringify([m.metricName.trim().toLocaleLowerCase(), m.value, m.unit]);
+}
+
+// What to send to change an observation into what the form now holds. The time counts as changed
+// only if its minute did, since the form shows no seconds. The measurements are sent whole when any
+// differs, ignoring their order. Empty means nothing changed.
+export function observationChangesFrom(current: GrowthObservation, next: ObservationValues) {
+  const changes: ObservationChanges = {};
+  const was = new Date(current.observedAt);
+  const now = new Date(next.observedAt);
+  if (toDateText(was) !== toDateText(now) || toTimeText(was) !== toTimeText(now)) {
+    changes.observedAt = next.observedAt;
+  }
+  if (next.notes !== (current.notes ?? undefined)) changes.notes = next.notes ?? null;
+  const before = JSON.stringify(current.measurements.map(measurementKey).sort());
+  const after = JSON.stringify(next.measurements.map(measurementKey).sort());
+  if (before !== after) changes.measurements = next.measurements;
+  return changes;
+}
+
+// Whether the person may change or delete this observation, by the API's rule: anyone with
+// edit_planting, or whoever recorded it while they can still add observations. The API refuses
+// everyone else anyway.
+export function canChangeObservation(
+  observation: Pick<GrowthObservation, "recordedByUserId">,
+  capabilities: string[],
+  userId: string | undefined,
+) {
+  if (capabilities.includes("edit_planting")) return true;
+  return (
+    userId !== undefined &&
+    observation.recordedByUserId === userId &&
+    capabilities.includes("add_observation")
+  );
 }

@@ -43,6 +43,9 @@ type ObservationFormViewProps = {
   onSubmit: (values: ObservationValues, photos: PickedPhoto[]) => Promise<unknown>;
   onCancel?: () => void;
   initial?: ObservationFields;
+  // Photos the observation already has, when editing one, so it may drop its notes and
+  // measurements and keep just them.
+  existingPhotoCount?: number;
 };
 
 // The form for recording an observation: when, any measurements, notes, and photos. It checks
@@ -54,6 +57,7 @@ export function ObservationFormView({
   onSubmit,
   onCancel,
   initial,
+  existingPhotoCount = 0,
 }: ObservationFormViewProps) {
   const [fields, setFields] = useState<ObservationFields>(() => initial ?? emptyObservation());
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
@@ -102,7 +106,10 @@ export function ObservationFormView({
 
   async function submit() {
     const chosen = canAddPhotos ? photos : [];
-    const checked = validateObservation(fields, { plantedAt, photoCount: chosen.length });
+    const checked = validateObservation(fields, {
+      plantedAt,
+      photoCount: chosen.length + existingPhotoCount,
+    });
     if ("errors" in checked) {
       setErrors(checked.errors);
       return;

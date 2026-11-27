@@ -3,7 +3,9 @@ import {
   gardenBed,
   growthObservation,
   observationMeasurement,
+  photo,
   planting,
+  storedFile,
 } from "../db/schema/index.js";
 import type { Executor } from "./executor.js";
 import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
@@ -44,10 +46,69 @@ export async function insertObservation(executor: Executor, input: NewObservatio
   return { ...created, measurements: saved.sort(byDisplayOrder) };
 }
 
-// An observation, with the garden it is in, since access is decided on the garden.
+// What changing an observation may set. Its measurements are replaced separately.
+export type ObservationChanges = { observedAt?: Date; notes?: string | null };
+
+// Saves the changes and marks the observation as changed now, even when only its measurements
+// changed, so updatedAt always says when it was last edited.
+export async function updateObservation(
+  executor: Executor,
+  observationId: string,
+  changes: ObservationChanges,
+) {
+  const [updated] = await executor
+    .update(growthObservation)
+    .set({ ...changes, updatedAt: new Date() })
+    .where(eq(growthObservation.id, observationId))
+    .returning();
+  return updated;
+}
+
+// Replaces an observation's measurements with these, in their display order.
+export async function replaceMeasurements(
+  executor: Executor,
+  observationId: string,
+  measurements: NewMeasurement[],
+) {
+  await executor
+    .delete(observationMeasurement)
+    .where(eq(observationMeasurement.growthObservationId, observationId));
+  if (measurements.length === 0) return [];
+  const saved = await executor
+    .insert(observationMeasurement)
+    .values(measurements.map((m) => ({ ...m, growthObservationId: observationId })))
+    .returning(measurementColumns);
+  return saved.sort(byDisplayOrder);
+}
+
+// The stored files of an observation's photos, so they can be removed with it.
+export async function listFilesOfObservation(executor: Executor, observationId: string) {
+  return executor
+    .select({ id: storedFile.id, storageObjectKey: storedFile.storageObjectKey })
+    .from(photo)
+    .innerJoin(storedFile, eq(photo.storedFileId, storedFile.id))
+    .where(eq(photo.growthObservationId, observationId));
+}
+
+// Deleting the observation deletes its measurements and photos. Their stored files are the
+// caller's to remove.
+export async function removeObservation(executor: Executor, observationId: string) {
+  const removed = await executor
+    .delete(growthObservation)
+    .where(eq(growthObservation.id, observationId))
+    .returning({ id: growthObservation.id });
+  return removed.length > 0;
+}
+
+// An observation, with the garden it is in, since access is decided on the garden, and its
+// planting's date, which a changed time can't be before.
 export async function findObservationWithGarden(executor: Executor, observationId: string) {
   const [found] = await executor
-    .select({ observation: getTableColumns(growthObservation), gardenId: gardenBed.gardenId })
+    .select({
+      observation: getTableColumns(growthObservation),
+      gardenId: gardenBed.gardenId,
+      plantedAt: planting.plantedAt,
+    })
     .from(growthObservation)
     .innerJoin(planting, eq(growthObservation.plantingId, planting.id))
     .innerJoin(gardenBed, eq(planting.gardenBedId, gardenBed.id))

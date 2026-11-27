@@ -21,6 +21,7 @@ import { useResource } from "@/hooks/use-resource";
 import { canChangeHarvest } from "@/features/harvests/harvest-form";
 import { PlantingHarvests } from "@/features/harvests/planting-harvests";
 import { GrowthStages } from "@/features/milestones/growth-stages";
+import { canChangeObservation } from "@/features/observations/observation-form";
 import { PlantingObservations } from "@/features/observations/planting-observations";
 import { isNotFound, NotFoundScreen } from "@/features/gardens/access-notes";
 
@@ -212,7 +213,12 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
             : undefined
         }
       />
-      <PlantingObservations plantingId={plantingId} canDeletePhoto={canDeletePhoto} />
+      <PlantingObservations
+        plantingId={plantingId}
+        canDeletePhoto={canDeletePhoto}
+        canChange={(observation) => canChangeObservation(observation, shown.capabilities, userId)}
+        onEdit={(observation) => router.push(`/observations/${observation.id}/edit`)}
+      />
 
       <SectionHeader title="Photos" />
       <PlantingPhotos plantingId={plantingId} canAdd={canAddPhotos} canDelete={canDeletePhoto} />

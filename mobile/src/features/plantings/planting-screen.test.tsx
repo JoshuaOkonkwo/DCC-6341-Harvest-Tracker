@@ -505,6 +505,51 @@ describe("PlantingScreen observations", () => {
     expect(screen.getByText("Not available")).toBeTruthy();
   });
 
+  it("lets an editor edit or delete any observation, after a confirmation", async () => {
+    const deleteObservation = jest.mocked(observationsApi.deleteObservation);
+    deleteObservation.mockResolvedValue(undefined);
+    await show(planting({ capabilities: editor }), [], [observation()]);
+    const when = "Apr 14, 2025";
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: new RegExp(`^Edit the observation from ${when}`) }),
+    );
+    expect(mockPush).toHaveBeenCalledWith("/observations/o-1/edit");
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: new RegExp(`^Delete the observation from ${when}`) }),
+    );
+    expect(deleteObservation).not.toHaveBeenCalled();
+    await fireEvent.press(
+      screen.getByRole("button", { name: new RegExp(`^Yes, delete the observation from ${when}`) }),
+    );
+    await act(async () => {});
+
+    expect(deleteObservation).toHaveBeenCalledWith("o-1");
+    expect(screen.getByText("Observation deleted.")).toBeTruthy();
+  });
+
+  it("lets someone change only the observations they recorded", async () => {
+    await show(
+      planting({ capabilities: ["view", "add_observation"] }),
+      [],
+      [
+        observation({ id: "o-mine", recordedByUserId: "u-me" }),
+        observation({ id: "o-theirs", observedAt: "2025-04-15T09:30:00.000Z" }),
+      ],
+    );
+
+    expect(screen.getAllByRole("button", { name: /^Edit the observation/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Delete the observation/ })).toHaveLength(1);
+  });
+
+  it("offers no changes to someone who can only view", async () => {
+    await show(planting(), [], [observation()]);
+
+    expect(screen.queryByRole("button", { name: /^Edit the observation/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Delete the observation/ })).toBeNull();
+  });
+
   it("lets someone with add_observation add one", async () => {
     await show(planting({ capabilities: ["view", "add_observation"] }));
 

@@ -523,6 +523,8 @@ An observation is one time-stamped look at a planting: notes, measurements, phot
 | `POST /api/v1/plantings/:plantingId/observations` | Records an observation with its measurements and photos together (`201`), with the caller as `recordedByUserId` | `add_observation`, and `upload_photo` to include photos |
 | `GET /api/v1/plantings/:plantingId/observations` | Lists the planting's observations, most recently observed first | `view` |
 | `GET /api/v1/observations/:observationId` | One observation | `view` |
+| `PATCH /api/v1/observations/:observationId` | Changes an observation's time, notes, or measurements | `edit_planting`, or having recorded it while holding `add_observation` |
+| `DELETE /api/v1/observations/:observationId` | Deletes an observation, its measurements, its photos, and their files (`204`) | The same |
 
 Record one with a body like this (unknown fields are rejected):
 
@@ -562,6 +564,8 @@ Rules these endpoints enforce:
 - A planting's date is a calendar day, stored at noon UTC, so "before the planting's date" means before that day began in the earliest time zone (UTC+14). An observation from the morning of the planting day is accepted.
 - Photos follow the same rules as planting photos: only the person who started an upload can attach it, and only on the planting it was started for (anyone else gets `404`); a file that hasn't arrived, or is already attached, gets `409`; a file that doesn't match its declared size or type gets `400` and is removed.
 - The observation, its measurements and its photos are saved together or not at all.
+- Changing one takes any of `observedAt`, `notes`, and `measurements`, with at least one; unknown fields, including `photos`, are rejected. Each follows the same rules as when recording. `notes: null` (or empty text) clears them, and `measurements` replaces them all, so `[]` removes them. The observation must still hold notes, a measurement, or a photo afterwards, or it's `400` "Add notes, a measurement, or a photo" and nothing changes. Photos aren't added to an observation already recorded; each is deleted through `DELETE /photos/:photoId`. `recordedByUserId` stays whoever recorded it. The answer is the observation, the same shape as above.
+- There is no capability of its own for changing or deleting an observation. It follows the rule for harvests and photos: anyone with `edit_planting` can fix any observation, and whoever recorded one can fix their own while they can still add observations. Anyone else who can see it gets `403`.
 - An observation's photos don't appear in `GET /plantings/:plantingId/photos`. `DELETE /photos/:photoId` deletes them, with the same rule as planting photos. Deleting the planting, bed or garden removes their files.
 
 Other responses: `400` for an invalid body, query, cursor, or id, with a message naming each invalid field (for example `measurements.0.value`), and `401` for a missing or invalid access token.

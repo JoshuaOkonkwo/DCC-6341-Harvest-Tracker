@@ -1010,3 +1010,160 @@ describe("observations after someone is removed from the organization", () => {
     expect(kept.body.recordedByUserId).toBe(people.contributor);
   });
 });
+
+async function changeAs(userId: string, observationId: string, body: object) {
+  return request(app)
+    .patch(`/api/v1/observations/${observationId}`)
+    .set("Authorization", `Bearer ${await tokenFor(userId)}`)
+    .send(body);
+}
+
+async function deleteAs(userId: string, observationId: string) {
+  return request(app)
+    .delete(`/api/v1/observations/${observationId}`)
+    .set("Authorization", `Bearer ${await tokenFor(userId)}`);
+}
+
+describe("changing an observation", () => {
+  it("changes only the fields sent, replaces the measurements, and keeps who recorded it", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const recorded = await recordAs(ownerId, tomato.id);
+
+    const res = await changeAs(ownerId, recorded.body.id, {
+      notes: "Fixed a typo",
+      measurements: [{ metricName: "width", value: "4", unit: "cm" }],
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      id: recorded.body.id,
+      observedAt: OBSERVED_AT,
+      notes: "Fixed a typo",
+      recordedByUserId: ownerId,
+      measurements: [{ metricName: "width", value: "4", unit: "cm" }],
+    });
+    expect(await measurementsOf(recorded.body.id)).toHaveLength(1);
+    expect(new Date(res.body.updatedAt).getTime()).toBeGreaterThan(
+      new Date(recorded.body.updatedAt).getTime(),
+    );
+  });
+
+  it("changes the time, within the same limits as recording", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const recorded = await recordAs(ownerId, tomato.id);
+
+    const moved = await changeAs(ownerId, recorded.body.id, {
+      observedAt: "2026-04-20T08:00:00.000Z",
+    });
+    const future = await changeAs(ownerId, recorded.body.id, {
+      observedAt: "2999-01-01T00:00:00.000Z",
+    });
+    const early = await changeAs(ownerId, recorded.body.id, {
+      observedAt: "2026-03-01T00:00:00.000Z",
+    });
+
+    expect(moved.status).toBe(200);
+    expect(moved.body.observedAt).toBe("2026-04-20T08:00:00.000Z");
+    expect(future.status).toBe(400);
+    expect(early.status).toBe(400);
+    expect(early.body.error).toContain("Can't be before the planting date");
+  });
+
+  it("refuses to leave an observation with nothing in it, and changes nothing", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const recorded = await recordAs(ownerId, tomato.id);
+
+    const res = await changeAs(ownerId, recorded.body.id, { notes: null, measurements: [] });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain("Add notes, a measurement, or a photo");
+    expect(await measurementsOf(recorded.body.id)).toHaveLength(2);
+    const [row] = await observationsOf(tomato.id);
+    expect(row?.notes).toBe("Healthy growth");
+  });
+
+  it("lets an observation with a photo drop its notes and measurements", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const storedFileId = await uploadPhoto(ownerId, tomato.id);
+    const recorded = await recordAs(ownerId, tomato.id, { ...VALID, photos: [{ storedFileId }] });
+
+    const res = await changeAs(ownerId, recorded.body.id, { notes: null, measurements: [] });
+
+    expect(res.status).toBe(200);
+    expect(res.body.photos).toHaveLength(1);
+  });
+
+  it.each([["manager"], ["contributor"]] as const)(
+    "lets the organization's %s change anyone's, since they can edit plantings",
+    async (person) => {
+      const people = await organizationSetup();
+      const recorded = await recordAs(people.observer, people.planting.id);
+
+      const res = await changeAs(people[person], recorded.body.id, { notes: "Checked" });
+
+      expect(res.status).toBe(200);
+      expect(res.body.recordedByUserId).toBe(people.observer);
+    },
+  );
+
+  it("lets someone who can only add observations change their own, and no one else's", async () => {
+    const people = await organizationSetup();
+    const theirs = await recordAs(people.observer, people.planting.id);
+    const others = await recordAs(people.manager, people.planting.id);
+
+    const own = await changeAs(people.observer, theirs.body.id, { notes: "Mine" });
+    const notOwn = await changeAs(people.observer, others.body.id, { notes: "Not mine" });
+
+    expect(own.status).toBe(200);
+    expect(notOwn.status).toBe(403);
+  });
+
+  it.each([
+    ["viewer", 403],
+    ["noAccess", 404],
+    ["outsider", 404],
+  ] as const)("refuses the organization's %s with %i", async (person, status) => {
+    const people = await organizationSetup();
+    const recorded = await recordAs(people.manager, people.planting.id);
+
+    const res = await changeAs(people[person], recorded.body.id, { notes: "Nope" });
+
+    expect(res.status).toBe(status);
+  });
+
+  it("is a 404 for an observation that doesn't exist", async () => {
+    const { ownerId } = await personalSetup();
+
+    const res = await changeAs(ownerId, MISSING_ID, { notes: "Nope" });
+
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("deleting an observation", () => {
+  it("removes it with its measurements, photos, and their files", async () => {
+    const { ownerId, planting: tomato } = await personalSetup();
+    const storedFileId = await uploadPhoto(ownerId, tomato.id);
+    const recorded = await recordAs(ownerId, tomato.id, { ...VALID, photos: [{ storedFileId }] });
+
+    const res = await deleteAs(ownerId, recorded.body.id);
+
+    expect(res.status).toBe(204);
+    expect(await observationsOf(tomato.id)).toEqual([]);
+    expect(await measurementsOf(recorded.body.id)).toEqual([]);
+    expect(await photosOf(recorded.body.id)).toEqual([]);
+    expect(await fileExists(storedFileId)).toBe(false);
+  });
+
+  it("follows the same rule as changing one", async () => {
+    const people = await organizationSetup();
+    const theirs = await recordAs(people.observer, people.planting.id);
+    const others = await recordAs(people.manager, people.planting.id);
+
+    expect((await deleteAs(people.viewer, theirs.body.id)).status).toBe(403);
+    expect((await deleteAs(people.outsider, theirs.body.id)).status).toBe(404);
+    expect((await deleteAs(people.observer, others.body.id)).status).toBe(403);
+    expect((await deleteAs(people.observer, theirs.body.id)).status).toBe(204);
+    expect((await deleteAs(people.contributor, others.body.id)).status).toBe(204);
+  });
+});

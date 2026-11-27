@@ -2,13 +2,17 @@ import { Router } from "express";
 import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
 import { pageOf, parseBody, parseId, parsePage } from "../lib/requestInput.js";
+import { requireSomeField } from "../lib/validation.js";
 import {
   createObservation,
+  deleteObservation,
   getObservation,
   listObservations,
+  updateObservationDetails,
 } from "../services/growthObservationService.js";
 
-// A planting's growth observations, recorded and listed through the planting, and read by id.
+// A planting's growth observations, recorded and listed through the planting, and read, changed,
+// and deleted by id.
 // Mounted at /api/v1.
 
 // The most measurements and photos one observation can hold.
@@ -48,6 +52,22 @@ const photo = z.strictObject({
   caption: z.string().trim().min(1).max(500).optional(),
 });
 
+// One value per metric, so a chart of that metric has one point for this observation.
+function requireOneValuePerMetric(measurements: { metricName: string }[], ctx: z.RefinementCtx) {
+  const seen = new Set<string>();
+  measurements.forEach((m, index) => {
+    const key = m.metricName.toLowerCase();
+    if (seen.has(key)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Each metric can be recorded once per observation",
+        path: ["measurements", index, "metricName"],
+      });
+    }
+    seen.add(key);
+  });
+}
+
 const createObservationBody = z
   .strictObject({
     // A date-time with a time zone, such as "2026-04-14T09:30:00.000Z".
@@ -74,20 +94,22 @@ const createObservationBody = z
       }
       files.add(p.storedFileId);
     });
-    // One value per metric, so a chart of that metric has one point for this observation.
-    const seen = new Set<string>();
-    body.measurements.forEach((m, index) => {
-      const key = m.metricName.toLowerCase();
-      if (seen.has(key)) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Each metric can be recorded once per observation",
-          path: ["measurements", index, "metricName"],
-        });
-      }
-      seen.add(key);
-    });
+    requireOneValuePerMetric(body.measurements, ctx);
   });
+
+// Every field is optional, but at least one must be sent. null (or empty text) clears the notes.
+// measurements replaces them all, so an empty list removes them. Photos aren't changed here: each is
+// deleted through DELETE /photos/:photoId. The service checks the observation still holds
+// something.
+const updateObservationBody = requireSomeField(
+  z.strictObject({
+    observedAt: z.iso.datetime({ offset: true }).optional(),
+    notes: notes.nullable().optional(),
+    measurements: z.array(measurement).max(MAX_MEASUREMENTS).optional(),
+  }),
+).superRefine((body, ctx) => {
+  if (body.measurements) requireOneValuePerMetric(body.measurements, ctx);
+});
 
 const router = Router();
 
@@ -108,6 +130,19 @@ router.post("/plantings/:plantingId/observations", async (req, res) => {
 router.get("/observations/:observationId", async (req, res) => {
   const userId = getAuthenticatedUserId(req);
   res.json(await getObservation(userId, parseId(req.params.observationId, "observation id")));
+});
+
+router.patch("/observations/:observationId", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const observationId = parseId(req.params.observationId, "observation id");
+  const body = parseBody(updateObservationBody, req.body, "Invalid observation details");
+  res.json(await updateObservationDetails(userId, observationId, body));
+});
+
+router.delete("/observations/:observationId", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  await deleteObservation(userId, parseId(req.params.observationId, "observation id"));
+  res.status(204).end();
 });
 
 export default router;

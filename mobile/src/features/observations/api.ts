@@ -1,6 +1,6 @@
 import { apiRequest, type Page } from "@/lib/api";
 
-import type { ObservationValues } from "./observation-form";
+import type { ObservationChanges, ObservationValues } from "./observation-form";
 import type { GrowthObservation } from "./types";
 
 // Most recently observed first.
@@ -29,4 +29,21 @@ export function createObservation(
         : {}),
     },
   });
+}
+
+export function getObservation(observationId: string) {
+  return apiRequest<GrowthObservation>(`/observations/${observationId}`);
+}
+
+// Sends only what changed (see observationChangesFrom). null clears the notes.
+export function updateObservation(observationId: string, changes: ObservationChanges) {
+  return apiRequest<GrowthObservation>(`/observations/${observationId}`, {
+    method: "PATCH",
+    body: changes,
+  });
+}
+
+// Deletes the observation, its measurements, and its photos.
+export function deleteObservation(observationId: string) {
+  return apiRequest<void>(`/observations/${observationId}`, { method: "DELETE" });
 }
