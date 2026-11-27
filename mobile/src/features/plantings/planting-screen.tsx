@@ -27,7 +27,7 @@ import { isNotFound, NotFoundScreen } from "@/features/gardens/access-notes";
 import { AddPhoto } from "./add-photo";
 import { deletePlanting, getPlanting, updatePlanting } from "./api";
 import { cropCategoryLabel, plantingMethodLabel } from "./crop-types";
-import { formatPlantedOn, plantingTitle, quantityLabel } from "./format";
+import { cellName, formatPlantedOn, plantingTitle, quantityLabel } from "./format";
 import { PlantingPhotos } from "./planting-photos";
 
 // One planting, for everyone who can see it: what was planted, when and how much, its notes, its
@@ -104,7 +104,7 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
           <Fact label="Crop type" value={cropCategoryLabel(shown.cropCategory)} />
           <Fact label="Started from" value={plantingMethodLabel(shown.plantingMethod)} />
           <Fact label="Quantity" value={quantityLabel(shown)} />
-          <Fact label="Spot" value={`Row ${shown.gridRow}, column ${shown.gridColumn}`} />
+          <Fact label="Spot" value={cellName(shown.gridRow, shown.gridColumn)} />
           <Fact label="Status" value={shown.status === "completed" ? "Finished" : "Growing"} />
         </FactList>
         {shown.notes ? <Text style={styles.notes}>{shown.notes}</Text> : null}

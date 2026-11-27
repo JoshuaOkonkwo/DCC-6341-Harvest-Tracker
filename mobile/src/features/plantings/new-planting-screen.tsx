@@ -9,6 +9,7 @@ import { Palette } from "@/constants/palette";
 import { bedFlashKey, leaveFlash } from "@/hooks/use-flash";
 
 import { createPlanting, uploadPlantingPhoto } from "./api";
+import { cellName } from "./format";
 import type { PickedPhoto } from "./photo-picker";
 import type { PlantingValues } from "./planting-form";
 import { PlantingFormView } from "./planting-form-view";
@@ -73,10 +74,9 @@ export function NewPlantingScreen({
   return (
     <Screen>
       <Card>
-        <Text style={styles.note}>{`This planting will go in row ${row}, column ${column}.`}</Text>
         <PlantingFormView
           gardenBedId={gardenBedId}
-          submitLabel="Add planting"
+          submitLabel={`Add planting to ${cellName(row, column)}`}
           onSubmit={create}
           onCancel={leave}
         />

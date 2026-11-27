@@ -295,7 +295,7 @@ describe("PlantingScreen: where it is and finishing it", () => {
   it("says which spot it's in and that it's growing", async () => {
     await show(planting({ gridRow: 2, gridColumn: 3 }));
 
-    expect(screen.getByText("Row 2, column 3")).toBeTruthy();
+    expect(screen.getByText("B3")).toBeTruthy();
     expect(screen.getByText("Growing")).toBeTruthy();
   });
 

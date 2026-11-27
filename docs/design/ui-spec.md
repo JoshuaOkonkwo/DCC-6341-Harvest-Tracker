@@ -141,9 +141,10 @@ A class picks one card colour: green `#3F7B59`, teal `#2C6B6E`, blue `#365D8C`, 
 
 A bed shows its unfinished plantings on a grid of up to 13 by 13 cells (`features/plantings/planting-grid.tsx`), or as a list.
 
+- **Spot names:** a cell is named like a well in a seed tray, a row letter then a column number, so row 2, column 3 is "B3" (`cellName` in `features/plantings/format.ts`). Letters run down the grid's left side and numbers along its top, in 11 px semibold `#91A198`, hidden from screen readers since each cell's label names its spot. The planting list shows the name as a small tag at the end of each card's heading (`#6A7D72` on `#EDF6EC`, `#DDE8DF` border, 6 px radius), and the planting page shows it as its Spot.
 - **Cells:** square, 4 px apart, 10 px radius. A cell is never smaller than 44 px (the touch target), so a grid too wide for the screen scrolls sideways instead of shrinking, with a "Scroll sideways" hint.
-- **A planting:** a white card with a 1.5 px `#3F7B59` border and a soft shadow, and its crop in bold dark green, up to two lines. A screen reader hears "Open Tomato, row 2, column 3".
-- **An empty cell:** no fill and a dashed `#BFD3C3` outline. Where the person can add plantings it shows a green "+" and is pressable ("Add planting at row 2, column 3"); otherwise its outline is `#DDE8DF` and it is plain.
+- **A planting:** a white card with a 1.5 px `#3F7B59` border and a soft shadow, and its crop in bold dark green, up to two lines. A screen reader hears "Open Tomato, B3".
+- **An empty cell:** no fill and a dashed `#BFD3C3` outline. Where the person can add plantings it shows a green "+" and is pressable ("Add planting at B3"); otherwise its outline is `#DDE8DF` and it is plain.
 - **Arranging** (`features/plantings/arrange-grid.tsx`): plantings wiggle gently, not under Reduce Motion. A chosen planting gets a 3 px `#28533B` border, and the cell a drag is over gets a `#DCEEDB` fill. Each planting has a round red × badge on its corner to delete it.
 - Position is never shown by colour alone: every cell has a text label for screen readers, and a planting's crop is on the cell.
 

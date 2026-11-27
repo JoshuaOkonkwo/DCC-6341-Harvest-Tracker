@@ -13,8 +13,8 @@ import Animated, {
 
 import { Palette } from "@/constants/palette";
 
-import { plantingTitle } from "./format";
-import { cellStyles, GRID_GAP, screenCellSize } from "./planting-grid";
+import { cellName, plantingTitle } from "./format";
+import { cellStyles, ColumnLabels, GRID_GAP, RowLabel, screenCellSize } from "./planting-grid";
 import type { Planting } from "./types";
 
 // How long a finger rests on a planting before it can be dragged, so a quick swipe still scrolls.
@@ -84,12 +84,14 @@ export function ArrangeGrid({
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator>
       <View style={styles.grid}>
+        <ColumnLabels columns={columns} size={size} />
         {Array.from({ length: rows }, (_, rowIndex) => (
           // The dragged planting's row is raised, so the planting passes over the rows after it.
           <View
             key={rowIndex}
             style={[cellStyles.row, dragRow === rowIndex + 1 && styles.raisedRow]}
           >
+            <RowLabel row={rowIndex + 1} size={size} />
             {Array.from({ length: columns }, (_, columnIndex) => {
               const cell = { row: rowIndex + 1, column: columnIndex + 1 };
               const placed = byCell.get(`${cell.row}-${cell.column}`);
@@ -132,8 +134,8 @@ export function ArrangeGrid({
                   accessibilityRole="button"
                   accessibilityLabel={
                     selected
-                      ? `Move ${plantingTitle(selected)} to row ${cell.row}, column ${cell.column}`
-                      : `Row ${cell.row}, column ${cell.column}, empty`
+                      ? `Move ${plantingTitle(selected)} to ${cellName(cell.row, cell.column)}`
+                      : `${cellName(cell.row, cell.column)}, empty`
                   }
                   disabled={!selected}
                   onPress={() => selected && place(selected.id, cell)}
@@ -240,7 +242,7 @@ function ArrangeCell({
       <Animated.View style={[box, moving, dragging && styles.lifted]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${title}, row ${cell.row}, column ${cell.column}${selected ? ", chosen" : ""}`}
+          accessibilityLabel={`${title}, ${cellName(cell.row, cell.column)}${selected ? ", chosen" : ""}`}
           accessibilityHint="Choose it, then choose where it should go."
           accessibilityState={{ selected }}
           onPress={onTap}
