@@ -169,7 +169,6 @@ export function ObservationFormView({
                     unitLabel={`${called} unit`}
                     quantity={row.value}
                     onQuantityChange={(value) => changeRow(row.key, { value })}
-                    quantityPlaceholder="0"
                     maxQuantityLength={MAX_VALUE_LENGTH}
                     unit={row.unit}
                     onUnitChange={(unit) => changeRow(row.key, { unit })}
@@ -224,7 +223,6 @@ export function ObservationFormView({
         label="Notes"
         optional
         multiline
-        placeholder="e.g. First flowers opened"
         maxLength={MAX_NOTES_LENGTH}
         value={fields.notes}
         onChangeText={(notes) => setFields((current) => ({ ...current, notes }))}

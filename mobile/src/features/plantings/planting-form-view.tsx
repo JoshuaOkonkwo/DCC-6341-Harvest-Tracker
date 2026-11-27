@@ -118,7 +118,6 @@ export function PlantingFormView({
         gardenBedId={gardenBedId}
         quantity={fields.initialQuantity}
         onQuantityChange={fieldProps("initialQuantity").onChangeText}
-        quantityPlaceholder="e.g. 30"
         maxQuantityLength={MAX_QUANTITY_LENGTH}
         quantityError={errors.initialQuantity}
         unit={fields.initialQuantityUnit}

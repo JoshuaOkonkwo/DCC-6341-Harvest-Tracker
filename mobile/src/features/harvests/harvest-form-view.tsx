@@ -85,7 +85,6 @@ export function HarvestFormView({
         groups={HARVEST_UNIT_GROUPS}
         quantity={fields.yieldQuantity}
         onQuantityChange={set("yieldQuantity")}
-        quantityPlaceholder="e.g. 3"
         maxQuantityLength={MAX_QUANTITY_LENGTH}
         quantityError={errors.yieldQuantity}
         unit={fields.yieldUnit}
@@ -97,7 +96,6 @@ export function HarvestFormView({
         <TextField
           label="Where it went"
           optional
-          placeholder="e.g. Cafeteria"
           maxLength={MAX_DESTINATION_LENGTH}
           value={fields.destination}
           onChangeText={set("destination")}
@@ -124,7 +122,6 @@ export function HarvestFormView({
         label="Notes"
         optional
         multiline
-        placeholder="e.g. First ripe tomatoes"
         maxLength={MAX_NOTES_LENGTH}
         value={fields.notes}
         onChangeText={set("notes")}

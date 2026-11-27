@@ -23,7 +23,6 @@ export function CropField({ value, onChangeText, error, maxLength, onNext }: Cro
     <View style={styles.field}>
       <TextField
         label="Crop"
-        placeholder="e.g. Tomato"
         autoCapitalize="sentences"
         maxLength={maxLength}
         value={value}
