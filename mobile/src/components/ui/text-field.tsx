@@ -24,7 +24,9 @@ type TextFieldProps = Pick<
   error?: string;
   // "garden" for garden data, "account" for sign-up and log-in. See ui-spec.md, section 5.
   size?: "garden" | "account";
-  // The most characters allowed. Shows a count next to the label, and stops typing at the limit.
+  // The most characters allowed. Typing stops at the limit. A multiline field also shows a count
+  // next to the label, since notes and descriptions can get long; a single-line one's limit is far
+  // more than it needs, so a count would only be noise.
   maxLength?: number;
   // Moves on to the next field, usually by focusing it. Given, the keyboard's Return key says Next
   // and calls it; otherwise a single-line field's says Done and closes the keyboard. Number pads on
@@ -39,7 +41,8 @@ export type TextFieldInput = ComponentRef<typeof TextInput>;
 
 // Text field from ui-spec.md, section 5: the label sits outside the field, optional fields are
 // marked, and an error is shown in words next to an invalid-state field. A secureTextEntry field
-// gets a button to show or hide what was typed. A field with maxLength counts its characters.
+// gets a button to show or hide what was typed. A multiline field with maxLength counts its
+// characters.
 export function TextField({
   label,
   optional,
@@ -58,13 +61,14 @@ export function TextField({
   const over = maxLength !== undefined && length > maxLength;
   // Return makes a new line in a multiline field, so only single-line fields move on with it.
   const singleLine = !input.multiline;
+  const counted = maxLength !== undefined && !singleLine;
 
   return (
     <View style={styles.field}>
       <View style={styles.labelRow}>
         <Text style={styles.label}>{label}</Text>
         {optional ? <Text style={styles.optional}>Optional</Text> : null}
-        {maxLength !== undefined ? (
+        {counted ? (
           <Text
             accessibilityLabel={`${length} of ${maxLength} characters`}
             style={[styles.count, over && styles.countOver]}
