@@ -52,7 +52,8 @@ Expected route groups:
 - `/dashboard` — the authenticated user's dashboard summary
 - `/organizations` — organizations, and their members and invites
 - `/organization-members` and `/organization-invites` — one membership or invite by id
-- `/classrooms` and `/classroom-members` — classes, their members and gardens, and later their activities and submissions
+- `/classrooms` and `/classroom-members` — classes, their members, gardens, and activities
+- `/activities` — one classroom activity by id, and who has submitted it
 - `/gardens` and `/garden-beds` — gardens, beds, plantings, observations, milestones, harvests, and who can access a garden
 - `/plantings`, `/photos`, `/observations`, `/milestones`, and `/harvests` — one planting, photo, observation, milestone, or harvest by id, and a planting's photos, observations, milestones, and harvests
 - `/files` — signed file transfers
@@ -827,7 +828,7 @@ Who can do what:
 | `GET /api/v1/classrooms/:classroomId/invites` | The class's codes, newest first, in pages, including revoked and expired ones: `{ id, classroomId, token, expiresAt, maxUses, useCount, revokedAt, createdByUserId, createdAt }` | Its educators, Managers |
 | `DELETE /api/v1/classrooms/:classroomId/invites/:inviteId` | Revokes one of the class's codes (`204`). Any other invite is `404` | Its educators, Managers |
 
-A class looks like this. `myRole` is the caller's place in it (`educator`, `student`, or `null`), and `actions` lists what the caller may do (`edit`, `archive`, `delete`, `view_students`, `manage_students`, `manage_educators`, `manage_gardens`). The list endpoint returns the same, without `actions`.
+A class looks like this. `myRole` is the caller's place in it (`educator`, `student`, or `null`), and `actions` lists what the caller may do (`edit`, `archive`, `delete`, `view_students`, `manage_students`, `manage_educators`, `manage_gardens`, `manage_activities`). The list endpoint returns the same, without `actions`.
 
 ```json
 {
@@ -863,6 +864,122 @@ Rules these endpoints enforce:
 - Removing someone from the organization, or their leaving, takes them out of all its classes. Coming back doesn't put them back.
 - Students don't see archived classes. Archiving keeps a class's members and gardens.
 - Members can also join a class themselves with a code from its educators. Codes are redeemed like an organization's; see [Joining with an invite](#joining-with-an-invite).
+
+### Classroom activities
+
+Work a class's educators set its students, such as "Measure the tomatoes in Bed A by Friday". An activity goes to **every student in the class**, including students who join later; there's no choosing students one by one. It can be about one of the class's gardens, or one bed or planting in one, and lists the evidence a student must submit. Every endpoint requires authentication.
+
+Who can do what:
+
+- **The class's educators and Managers** (the class's `manage_activities` action, which goes with `edit`) create, change, publish, close, archive, and delete activities, see drafts and archived ones, and see who has submitted. An educator acts as one only while their role has `teach_classes`, as for the class itself.
+- **Everyone else who can see the class** (its students while it's active, and other teachers) sees its `published` and `closed` activities, and nothing else. A draft or archived activity is `404` "Activity not found." for them, the same as one that doesn't exist.
+- Anyone who can't see the class gets `404` "Activity not found." (or "Classroom not found." on the class's own routes).
+
+| Endpoint | What it does | Who |
+| --- | --- | --- |
+| `POST /api/v1/classrooms/:classroomId/activities` | Creates an activity (`201`), as a draft unless `status` is `published`. `409` in an archived class | Its educators, Managers |
+| `GET /api/v1/classrooms/:classroomId/activities?scope=` | Lists activities, soonest due first, in pages. `current` (the default): drafts, published, and closed for educators and Managers; published and closed for everyone else. `archived`: archived ones | `current`: anyone who can see the class. `archived`: its educators and Managers, otherwise `403` |
+| `GET /api/v1/activities/:activityId` | One activity, with `actions` | As above |
+| `PATCH /api/v1/activities/:activityId` | Changes any of `title`, `instructions`, `dueAt`, `link`, `requirements`, `status`. At least one | Its educators, Managers |
+| `DELETE /api/v1/activities/:activityId` | Deletes a draft and its requirements (`204`). Anything else is `409`: archive it instead | Its educators, Managers |
+| `GET /api/v1/activities/:activityId/participation` | Who has submitted (below). `Cache-Control: no-store` | Its educators, Managers; `403` for students and other teachers |
+
+Create one with a body like this (unknown fields are rejected):
+
+```json
+{
+  "title": "Measure the tomatoes",
+  "instructions": "Measure the height of each plant from the soil.",
+  "dueAt": "2026-12-04T15:00:00.000Z",
+  "link": { "kind": "bed", "id": "…" },
+  "requirements": [
+    { "requirementType": "measurement", "metricName": "height", "expectedUnit": "cm", "minimumCount": 3 },
+    { "requirementType": "photo", "minimumCount": 1, "instructions": "One from above" }
+  ],
+  "status": "draft"
+}
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `title` | yes | 1 to 100 characters, whitespace trimmed |
+| `instructions` | yes | 1 to 4000 characters, whitespace trimmed |
+| `dueAt` | yes | An ISO 8601 date-time with a time zone offset. Can't have passed when it's set (5 minutes are allowed for a phone's clock) |
+| `link` | no | `{ "kind": "garden" \| "bed" \| "planting", "id" }`, or `null` for none. It must be one of the class's gardens, or a bed or planting in one, that the caller can view; otherwise `404` "That bed isn't in one of this class's gardens." (and the same for a garden or planting), whether or not it exists |
+| `requirements` | no | Up to 10, kept in order. Defaults to none. `PATCH` replaces the whole list |
+| `requirements[].requirementType` | yes | `observation`, `measurement`, or `photo` |
+| `requirements[].metricName` | for a measurement | 1 to 100 characters: what is measured. Only on a measurement |
+| `requirements[].expectedUnit` | no | 1 to 50 characters. Only on a measurement; without it any unit counts |
+| `requirements[].minimumCount` | no | Whole number from 1 to 50. Defaults to 1. How many observations, photos, or measurements of the metric a student must include (see [data-model.md](data-model.md#22-activity-requirement)) |
+| `requirements[].instructions` | no | 1 to 500 characters, a note for students |
+| `status` | no | `draft` (the default) or `published` on create |
+
+An activity has at most one requirement of each kind, and one measurement per metric (ignoring case); a repeat is `400`, naming it ("requirements.1: There is already a photo requirement").
+
+**Statuses.** `draft` → `published` → `closed` ↔ `published` (reopen), and `published` or `closed` → `archived` → `closed` (brought back). Any other move is `409` ("A draft activity can't be made closed."). Students see `published` and `closed` ones; `closed` means no new work. Archiving hides it from students and keeps everything.
+
+- Publishing a draft needs at least one requirement and a due date that hasn't passed, otherwise `409`. `publishedAt` is set the first time and kept after.
+- Reopening a closed activity is allowed after its due date, since late work is accepted.
+- Once any student has started a submission, `requirements` and `link` can't change (`409`), so work already begun is never judged against different rules. The title, instructions, and due date still can. Educators and Managers get `hasSubmissions` to know.
+- An archived activity must be brought back before anything else changes (`409`).
+- While the class is archived, its activities can't be created or changed (`409`), but can still be read.
+- Deleting the linked garden, bed, or planting keeps the activity and drops the link. Taking a garden off the class keeps links to it.
+
+An activity looks like this. `link` names what it's about, with the garden it's in, and `canView` says whether the caller can open it, since a class gives nobody access to its gardens. `actions` lists what the caller may do: `edit`, `publish`, `close`, `reopen`, `archive`, `unarchive`, `delete`, `view_participation` (empty for students). The list returns the same without `actions` and `hasSubmissions`.
+
+```json
+{
+  "id": "…",
+  "classroomId": "…",
+  "title": "Measure the tomatoes",
+  "instructions": "Measure the height of each plant from the soil.",
+  "dueAt": "2026-12-04T15:00:00.000Z",
+  "status": "published",
+  "publishedAt": "2026-11-28T10:00:00.000Z",
+  "createdByUserId": "…",
+  "createdAt": "…",
+  "updatedAt": "…",
+  "link": {
+    "kind": "bed",
+    "gardenId": "…",
+    "gardenName": "School garden",
+    "gardenBedId": "…",
+    "bedName": "Bed A",
+    "plantingId": null,
+    "cropName": null,
+    "variety": null,
+    "canView": true
+  },
+  "requirements": [
+    { "id": "…", "requirementType": "measurement", "metricName": "height", "expectedUnit": "cm", "minimumCount": 3, "instructions": null }
+  ],
+  "actions": ["view_participation", "edit", "close", "archive"],
+  "hasSubmissions": false
+}
+```
+
+#### Participation
+
+`GET /activities/:activityId/participation` answers like this, for a published, closed, or archived activity (`409` for a draft):
+
+```json
+{
+  "activityId": "…",
+  "dueAt": "2026-12-04T15:00:00.000Z",
+  "counts": { "students": 2, "submitted": 1, "late": 0, "missing": 0, "pending": 1 },
+  "students": [
+    { "userId": "…", "firstName": "Stu", "lastName": "Adams", "status": "submitted", "submissionId": "…", "version": 1, "submittedAt": "…" },
+    { "userId": "…", "firstName": "Sam", "lastName": "Baker", "status": "pending", "submissionId": null, "version": null, "submittedAt": null }
+  ]
+}
+```
+
+- `students` is the class's current students (an active organization membership and a `student` place in the class), by last then first name. Someone who left the class or the organization drops out, and someone who joins appears, so only the selected class's students and work ever show.
+- Each status comes from the student's latest submitted version, not stored: `submitted` on or before `dueAt`, `late` after it, and with none, `missing` once `dueAt` has passed or `pending` before. Drafts and withdrawn versions don't count, so withdrawing the latest falls back to the one before.
+- It's worked out on every request, so it follows new and changed submissions at once.
+- Submitting work comes with Feature 8 Story 5; until then nothing creates submissions through the API.
+
+Other responses: `400` for an invalid body, query, cursor, or id (the message names each invalid field), and `401` for a missing or invalid access token.
 
 ## Authentication and authorization
 

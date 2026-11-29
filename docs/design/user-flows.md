@@ -194,6 +194,17 @@ Organization → Classes
 ├── Join a class with a code (under My classes) → Join with code → confirm → class page
 ├── + New (Managers) → name, section?, description?, card colour → class created → class page
 └── Class → class page (header in the class's colour: name, section, description, educators)
+    ├── Activities → list, soonest due first (students: open and closed ones)
+    │   ├── + New (educators, Managers) → title, instructions, due date and time, garden/bed/planting?,
+    │   │   requirements (observations, measurements of a metric, photos, each "at least N")
+    │   │   → Publish, or Save as draft → activity page
+    │   ├── Show Current | Archived (educators, Managers)
+    │   └── Activity → instructions, due date, where, what to submit
+    │       ├── Edit (educators, Managers) → only what changed is saved, "Changes saved."
+    │       ├── Publish | Close to new work | Reopen | Archive → confirm | Bring back
+    │       ├── Delete draft → confirm → back to the list
+    │       └── Students (educators, Managers): counts, then each student as Submitted, Late,
+    │           Missing, or Not yet submitted
     ├── Gardens → open a garden
     │   ├── "N students can't record here" → Change who can access it (Managers) → garden access
     │   ├── Add gardens (Managers) → tick gardens → added
@@ -212,7 +223,9 @@ Organization → Classes
 - Students see only their own active classes. Teachers who don't teach a class can open it and see its details, educators, and gardens, but not its students.
 - A garden on a class gives its students no access. When some can't record observations there, the class's educators and Managers are told, and Managers can go straight to the garden's access page.
 - A class code only works for members of the class's organization. Someone outside it is told to join the organization first; an archived class's codes say so, and work again once it's brought back.
-- Later stories add rows to the class page (activities, files), not tabs.
+- Later stories add rows to the class page (such as files), not tabs.
+- An activity goes to every student in the class; there's no choosing students. A draft is only seen by the class's educators and Managers. Publishing needs a requirement and a due date still to come. Once a student has started, Edit shows its requirements and garden but can't change them.
+- The garden choice offers the class's gardens the person can see, then that garden's beds, then the bed's unfinished plantings. A student who can't open the garden is told to ask a Manager.
 
 > **Overruled (2026-11-12):** this used to be "Classroom Mode", a switch on Profile that replaced the tabs with Home | Classrooms | Gardens | Profile, with Overview | Assignments | Resources | People tabs on each classroom. Classes now live on their organization's page.
 
@@ -268,7 +281,7 @@ Link opens, signed out
 1. **Bed layout.** A bed is shown as a grid of spaces, up to 13 by 13, and each unfinished planting takes one. (Overruled 2026-11-10: this was a garden's grid of beds.) Still open: a "bed full" state.
 2. **Classroom discussions.** Answered (2026-11-12): discussions will be a forum for a whole organization, not per class, and come later.
 3. **Joining public organizations.** Does Join add the user immediately, or send a request for a manager to approve? Today the data model only supports joining by invite.
-4. **Student side of classes.** Viewing assignments and submitting work still need flows (Feature 8 Stories 4 and 5).
+4. **Student side of classes.** Students can see their class's activities (Feature 8 Story 4). Submitting work still needs flows (Feature 8 Story 5).
 
 ## Statistics: personal garden analytics
 
