@@ -15,7 +15,8 @@ export type ClassroomAction =
   | "view_students"
   | "manage_students"
   | "manage_educators"
-  | "manage_gardens";
+  | "manage_gardens"
+  | "manage_activities";
 
 export type Person = { userId: string; firstName: string; lastName: string };
 

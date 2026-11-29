@@ -55,3 +55,13 @@ export const ORGANIZATIONS_FLASH_KEY = "organizations";
 export function classroomFlashKey(classroomId: string) {
   return `classroom:${classroomId}`;
 }
+
+// The key for messages meant for an activity's page.
+export function activityFlashKey(activityId: string) {
+  return `activity:${activityId}`;
+}
+
+// The key for messages meant for a class's list of activities.
+export function activitiesFlashKey(classroomId: string) {
+  return `activities:${classroomId}`;
+}
