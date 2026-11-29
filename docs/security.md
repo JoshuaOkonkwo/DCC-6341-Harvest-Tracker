@@ -37,6 +37,7 @@ Access to organization gardens is decided by roles and capabilities, defined in 
 A class groups people and gardens; it never gives anyone access to a garden. Access still comes only from organization roles and garden overrides, so a student who should record in a class's garden needs a role or an override that allows it.
 
 - A class's students, and later their work, are visible only to the class's educators and to Managers. Other teachers can see a class's details, educators, and gardens, but not its students.
+- Only a class's educators and Managers create and change its activities and see who has submitted. Its students, and other teachers, see only published and closed activities; drafts and archived ones are `404` for them. An activity can only point at the class's own gardens, ones the educator can see, and pointing at one gives nobody access to it.
 - An educator acts as one only while their organization role can teach, checked on every request.
 - Leaving or being removed from an organization takes a person out of all its classes.
 - A class code only lets an `active` member of the class's organization join it, as a student. It never joins anyone to the organization, and it gives no garden access. Only the people who may add the class's students can make, see, or revoke its codes.

@@ -47,7 +47,8 @@ export type ClassroomAction =
   | "view_students"
   | "manage_students"
   | "manage_educators"
-  | "manage_gardens";
+  | "manage_gardens"
+  | "manage_activities";
 
 type Classroom = NonNullable<Awaited<ReturnType<typeof findClassroom>>>;
 
@@ -65,7 +66,9 @@ function actionsFor(caller: Caller, role: ClassroomRole | undefined): ClassroomA
   const isManager = caller.capabilities.includes("manage_classrooms");
   const isEducator = role === "educator" && caller.capabilities.includes("teach_classes");
   const actions: ClassroomAction[] = [];
-  if (isManager || isEducator) actions.push("edit", "archive", "view_students", "manage_students");
+  if (isManager || isEducator) {
+    actions.push("edit", "archive", "view_students", "manage_students", "manage_activities");
+  }
   if (isManager) actions.push("delete", "manage_educators", "manage_gardens");
   return actions;
 }

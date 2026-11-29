@@ -48,8 +48,8 @@ GARDEN <──── ORGANIZATION_MEMBERSHIP ────┘ optionally owns    
   │ contains         └── has role ──> RESOURCE_ROLE ──> CAPABILITY                  ├──> CLASSROOM_GARDEN ──> GARDEN (grouping only)
   v                                                                                 ├──> CLASSROOM_ACTIVITY
 GARDEN_BED                                                                          │      ├──> ACTIVITY_REQUIREMENT
-  │                                                                                 │      └──> ACTIVITY_ASSIGNMENT
-  │ contains                                                                        │             └──> ACTIVITY_SUBMISSION (versions)
+  │                                                                                 │      └──> ACTIVITY_SUBMISSION (versions)
+  │ contains                                                                        │
   v                                                                                 └──> CLASSROOM_FILE
 PLANTING
   ├──> GROWTH_OBSERVATION ──> OBSERVATION_MEASUREMENT
@@ -291,6 +291,7 @@ These are seed data, not schema, so they can change without a migration. Roles a
 - Every kind of organization uses the same three roles. Being educational only turns classes on. In a class, a person is an educator or a student (see [Classroom Membership](#19-classroom-membership)); that's their place in the class, not a role.
 - `manage_classrooms` creates and deletes classes, chooses their educators, and gives them gardens. `teach_classes` lets someone be a class's educator, and see every class.
 - `create_activity`, `manage_classroom_files`, `review_submissions`, and `submit_activity` aren't held by any role. The classroom stories that use them decide who gets them. The owner holds them, like every capability.
+- Activities (Feature 8 Story 4) don't use `create_activity`: like the class itself, they're run by the class's educators (while their role has `teach_classes`) and by Managers (`manage_classrooms`).
 - You can only change, remove, or set garden access for people and roles below your rank, and only give roles up to it. The owner is above every rank.
 
 > **Overruled (2026-11-10):** the Member role is gone (its members became Contributors in standard organizations and Viewers in educational ones), and Viewer and Contributor became roles a member can hold. Custom roles, which an organization would define itself, are no longer planned. The `organization_id` column stays in case that changes.
@@ -921,7 +922,7 @@ created_at
 updated_at
 ```
 
-- Ending a class archives it. An archived class keeps its members, gardens, activities, and submissions; students no longer see it. Deleting a class removes it and everything that belongs only to it (its memberships, its garden list, and later its activities and submissions). Garden records are never deleted with a class.
+- Ending a class archives it. An archived class keeps its members, gardens, activities, and submissions; students no longer see it, and its activities can't change until it's brought back. Deleting a class removes it and everything that belongs only to it (its memberships, its garden list, its activities and submissions). Garden records are never deleted with a class.
 - `color` is checked by the API against its list of colours, so a new colour needs no migration.
 
 #### Constraints
@@ -1009,13 +1010,14 @@ GARDEN --- used_by --- CLASSROOM_GARDEN
 
 ### 21. Classroom Activity
 
-An activity created by an educator, optionally about one bed or planting in one of the class's gardens. Its columns are settled when activities are built (Feature 8 Story 4).
+Work an educator sets a class. It goes to every student of the class, including students who join later. It can be about one of the class's gardens, or one bed or planting in one.
 
 ```text
 CLASSROOM_ACTIVITY
 --------------------------------
 id
 classroom_id                 -> CLASSROOM
+garden_id                    optional -> GARDEN
 garden_bed_id                optional -> GARDEN_BED
 planting_id                  optional -> PLANTING
 
@@ -1023,28 +1025,34 @@ title
 instructions
 due_at
 
-is_assigned_to_whole_class
-allows_resubmission
-
 status                       draft | published | closed | archived
-published_at                 optional
+published_at                 optional, set when first published
 
 created_by_user_id           -> PROFILE
 created_at
 updated_at
 ```
 
-- `is_assigned_to_whole_class`: every active student in the class is assigned, including students who join later. Otherwise the educator picks students individually.
-- `allows_resubmission`: students may submit new versions until the activity is `closed`. Otherwise a student can resubmit only when an educator grants it (see [Activity Assignment](#23-activity-assignment)).
-- **Constraint:** at most one of `garden_bed_id` and `planting_id` is set, and it must be in one of the class's gardens.
+- **Statuses:** `draft` → `published` → `closed`, which can be reopened (`published`). A `published` or `closed` activity can be `archived`, which hides it from students, and brought back as `closed`. Only drafts can be deleted. Students see `published` and `closed` activities.
+- Publishing needs at least one requirement and a `due_at` still to come. Once a student has started a submission, the requirements and the linked garden, bed, or planting are fixed.
+- Deleting the class deletes its activities, their requirements, and their submissions.
+
+#### Constraints
+
+- At most one of `garden_id`, `garden_bed_id`, and `planting_id` is set (a check constraint). The API checks it's one of the class's gardens, or in one, and that the educator can view it. Deleting it sets the column to null and keeps the activity (`ON DELETE SET NULL`). Taking the garden off the class keeps the link.
+- `published_at` is set exactly when `status` isn't `draft` (a check constraint).
+- `title` and `instructions` aren't empty or only whitespace.
+- Indexed on `(classroom_id, due_at)`, the order a class's activities are listed in.
 
 ```text
 CLASSROOM --- has === CLASSROOM_ACTIVITY
             1     N
 
-GARDEN_BED / PLANTING --- referenced_by --- CLASSROOM_ACTIVITY
-                        1               N
+GARDEN / GARDEN_BED / PLANTING --- referenced_by --- CLASSROOM_ACTIVITY
+                                 1               N
 ```
+
+> **Overruled (2026-11-28):** activities had `is_assigned_to_whole_class` and `allows_resubmission`, with an `ACTIVITY_ASSIGNMENT` per student and educator-granted resubmissions. Per D6HT-90 to D6HT-93, every activity goes to the whole class, and choosing students and resubmission settings are gone, so `ACTIVITY_ASSIGNMENT` isn't built and submissions point at the activity and student directly. A whole garden can now be linked too (`garden_id`), since classes use whole gardens.
 
 ---
 
@@ -1059,11 +1067,11 @@ id
 classroom_activity_id        -> CLASSROOM_ACTIVITY
 
 requirement_type             measurement | observation | photo
-metric_name                  optional
-expected_unit                optional
-minimum_count
-
+metric_name                  set exactly for a measurement
+expected_unit                optional, only for a measurement
+minimum_count                1 or more, default 1
 instructions                 optional
+position                     the order the educator wrote them in
 
 created_at
 updated_at
@@ -1077,6 +1085,9 @@ measurement    at least N measurements of metric_name (in expected_unit) across 
 photo          at least N photos across included observations and evidence
 ```
 
+- The database enforces that `metric_name` is set exactly for a measurement, `expected_unit` only on one, neither is blank, `minimum_count` is at least 1, and `(classroom_activity_id, position)` is unique.
+- The API allows up to 10, at most one observation and one photo requirement, one measurement per metric (ignoring case), and a `minimum_count` up to 50. Changing them replaces the whole list.
+
 ```text
 CLASSROOM_ACTIVITY --- has === ACTIVITY_REQUIREMENT
                      1     N
@@ -1086,74 +1097,52 @@ CLASSROOM_ACTIVITY --- has === ACTIVITY_REQUIREMENT
 
 ### 23. Activity Assignment
 
-Assigns an activity to one student.
-
-```text
-ACTIVITY_ASSIGNMENT
---------------------------------
-id
-classroom_activity_id        -> CLASSROOM_ACTIVITY
-student_user_id              -> PROFILE
-
-resubmissions_granted        count, default 0
-
-assigned_at
-```
-
-- For whole-class activities, a row is created for every active student when the activity is published, and for each student who joins afterwards. A student who joins after the due date sees the activity as missing; educators handle those cases.
-- `resubmissions_granted` increases by one each time an educator lets this student resubmit. Each grant allows one more version.
-
-#### Constraints
-
-- `(classroom_activity_id, student_user_id)` is unique.
-- The student must have an active `student` `CLASSROOM_MEMBERSHIP` in the activity's classroom.
-
-```text
-CLASSROOM_ACTIVITY --- has === ACTIVITY_ASSIGNMENT
-                     1     N
-
-PROFILE --- receives === ACTIVITY_ASSIGNMENT
-          1          N
-```
+> **Overruled (2026-11-28):** not built. Every activity goes to the whole class (see [Classroom Activity](#21-classroom-activity)), so who it's for is the class's current students, and submissions point at the activity and the student.
 
 ---
 
 ### 24. Activity Submission
 
-One version of a student's submission for an assignment. Resubmitting creates a new version; earlier versions are kept as history.
+One version of a student's work on an activity. Resubmitting creates a new version; earlier versions are kept as history. The table is created with activities so their participation can be worked out; submitting through the API comes with Feature 8 Story 5.
 
 ```text
 ACTIVITY_SUBMISSION
 --------------------------------
 id
-activity_assignment_id       -> ACTIVITY_ASSIGNMENT
+classroom_activity_id        -> CLASSROOM_ACTIVITY
+student_user_id              -> PROFILE
 version                      1, 2, 3, …
 planting_id                  optional -> PLANTING (null once the planting is deleted)
 
 status                       draft | submitted | withdrawn
-submitted_at                 optional
+submitted_at                 optional, set once submitted
 
 created_at
 updated_at
 ```
 
-- A new version is allowed when the activity `allows_resubmission` and is not `closed`, or when the student still has an unused grant (`submitted versions − 1 < resubmissions_granted`).
-- Educators see the latest submitted version. `submitted`, `late`, and `missing` are calculated from `CLASSROOM_ACTIVITY.due_at` and that version's `submitted_at`, not stored. Late submissions are accepted.
+- Educators see the latest submitted version. `submitted`, `late`, `missing`, and `pending` (not submitted, not yet due) are calculated from `CLASSROOM_ACTIVITY.due_at` and that version's `submitted_at`, not stored. Late submissions are accepted. Drafts and withdrawn versions don't count.
+- Only the class's current students are counted, so a student who leaves the class drops out of its participation, and their rows stay as history.
 
 #### Constraints
 
-- `(activity_assignment_id, version)` is unique.
-- `planting_id` is required when a version is created. The planting must be in one of the activity's classroom's gardens.
+- `(classroom_activity_id, student_user_id, version)` is unique, and `version` is at least 1.
+- `submitted_at` is set unless `status` is `draft`.
+- `planting_id` is required when a version is created, and must be in one of the activity's classroom's gardens (checked by the API, with Story 5). The student must be a student of the activity's class.
+- Deleting the activity deletes its submissions.
 
 ```text
-ACTIVITY_ASSIGNMENT --- has --- ACTIVITY_SUBMISSION
-                      1     N
+CLASSROOM_ACTIVITY --- has --- ACTIVITY_SUBMISSION
+                     1     N
+
+PROFILE --- submits --- ACTIVITY_SUBMISSION
+          1         N
 
 PLANTING --- referenced_by --- ACTIVITY_SUBMISSION
            1               N
 ```
 
-An assignment has no submissions until the student starts one.
+A student has no submissions until they start one.
 
 ---
 
@@ -1242,7 +1231,7 @@ STORED_FILE --- backs === CLASSROOM_FILE
 ## Lifecycle and Deletion
 
 - Deleting a garden or bed requires confirmation and removes everything under it: beds, plantings, observations, measurements, milestones, harvests, photos, and a deleted garden's place on any class (`ON DELETE CASCADE`). The photos' files are removed from Storage by the application.
-- Classroom submissions survive the deletion of the garden records they used. `ACTIVITY_SUBMISSION.planting_id` and `CLASSROOM_ACTIVITY`'s bed or planting become null (`ON DELETE SET NULL`), and the deleted observations drop out of `SUBMISSION_OBSERVATION`. Submission status, timestamps, and `SUBMISSION_EVIDENCE` files are kept.
+- Classroom submissions survive the deletion of the garden records they used. `ACTIVITY_SUBMISSION.planting_id` and `CLASSROOM_ACTIVITY`'s garden, bed, or planting become null (`ON DELETE SET NULL`), and the deleted observations drop out of `SUBMISSION_OBSERVATION`. Submission status, timestamps, and `SUBMISSION_EVIDENCE` files are kept.
 - A `completed` planting is read-only for students. Educators and managers can still edit it.
 - An `archived` classroom keeps its members, gardens, activities, and submissions. Students no longer see it.
 - Removing a membership (`status = removed`) keeps the user's past records; their `*_user_id` references remain.

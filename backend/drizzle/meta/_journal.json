@@ -211,6 +211,13 @@
       "when": 1794762494063,
       "tag": "0029_allow-classroom-invites",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795891721175,
+      "tag": "0030_create-classroom-activity-tables",
+      "breakpoints": true
     }
   ]
 }

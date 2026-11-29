@@ -18,7 +18,7 @@ import { fullName, studentsLabel } from "./classroom-form";
 import { colorOf } from "./colors";
 
 // One class, laid out like a Canvas course: a header in the class's colour, then a row for each
-// part of it. Later stories add rows (activities, files) rather than tabs that would start empty.
+// part of it. Later stories add rows (such as files) rather than tabs that would start empty.
 export function ClassroomScreen({ classroomId }: { classroomId: string }) {
   const router = useRouter();
   const load = useCallback(() => getClassroom(classroomId), [classroomId]);
@@ -42,7 +42,7 @@ export function ClassroomScreen({ classroomId }: { classroomId: string }) {
   }
 
   const c = classroom.data;
-  const open = (page: "gardens" | "people" | "invites" | "settings") =>
+  const open = (page: "activities" | "gardens" | "people" | "invites" | "settings") =>
     router.push(`/classrooms/${classroomId}/${page}`);
   const educators = c.educators.map(fullName).join(", ");
   const seesStudents = c.actions.includes("view_students");
@@ -66,6 +66,7 @@ export function ClassroomScreen({ classroomId }: { classroomId: string }) {
       ) : null}
 
       <LinkGroup>
+        <LinkRow label="Activities" onPress={() => open("activities")} />
         <LinkRow label="Gardens" onPress={() => open("gardens")} />
         <LinkRow
           label="People"

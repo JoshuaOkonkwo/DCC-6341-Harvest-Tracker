@@ -108,6 +108,10 @@ function RootNavigator() {
         <Stack.Screen name="classrooms/[classroomId]/gardens" />
         <Stack.Screen name="classrooms/[classroomId]/add-gardens" />
         <Stack.Screen name="classrooms/[classroomId]/settings" />
+        <Stack.Screen name="classrooms/[classroomId]/activities/index" />
+        <Stack.Screen name="classrooms/[classroomId]/activities/new" />
+        <Stack.Screen name="activities/[activityId]/index" />
+        <Stack.Screen name="activities/[activityId]/edit" />
       </Stack.Protected>
 
       {/* Pages a link from outside the app can open. They're open to everyone because a guard would
