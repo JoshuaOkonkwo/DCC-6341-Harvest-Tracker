@@ -105,6 +105,17 @@ Responses:
 - `401`: missing or invalid access token
 - `404`: the caller has no profile
 
+### Update your profile
+
+`PATCH /api/v1/me`
+
+Updates the authenticated caller's first and last name. Both fields are required and follow the same validation as profile creation. The server takes the profile ID from the caller's access token.
+
+- `200`: the updated profile, in the same format as `GET /api/v1/me`
+- `400`: invalid body or unknown fields
+- `401`: missing or invalid access token
+- `404`: the caller has no profile
+
 ### Create your profile if missing
 
 `POST /api/v1/me`

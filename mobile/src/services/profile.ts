@@ -23,3 +23,7 @@ export function initializeMyProfile(input: CreateProfileInput) {
     body: input,
   });
 }
+
+export function updateMyProfile(input: CreateProfileInput) {
+  return apiRequest<Profile>("/me", { method: "PATCH", body: input });
+}

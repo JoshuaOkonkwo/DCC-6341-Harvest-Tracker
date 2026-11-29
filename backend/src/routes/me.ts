@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { getAuthenticatedUserId } from "../lib/authUser.js";
 import { validationError } from "../lib/validation.js";
-import { getProfile, initializeProfile } from "../services/profileService.js";
+import { getProfile, initializeProfile, updateProfile } from "../services/profileService.js";
 
 const profileBody = z.strictObject({
   firstName: z.string().trim().min(1).max(100),
@@ -27,6 +27,16 @@ router.post("/", async (req, res) => {
 router.get("/", async (req, res) => {
   const userId = getAuthenticatedUserId(req);
   const profile = await getProfile(userId);
+  res.json(profile);
+});
+
+router.patch("/", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const parsed = profileBody.safeParse(req.body);
+  if (!parsed.success) {
+    throw validationError("Invalid profile information", parsed.error);
+  }
+  const profile = await updateProfile(userId, parsed.data.firstName, parsed.data.lastName);
   res.json(profile);
 });
 

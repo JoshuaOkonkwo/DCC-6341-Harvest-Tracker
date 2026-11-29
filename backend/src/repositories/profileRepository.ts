@@ -5,6 +5,15 @@ import { profile } from "../db/schema/index.js";
 
 type Profile = typeof profile.$inferSelect;
 
+export async function updateProfileById(id: string, firstName: string, lastName: string) {
+  const [updated] = await db
+    .update(profile)
+    .set({ firstName, lastName, updatedAt: new Date() })
+    .where(eq(profile.id, id))
+    .returning();
+  return updated ?? null;
+}
+
 export async function findProfileById(id: string): Promise<Profile | null> {
   const results: Profile[] = await db.select().from(profile).where(eq(profile.id, id)).limit(1);
 

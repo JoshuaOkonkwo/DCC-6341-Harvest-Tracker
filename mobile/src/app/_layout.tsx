@@ -78,6 +78,7 @@ function RootNavigator() {
           Stack.Protected open, so every signed-in screen must be listed here. */}
       <Stack.Protected guard={canAccessApp} redirectTo="/">
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="edit-profile" options={{ headerShown: true, title: "Edit profile" }} />
         <Stack.Screen name="gardens/new" />
         <Stack.Screen name="gardens/[gardenId]/index" />
         <Stack.Screen name="gardens/[gardenId]/access" />
