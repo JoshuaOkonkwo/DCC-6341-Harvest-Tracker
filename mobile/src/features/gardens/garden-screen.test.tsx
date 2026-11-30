@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/api";
 
 import * as api from "./api";
 import { GardenScreen } from "./garden-screen";
-import type { Garden, GardenBed } from "./types";
+import type { Garden, GardenBedListItem } from "./types";
 
 jest.mock("./api");
 const mockPush = jest.fn();
@@ -21,6 +21,11 @@ jest.mock("expo-router", () => ({
   }),
   useFocusEffect: (effect: () => void) => {
     runFocusEffect = effect;
+  },
+  // The screen puts its gear in the top bar. Here it's drawn in place, so tests can press it.
+  Stack: {
+    Screen: ({ options }: { options?: { headerRight?: () => React.ReactNode } }) =>
+      options?.headerRight?.() ?? null,
   },
 }));
 
@@ -42,11 +47,12 @@ function garden(overrides: Partial<Garden> = {}): Garden {
     createdAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-10-01T00:00:00.000Z",
     capabilities: ["view", "create_bed", "edit_bed", "edit_garden"],
+    organizationName: null,
     ...overrides,
   };
 }
 
-function bed(overrides: Partial<GardenBed> = {}): GardenBed {
+function bed(overrides: Partial<GardenBedListItem> = {}): GardenBedListItem {
   return {
     id: "b-1",
     gardenId: "g-1",
@@ -58,17 +64,27 @@ function bed(overrides: Partial<GardenBed> = {}): GardenBed {
     createdByUserId: "u-1",
     createdAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-10-01T00:00:00.000Z",
+    plantedCells: [],
     ...overrides,
   };
 }
 
-function page(items: GardenBed[], nextCursor: string | null = null) {
+function page(items: GardenBedListItem[], nextCursor: string | null = null) {
   return { items, nextCursor };
 }
 
 async function showScreen() {
   await render(<GardenScreen gardenId="g-1" />);
   await screen.findByText("Back yard");
+}
+
+async function openMenu() {
+  await fireEvent.press(screen.getByRole("button", { name: "Garden options" }));
+}
+
+async function startEditing() {
+  await openMenu();
+  await fireEvent.press(screen.getByRole("button", { name: "Edit garden" }));
 }
 
 beforeEach(() => {
@@ -85,7 +101,7 @@ describe("GardenScreen", () => {
     await showScreen();
 
     expect(screen.getByText("By the shed")).toBeTruthy();
-    expect(screen.getByText("Personal")).toBeTruthy();
+    expect(screen.getByText("Your garden")).toBeTruthy();
   });
 
   it("cuts a long description short, with More to read the rest", async () => {
@@ -100,11 +116,28 @@ describe("GardenScreen", () => {
     expect(screen.getByText(description).props.numberOfLines).toBeUndefined();
   });
 
-  it("lists the beds, each opening its own page", async () => {
+  it("lists the beds with how full each is, each opening its own page", async () => {
+    listGardenBeds.mockResolvedValue(
+      page([
+        bed({
+          plantedCells: [
+            { gridRow: 1, gridColumn: 1 },
+            { gridRow: 2, gridColumn: 3 },
+          ],
+        }),
+        bed({ id: "b-2", name: "Bed B", description: null }),
+      ]),
+    );
     await showScreen();
 
-    expect(screen.getByText("Sunny")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Open Bed B" }));
+    expect(screen.getByText("2 of 12 spaces planted")).toBeTruthy();
+    expect(screen.getByText("0 of 12 spaces planted")).toBeTruthy();
+    expect(
+      screen.getAllByTestId("mini-cell-planted", { includeHiddenElements: true }),
+    ).toHaveLength(2);
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Open Bed B, 0 of 12 spaces planted" }),
+    );
 
     expect(mockPush).toHaveBeenCalledWith("/garden-beds/b-2");
   });
@@ -166,16 +199,46 @@ describe("GardenScreen", () => {
     await render(<GardenScreen gardenId="g-1" />);
     await screen.findByText("School garden");
 
-    expect(screen.getByText("Organization")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Who can access this garden" }));
+    await openMenu();
+    expect(screen.queryByRole("button", { name: "Edit garden" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Who can access" }));
 
     expect(mockPush).toHaveBeenCalledWith("/gardens/g-1/access?organizationId=org-1");
   });
 
-  it("has no access link on a personal garden", async () => {
+  it("names the garden's organization, which opens it", async () => {
+    getGarden.mockResolvedValue(
+      garden({ ownerUserId: null, organizationId: "org-1", organizationName: "Maple Club" }),
+    );
     await showScreen();
 
-    expect(screen.queryByRole("button", { name: "Who can access this garden" })).toBeNull();
+    await fireEvent.press(screen.getByRole("link", { name: "Open Maple Club" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/organizations/org-1");
+  });
+
+  it("only says it's an organization's garden when the organization isn't named", async () => {
+    getGarden.mockResolvedValue(
+      garden({ ownerUserId: null, organizationId: "org-1", capabilities: ["view"] }),
+    );
+    await showScreen();
+
+    expect(screen.getByText("Organization garden")).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("calls someone else's public garden a personal garden", async () => {
+    getGarden.mockResolvedValue(garden({ isPublic: true, capabilities: ["view"] }));
+    await showScreen();
+
+    expect(screen.getByText("Personal garden")).toBeTruthy();
+  });
+
+  it("has no access option on a personal garden", async () => {
+    await showScreen();
+    await openMenu();
+
+    expect(screen.queryByRole("button", { name: "Who can access" })).toBeNull();
   });
 
   it("says when the garden is gone or out of reach, with a way back instead of Try again", async () => {
@@ -231,35 +294,45 @@ describe("GardenScreen", () => {
 
     await act(async () => runFocusEffect());
 
-    expect(await screen.findByRole("button", { name: "Open Just added" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Open Just added, 0 of 12 spaces planted" }),
+    ).toBeTruthy();
     expect(screen.getByText("Back garden")).toBeTruthy();
     expect(screen.queryByText("Bed A")).toBeNull();
   });
 });
 
 describe("editing a garden", () => {
-  it("offers Edit only to someone who can manage the garden, with Delete inside it", async () => {
+  it("offers Edit and Delete in the gear menu to someone who can manage the garden", async () => {
     await showScreen();
-    expect(screen.queryByRole("button", { name: "Delete garden" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit garden" })).toBeNull();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit garden" }));
+    await openMenu();
 
+    expect(screen.getByRole("button", { name: "Edit garden" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Delete garden" })).toBeTruthy();
   });
 
-  it("leaves Edit and Delete out for someone who can't, even if they can edit its beds", async () => {
+  it("has no gear for someone who can't change the garden, even if they can edit its beds", async () => {
     getGarden.mockResolvedValue(garden({ capabilities: ["view", "create_bed", "edit_bed"] }));
 
     await showScreen();
 
-    expect(screen.queryByRole("button", { name: "Edit garden" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Garden options" })).toBeNull();
+  });
+
+  it("hides the gear while the form is open", async () => {
+    await showScreen();
+    await startEditing();
+
+    expect(screen.queryByRole("button", { name: "Garden options" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Delete garden" })).toBeNull();
   });
 
   it("opens a form with the garden's name and description, and no grid size", async () => {
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit garden" }));
+    await startEditing();
 
     expect(screen.getByLabelText("Name").props.value).toBe("Back yard");
     expect(screen.getByLabelText("Description").props.value).toBe("By the shed");
@@ -270,7 +343,7 @@ describe("editing a garden", () => {
     updateGarden.mockResolvedValue(garden({ name: "Front yard" }));
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit garden" }));
+    await startEditing();
     await fireEvent.changeText(screen.getByLabelText("Name"), "Front yard");
     await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
 
@@ -283,7 +356,7 @@ describe("editing a garden", () => {
   it("just closes the form when nothing changed", async () => {
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit garden" }));
+    await startEditing();
     await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
 
     expect(updateGarden).not.toHaveBeenCalled();
@@ -294,7 +367,7 @@ describe("editing a garden", () => {
   it("closes the form on Cancel without saving", async () => {
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit garden" }));
+    await startEditing();
     await fireEvent.changeText(screen.getByLabelText("Name"), "Something else");
     await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
 
@@ -306,7 +379,7 @@ describe("editing a garden", () => {
 describe("deleting a garden", () => {
   async function askToDelete() {
     await showScreen();
-    await fireEvent.press(screen.getByRole("button", { name: "Edit garden" }));
+    await openMenu();
     await fireEvent.press(screen.getByRole("button", { name: "Delete garden" }));
   }
 
@@ -373,15 +446,23 @@ describe("GardenScreen access and public", () => {
 
     await showScreen();
 
-    expect(screen.queryByRole("button", { name: "Who can access this garden" })).toBeNull();
+    await openMenu();
+
+    expect(screen.queryByRole("button", { name: "Who can access" })).toBeNull();
   });
 
-  it("marks a public garden", async () => {
+  it("says when anyone with the link can view the garden", async () => {
     getGarden.mockResolvedValue(garden({ isPublic: true }));
 
     await showScreen();
 
-    expect(screen.getByText("Public")).toBeTruthy();
+    expect(screen.getByText("Anyone with the link can view")).toBeTruthy();
+  });
+
+  it("doesn't say so for a private garden", async () => {
+    await showScreen();
+
+    expect(screen.queryByText("Anyone with the link can view")).toBeNull();
   });
 
   it("can make a garden public from the edit form", async () => {
@@ -389,7 +470,7 @@ describe("GardenScreen access and public", () => {
     updateGarden.mockResolvedValue(garden({ isPublic: true }));
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit garden" }));
+    await startEditing();
     await fireEvent.press(screen.getByRole("switch", { name: "Public" }));
     await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
 

@@ -2,8 +2,8 @@ import { apiRequest, type Page } from "@/lib/api";
 
 import type {
   Garden,
-  GardenBed,
   GardenBedDetail,
+  GardenBedListItem,
   GardenListItem,
   GardenOverride,
   GardenRoleAccess,
@@ -90,7 +90,7 @@ export function listGardenBeds(
   gardenId: string,
   options: { cursor?: string; limit?: number } = {},
 ) {
-  return apiRequest<Page<GardenBed>>(`/gardens/${gardenId}/garden-beds`, {
+  return apiRequest<Page<GardenBedListItem>>(`/gardens/${gardenId}/garden-beds`, {
     query: { cursor: options.cursor, limit: options.limit },
   });
 }

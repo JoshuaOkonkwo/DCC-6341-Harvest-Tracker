@@ -379,11 +379,11 @@ A garden can be made **public** with `isPublic`. Anyone signed in can then view 
 | --- | --- | --- |
 | `POST /api/v1/gardens` | Creates a garden (`201`). Personal unless `organizationId` is given | Anyone for a personal garden. `create_garden` in the organization for an organization garden |
 | `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first. `?organizationId=` narrows it to that organization's gardens, under the same rule Each also has `organizationName` (`null` for a personal garden), `bedCount`, and `currentPlantingCount` (its unfinished plantings) | Signed in. With `organizationId`, an `active` member of that organization |
-| `GET /api/v1/gardens/:gardenId` | One garden | `view` |
+| `GET /api/v1/gardens/:gardenId` | One garden, with `organizationName` (see below) | `view` |
 | `PATCH /api/v1/gardens/:gardenId` | Changes a garden: its name, description, colour, or whether it's public | `edit_garden` |
 | `DELETE /api/v1/gardens/:gardenId` | Deletes a garden and everything under it (`204`) | The same |
 | `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) with a grid of the given size | `create_bed` |
-| `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first | `view` |
+| `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first. Each also has `plantedCells`: the `{ "gridRow", "gridColumn" }` of every unfinished planting in it, by row then column | `view` |
 | `GET /api/v1/garden-beds/qr/:qrIdentifier` | The bed a QR code names, the same response as by id | `view` |
 | `GET /api/v1/garden-beds/:gardenBedId` | One bed | `view` |
 | `PATCH /api/v1/garden-beds/:gardenBedId` | Changes a bed, including the size of its grid | `edit_bed` |
@@ -407,6 +407,8 @@ Create a garden with a body like this (unknown fields are rejected). A bed takes
 > **Overruled (2026-11-10):** the grid used to be beds placed in cells of the garden's grid. It moved to plantings in cells of each bed's grid, because a bed is the space people plan crops in.
 
 `PATCH` sends only the fields to change and at least one. `description: null` clears it. A garden's `PATCH` takes `name`, `description`, `isPublic`, and `color` (`color: null` goes back to the automatic colour; it can't change owner). A bed's takes `name`, `description`, `gridRows`, and `gridColumns`. A bed's `qrIdentifier` never changes when the bed is renamed.
+
+A single garden (from `GET`, `POST`, or `PATCH`) includes `organizationName`: its organization's name for an `active` member of that organization, and `null` for anyone else (someone viewing a public garden by its link), so a private organization isn't revealed. It's `null` for a personal garden too.
 
 Gardens and single beds include `capabilities`, the garden capabilities the caller holds on that garden (for example `["view", "create_bed", "edit_bed"]`), so a client can hide actions the caller can't use. The API still enforces them. A list of beds doesn't repeat them: use the garden's. Whether the caller may change or delete the garden itself is `edit_garden` in `capabilities`. On an organization garden, `capabilities` also includes `manage_permissions` when the caller's organization role has it, so a client can offer to change who can access the garden; that one comes from the organization role, not from the garden's overrides.
 

@@ -1,23 +1,23 @@
-import { useRouter } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DeleteSection } from "@/components/ui/delete-section";
 import { ExpandableText } from "@/components/ui/expandable-text";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
+import { OptionsButton, OptionsMenu, type MenuOption } from "@/components/ui/options-menu";
 import { Screen } from "@/components/ui/screen";
 import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
-import { Pill } from "@/components/ui/pill";
 import { BedPlantings } from "@/features/plantings/bed-plantings";
 import { bedFlashKey, useFlash } from "@/hooks/use-flash";
 import { useResource } from "@/hooks/use-resource";
 
 import { isNotFound, isViewOnly, NotFoundScreen, ViewOnlyNote } from "./access-notes";
 import { deleteGardenBed, getGardenBed, updateGardenBed } from "./api";
+import { spacesPlanted } from "./bed-mini-grid";
 import { bedChangesFrom } from "./garden-form";
 import { NameDescriptionForm, type FormValues } from "./name-description-form";
 import type { GardenBedDetail } from "./types";
@@ -25,13 +25,17 @@ import type { GardenBedDetail } from "./types";
 // arranging: plantings can be moved and deleted. editing: the bed's details form is open.
 type Mode = "viewing" | "arranging" | "editing";
 
-// One bed: its details, edited in place, and deletable, with a way to its QR code. Edit and Delete
-// are left out when the person's capabilities don't include edit_bed. The API refuses them anyway.
+// One bed: its name, how full it is, and its plantings. The gear in the top bar holds Arrange
+// plantings (edit_planting), Edit bed, where it can also be deleted (edit_bed), and its QR code,
+// which anyone who can see the bed may print. The API refuses what the person can't do anyway.
 export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
   const router = useRouter();
   const loadBed = useCallback(() => getGardenBed(gardenBedId), [gardenBedId]);
   const loaded = useResource(loadBed);
   const [mode, setMode] = useState<Mode>("viewing");
+  const [menuOpen, setMenuOpen] = useState(false);
+  // How many spaces unfinished plantings hold, once the plantings have loaded.
+  const [plantedCount, setPlantedCount] = useState<number>();
   // The bed as the server returned it after a save, which is newer than what was first loaded.
   const [saved, setSaved] = useState<GardenBedDetail>();
   // "Changes saved." after the details, or "Plantings moved." after arranging.
@@ -95,8 +99,44 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
     else router.replace(`/gardens/${gardenId}`);
   }
 
+  // Leaves viewing for arranging or the details form, clearing the last message.
+  function start(next: Mode) {
+    setMenuOpen(false);
+    setSavedMessage(undefined);
+    flash.clear();
+    setMode(next);
+  }
+
+  const options: MenuOption[] = [];
+  if (canMovePlantings)
+    options.push({ label: "Arrange plantings", onPress: () => start("arranging") });
+  if (canEdit) options.push({ label: "Edit bed", onPress: () => start("editing") });
+  // Anyone who can see the bed can print its label. Scanning it doesn't get around permissions.
+  options.push({
+    label: "QR code",
+    onPress: () => {
+      setMenuOpen(false);
+      router.push(`/garden-beds/${id}/qr`);
+    },
+  });
+
   return (
     <Screen refresh={mode === "viewing" ? [pullable] : undefined}>
+      <Stack.Screen
+        options={{
+          headerRight:
+            mode === "viewing"
+              ? () => <OptionsButton label="Bed options" onPress={() => setMenuOpen(true)} />
+              : undefined,
+        }}
+      />
+      <OptionsMenu
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        title={bed.name}
+        options={options}
+      />
+
       {savedMessage ? <SuccessNote message={savedMessage} /> : null}
       {flash.message ? <SuccessNote message={flash.message} /> : null}
 
@@ -110,7 +150,7 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
               gridSize={{ rows: bed.gridRows, columns: bed.gridColumns }}
               submitLabel="Save changes"
               onSubmit={save}
-              onCancel={() => setMode(canMovePlantings ? "arranging" : "viewing")}
+              onCancel={() => setMode("viewing")}
             />
           </Card>
           {canEdit ? (
@@ -122,41 +162,23 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
           ) : null}
         </>
       ) : (
-        <Card>
-          <Text style={styles.title}>{bed.name}</Text>
+        <View style={styles.header}>
+          <View style={styles.titleBlock}>
+            <Text accessibilityRole="header" style={styles.title}>
+              {bed.name}
+            </Text>
+            {plantedCount !== undefined ? (
+              <Text style={styles.fullness}>
+                {spacesPlanted(plantedCount, bed.gridRows, bed.gridColumns)}
+              </Text>
+            ) : null}
+          </View>
           {bed.description ? (
             <ExpandableText text={bed.description} style={styles.description} />
           ) : null}
-          <View style={styles.pills}>
-            <Pill label={`${bed.gridRows} × ${bed.gridColumns} grid`} />
-          </View>
           {isViewOnly(bed.capabilities) ? <ViewOnlyNote /> : null}
-        </Card>
-      )}
-
-      {/* Anyone who can see the bed can print its label. Scanning it doesn't get around permissions. */}
-      {mode === "viewing" ? (
-        <Button
-          label="QR code"
-          variant="secondary"
-          onPress={() => router.push(`/garden-beds/${id}/qr`)}
-        />
-      ) : null}
-
-      {mode === "viewing" && (canEdit || canMovePlantings) ? (
-        <View style={styles.actions}>
-          <Button
-            label="Edit bed"
-            variant="secondary"
-            onPress={() => {
-              setSavedMessage(undefined);
-              flash.clear();
-              // People who can move plantings arrange them first; others only have the details.
-              setMode(canMovePlantings ? "arranging" : "editing");
-            }}
-          />
         </View>
-      ) : null}
+      )}
 
       {mode === "viewing" || mode === "arranging" ? (
         <BedPlantings
@@ -169,7 +191,7 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
             setMode("viewing");
             setSavedMessage(message);
           }}
-          onEditDetails={canEdit ? () => setMode("editing") : undefined}
+          onPlantedCount={setPlantedCount}
         />
       ) : null}
     </Screen>
@@ -177,8 +199,9 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
 }
 
 const styles = StyleSheet.create({
-  title: { color: Palette.forest, fontSize: 22, fontWeight: "500" },
+  header: { gap: 12, paddingTop: 4 },
+  titleBlock: { gap: 2 },
+  title: { color: Palette.forest, fontSize: 24, fontWeight: "600" },
+  fullness: { color: Palette.secondaryText, fontSize: 14 },
   description: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
-  actions: { gap: 8 },
-  pills: { flexDirection: "row", gap: 6 },
 });

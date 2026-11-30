@@ -1,6 +1,6 @@
 import { httpError } from "../lib/httpError.js";
 import { PHOTO_BUCKET, removePhotoFiles } from "../lib/photoStorage.js";
-import { inTransaction } from "../repositories/executor.js";
+import { inTransaction, type Executor } from "../repositories/executor.js";
 import {
   insertGarden,
   listGardensVisibleTo,
@@ -10,6 +10,7 @@ import {
 } from "../repositories/gardenRepository.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
 import { findMembershipByUser } from "../repositories/organizationMemberRepository.js";
+import { findOrganizationName } from "../repositories/organizationRepository.js";
 import { getCapabilityKeysByRole } from "../repositories/resourceRoleRepository.js";
 import {
   listStoredFilesInGarden,
@@ -52,8 +53,26 @@ export async function createGarden(
       organizationId: input.organizationId,
       createdByUserId: userId,
     });
-    return { ...created, capabilities: await capabilitiesOnGarden(tx, created, userId) };
+    return {
+      ...created,
+      organizationName: await organizationNameFor(tx, created, userId),
+      capabilities: await capabilitiesOnGarden(tx, created, userId),
+    };
   });
+}
+
+// The name of the organization a garden belongs to, for its active members only. Anyone else (who
+// can only be seeing a public garden by its link) gets null, so a private organization isn't
+// revealed. Null for a personal garden too.
+async function organizationNameFor(
+  tx: Executor,
+  garden: { organizationId: string | null },
+  userId: string,
+) {
+  if (!garden.organizationId) return null;
+  const membership = await findMembershipByUser(tx, garden.organizationId, userId);
+  if (membership?.status !== "active") return null;
+  return (await findOrganizationName(tx, garden.organizationId)) ?? null;
 }
 
 export async function getGarden(userId: string, gardenId: string) {
@@ -64,7 +83,11 @@ export async function getGarden(userId: string, gardenId: string) {
       capability: "view",
       denied: "You do not have permission to see this garden.",
     });
-    return { ...garden, capabilities };
+    return {
+      ...garden,
+      organizationName: await organizationNameFor(tx, garden, userId),
+      capabilities,
+    };
   });
 }
 
@@ -79,7 +102,11 @@ export async function updateGarden(userId: string, gardenId: string, changes: Ga
     });
     const updated = await patchGarden(tx, gardenId, changes);
     if (!updated) throw httpError(404, "Garden not found.");
-    return { ...updated, capabilities };
+    return {
+      ...updated,
+      organizationName: await organizationNameFor(tx, updated, userId),
+      capabilities,
+    };
   });
 }
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "../../src/db/index.js";
+import { planting } from "../../src/db/schema/index.js";
 import {
   removeGardenPermission,
   setGardenPermission,
@@ -291,6 +292,39 @@ describe("listGardenBeds", () => {
     const listed = await listGardenBeds(ownerId, garden.id, { limit: 10 });
 
     expect(listed.items.map((b) => b.id)).toEqual([mine.id]);
+  });
+
+  it("gives each bed the cells its unfinished plantings hold, and nothing for finished ones", async () => {
+    const { ownerId, garden } = await personalGardenSetup();
+    const full = await addBed(ownerId, garden.id, { name: "Bed A" });
+    const empty = await addBed(ownerId, garden.id, { name: "Bed B" });
+    const placed = [
+      { gridRow: 2, gridColumn: 3, status: "active" },
+      { gridRow: 1, gridColumn: 4, status: "planned" },
+      { gridRow: 5, gridColumn: 5, status: "completed" },
+    ] as const;
+    await db.insert(planting).values(
+      placed.map(({ status, ...cell }) => ({
+        gardenBedId: full.id,
+        ...cell,
+        cropName: "Basil",
+        plantedAt: new Date(),
+        initialQuantity: "1",
+        initialQuantityUnit: "plants",
+        createdByUserId: ownerId,
+        status,
+        endedAt: status === "completed" ? new Date() : null,
+      })),
+    );
+
+    const listed = await listGardenBeds(ownerId, garden.id, { limit: 10 });
+    const byId = new Map(listed.items.map((b) => [b.id, b]));
+
+    expect(byId.get(full.id)?.plantedCells).toEqual([
+      { gridRow: 1, gridColumn: 4 },
+      { gridRow: 2, gridColumn: 3 },
+    ]);
+    expect(byId.get(empty.id)?.plantedCells).toEqual([]);
   });
 
   it("lets anyone who can view the garden see its beds, and hides it from everyone else", async () => {

@@ -29,12 +29,13 @@ export type Garden = {
   createdAt: string;
   updatedAt: string;
   capabilities: string[];
+  // The organization's name, for its members. Null for a personal garden, and for someone who sees
+  // an organization's public garden without being a member.
+  organizationName: string | null;
 };
 
-// A garden as the garden list gives it: also its organization's name (null for a personal garden),
-// and how many beds and unfinished plantings it has.
+// A garden as the garden list gives it: also how many beds and unfinished plantings it has.
 export type GardenListItem = Garden & {
-  organizationName: string | null;
   bedCount: number;
   currentPlantingCount: number;
 };
@@ -61,6 +62,11 @@ export type GardenBed = {
   createdByUserId: string;
   createdAt: string;
   updatedAt: string;
+};
+
+// A bed as its garden's list of beds gives it: also the cells its unfinished plantings hold.
+export type GardenBedListItem = GardenBed & {
+  plantedCells: { gridRow: number; gridColumn: number }[];
 };
 
 // One bed on its own also says what the signed-in person may do on its garden.

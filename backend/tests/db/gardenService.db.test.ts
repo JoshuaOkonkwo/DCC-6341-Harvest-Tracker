@@ -302,6 +302,27 @@ describe("getGarden", () => {
     expect(hidden).toBe("Garden not found.");
     expect(hidden).toBe(missing);
   });
+
+  it("names the garden's organization for its members, and for no one else", async () => {
+    const { organization, managerId } = await organizationSetup();
+    const memberId = await fixtures.user("Sam", "Chen");
+    await fixtures.member(organization.id, memberId, "Viewer");
+    const outsiderId = await fixtures.user("Sue", "Stranger");
+    const garden = await fixtures.organizationGarden(organization.id, managerId);
+    await updateGarden(managerId, garden.id, { isPublic: true });
+    const own = await personal(managerId, "Mine");
+
+    const asMember = await getGarden(memberId, garden.id);
+    const asOutsider = await getGarden(outsiderId, garden.id);
+    const ownGarden = await getGarden(managerId, own.id);
+    const edited = await updateGarden(managerId, garden.id, { name: "Renamed" });
+
+    expect(asMember.organizationName).toBe(organization.name);
+    expect(edited.organizationName).toBe(organization.name);
+    // A public garden reached by its link doesn't reveal which organization it belongs to.
+    expect(asOutsider.organizationName).toBeNull();
+    expect(ownGarden.organizationName).toBeNull();
+  });
 });
 
 describe("listGardens", () => {

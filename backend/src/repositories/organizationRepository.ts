@@ -125,6 +125,16 @@ export async function listOrganizationsOf(
   return toPage(rows, options.limit, (row) => row.id);
 }
 
+// An organization's name, or undefined if there's no such organization. Says nothing else about it,
+// so it's safe to show anyone who can see something the organization owns, such as a public garden.
+export async function findOrganizationName(executor: Executor, organizationId: string) {
+  const [found] = await executor
+    .select({ name: organization.name })
+    .from(organization)
+    .where(eq(organization.id, organizationId));
+  return found?.name;
+}
+
 // One organization, if the user is an active member of it.
 export async function findOrganizationOf(
   executor: Executor,

@@ -16,7 +16,7 @@ jest.mock("@/features/plantings/bed-plantings", () => ({
 type BedPlantingsProps = {
   editing?: boolean;
   onEditingDone?: (message?: string) => void;
-  onEditDetails?: () => void;
+  onPlantedCount?: (count: number) => void;
 };
 const plantingsProps = () => mockBedPlantings.mock.lastCall![0];
 const mockReplace = jest.fn();
@@ -32,6 +32,11 @@ jest.mock("expo-router", () => ({
   }),
   useFocusEffect: (effect: () => void) => {
     runFocusEffect = effect;
+  },
+  // The screen puts its gear in the top bar. Here it's drawn in place, so tests can press it.
+  Stack: {
+    Screen: ({ options }: { options?: { headerRight?: () => React.ReactNode } }) =>
+      options?.headerRight?.() ?? null,
   },
 }));
 let runFocusEffect: () => void;
@@ -62,6 +67,16 @@ async function showScreen() {
   await screen.findByText("Bed A");
 }
 
+async function openMenu() {
+  await fireEvent.press(screen.getByRole("button", { name: "Bed options" }));
+}
+
+// Opens the gear menu and picks one of its options.
+async function choose(option: string) {
+  await openMenu();
+  await fireEvent.press(screen.getByRole("button", { name: option }));
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockCanGoBack = true;
@@ -82,17 +97,20 @@ describe("GardenBedScreen: messages from the planting screens", () => {
 });
 
 describe("GardenBedScreen: its grid", () => {
-  it("says the size of the bed's grid", async () => {
+  it("says how many spaces are planted once the plantings have loaded", async () => {
     await showScreen();
+    expect(screen.queryByText(/spaces planted/)).toBeNull();
 
-    expect(screen.getByText("3 × 4 grid")).toBeTruthy();
+    await act(async () => plantingsProps().onPlantedCount!(5));
+
+    expect(screen.getByText("5 of 12 spaces planted")).toBeTruthy();
   });
 
   it("can resize the grid from the edit form, and says which planting is in the way", async () => {
     updateGardenBed.mockRejectedValue(new ApiError(409, "Move or delete Tomato first."));
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
     await fireEvent.changeText(screen.getByLabelText("Rows"), "1");
     await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
 
@@ -113,7 +131,7 @@ describe("GardenBedScreen: viewing", () => {
     await showScreen();
     expect(screen.queryByRole("button", { name: "Delete bed" })).toBeNull();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
 
     expect(screen.getByRole("button", { name: "Delete bed" })).toBeTruthy();
   });
@@ -122,18 +140,20 @@ describe("GardenBedScreen: viewing", () => {
     getGardenBed.mockResolvedValue(bed({ capabilities: ["view"] }));
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "QR code" }));
+    await choose("QR code");
 
     expect(mockPush).toHaveBeenCalledWith("/garden-beds/b-1/qr");
   });
 
-  it("offers neither to someone who can only view", async () => {
+  it("offers only the QR code to someone who can only view", async () => {
     getGardenBed.mockResolvedValue(bed({ capabilities: ["view"] }));
 
     await showScreen();
+    await openMenu();
 
+    expect(screen.getByRole("button", { name: "QR code" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Edit bed" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Delete bed" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Arrange plantings" })).toBeNull();
   });
 
   it("shows a loading message first", async () => {
@@ -172,7 +192,7 @@ describe("GardenBedScreen: editing", () => {
   it("turns into a form with the bed's details, and goes back on Cancel without saving", async () => {
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
     expect(screen.getByLabelText("Name").props.value).toBe("Bed A");
     expect(screen.getByLabelText("Description").props.value).toBe("Sunny");
     await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
@@ -186,7 +206,7 @@ describe("GardenBedScreen: editing", () => {
     updateGardenBed.mockResolvedValue(bed({ name: "Raised bed", description: "Shady" }));
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
     await fireEvent.changeText(screen.getByLabelText("Name"), "  Raised bed ");
     await fireEvent.changeText(screen.getByLabelText("Description"), "Shady");
     await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
@@ -205,7 +225,7 @@ describe("GardenBedScreen: editing", () => {
     updateGardenBed.mockResolvedValue(bed({ description: null }));
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
     await fireEvent.changeText(screen.getByLabelText("Description"), "   ");
     await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
 
@@ -215,7 +235,7 @@ describe("GardenBedScreen: editing", () => {
   it("explains a problem with the form and stays in it", async () => {
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
     await fireEvent.changeText(screen.getByLabelText("Name"), "");
     await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
 
@@ -229,7 +249,7 @@ describe("GardenBedScreen: editing", () => {
     );
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
     await fireEvent.changeText(screen.getByLabelText("Name"), "Hijacked");
     await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
 
@@ -244,7 +264,7 @@ describe("GardenBedScreen: saving only what changed", () => {
   it("sends only the name when only the name was changed", async () => {
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
     await fireEvent.changeText(screen.getByLabelText("Name"), "Raised bed");
     await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
 
@@ -254,7 +274,7 @@ describe("GardenBedScreen: saving only what changed", () => {
   it("sends only the description when only the description was changed", async () => {
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
     await fireEvent.changeText(screen.getByLabelText("Description"), "Shady");
     await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
 
@@ -264,7 +284,7 @@ describe("GardenBedScreen: saving only what changed", () => {
   it("doesn't call the server, or claim to have saved, when nothing changed", async () => {
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
     await fireEvent.changeText(screen.getByLabelText("Name"), "  Bed A  ");
     await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
 
@@ -279,7 +299,7 @@ describe("GardenBedScreen: deleting", () => {
   it("asks first, and can be cancelled", async () => {
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
     await fireEvent.press(screen.getByRole("button", { name: "Delete bed" }));
     expect(screen.getByText(/Delete Bed A\?/)).toBeTruthy();
     expect(deleteGardenBed).not.toHaveBeenCalled();
@@ -292,7 +312,7 @@ describe("GardenBedScreen: deleting", () => {
   it("deletes the bed once confirmed, and goes back to the garden it came from", async () => {
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
     await fireEvent.press(screen.getByRole("button", { name: "Delete bed" }));
     await fireEvent.press(screen.getByRole("button", { name: "Yes, delete bed" }));
 
@@ -305,7 +325,7 @@ describe("GardenBedScreen: deleting", () => {
     mockCanGoBack = false;
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
     await fireEvent.press(screen.getByRole("button", { name: "Delete bed" }));
     await fireEvent.press(screen.getByRole("button", { name: "Yes, delete bed" }));
 
@@ -319,7 +339,7 @@ describe("GardenBedScreen: deleting", () => {
     );
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Edit bed");
     await fireEvent.press(screen.getByRole("button", { name: "Delete bed" }));
     await fireEvent.press(screen.getByRole("button", { name: "Yes, delete bed" }));
 
@@ -332,13 +352,15 @@ describe("GardenBedScreen: deleting", () => {
 });
 
 describe("GardenBedScreen: editing", () => {
-  it("opens arranging for someone who can move plantings, with a way to the details", async () => {
+  it("offers Arrange plantings and Edit bed separately to someone who can do both", async () => {
     getGardenBed.mockResolvedValue(bed({ capabilities: ["view", "edit_bed", "edit_planting"] }));
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Arrange plantings");
     expect(plantingsProps().editing).toBe(true);
-    await act(async () => plantingsProps().onEditDetails!());
+    expect(screen.queryByRole("button", { name: "Bed options" })).toBeNull();
+    await act(async () => plantingsProps().onEditingDone!());
+    await choose("Edit bed");
 
     expect(screen.getByLabelText("Name").props.value).toBe("Bed A");
   });
@@ -347,31 +369,33 @@ describe("GardenBedScreen: editing", () => {
     getGardenBed.mockResolvedValue(bed({ capabilities: ["view", "edit_planting"] }));
     await showScreen();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await choose("Arrange plantings");
     await act(async () => plantingsProps().onEditingDone!("Plantings moved."));
 
     expect(screen.getByText("Plantings moved.")).toBeTruthy();
     expect(plantingsProps().editing).toBe(false);
   });
 
-  it("goes straight to the details for someone who can edit the bed but not move plantings", async () => {
+  it("offers only the details to someone who can edit the bed but not move plantings", async () => {
     getGardenBed.mockResolvedValue(bed({ capabilities: ["view", "edit_bed"] }));
     await showScreen();
 
+    await openMenu();
+    expect(screen.queryByRole("button", { name: "Arrange plantings" })).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
 
     expect(screen.getByLabelText("Name")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Edit details" })).toBeNull();
   });
 
   it("lets someone who can only move plantings arrange them, without the details or deleting the bed", async () => {
     getGardenBed.mockResolvedValue(bed({ capabilities: ["view", "edit_planting"] }));
     await showScreen();
 
-    expect(screen.queryByRole("button", { name: "Delete bed" })).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Edit bed" }));
+    await openMenu();
+    expect(screen.queryByRole("button", { name: "Edit bed" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Arrange plantings" }));
 
     expect(plantingsProps().editing).toBe(true);
-    expect(plantingsProps().onEditDetails).toBeUndefined();
+    expect(screen.queryByRole("button", { name: "Delete bed" })).toBeNull();
   });
 });
