@@ -2,10 +2,12 @@ import { and, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import {
   capability,
   garden,
+  gardenBed,
   gardenPermission,
   gardenRoleOverride,
   organization,
   organizationMembership,
+  planting,
   roleCapability,
 } from "../db/schema/index.js";
 import type { Executor } from "./executor.js";
@@ -26,6 +28,7 @@ export type NewGarden = {
   ownerUserId?: string;
   organizationId?: string;
   isPublic?: boolean;
+  color?: string;
   createdByUserId: string;
 };
 
@@ -54,6 +57,7 @@ export type GardenChanges = {
   name?: string;
   description?: string | null;
   isPublic?: boolean;
+  color?: string | null;
 };
 
 export async function patchGarden(executor: Executor, gardenId: string, changes: GardenChanges) {
@@ -199,7 +203,9 @@ export async function listOrganizationGardenRoles(executor: Executor, userId: st
 // The gardens a user can see: their own personal gardens, and organization gardens where their role
 // (or their override for that garden) has the view capability. Newest first. For an organization
 // garden, roleId is the role the user holds on it; for a personal garden it is null. Given an
-// organizationId, only that organization's gardens are listed, under the same rule.
+// organizationId, only that organization's gardens are listed, under the same rule. Each comes with
+// its organization's name (null for a personal garden), and how many beds and unfinished plantings it
+// has.
 export async function listGardensVisibleTo(
   executor: Executor,
   userId: string,
@@ -213,6 +219,16 @@ export async function listGardensVisibleTo(
       ownerUserId: garden.ownerUserId,
       organizationId: garden.organizationId,
       isPublic: garden.isPublic,
+      color: garden.color,
+      organizationName: organization.name,
+      bedCount: sql<number>`(
+        select count(*)::int from ${gardenBed} b where b.garden_id = ${garden.id}
+      )`,
+      currentPlantingCount: sql<number>`(
+        select count(*)::int from ${planting} p
+        join ${gardenBed} b on b.id = p.garden_bed_id
+        where b.garden_id = ${garden.id} and p.status <> 'completed'
+      )`,
       createdByUserId: garden.createdByUserId,
       createdAt: garden.createdAt,
       updatedAt: garden.updatedAt,

@@ -2,7 +2,7 @@ import { Ionicons } from "@react-native-vector-icons/ionicons";
 import { StatusBar } from "expo-status-bar";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -16,20 +16,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Chip } from "@/components/ui/chip";
 import { ErrorNote } from "@/components/ui/error-note";
-import { LinkCard } from "@/components/ui/link-card";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
-import { Pill } from "@/components/ui/pill";
 import { PullProvider, usePullToRefresh } from "@/components/ui/pull-to-refresh";
 import { SectionHeader } from "@/components/ui/section-header";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SuccessNote } from "@/components/ui/success-note";
 import { ExpandableText } from "@/components/ui/expandable-text";
 import { Palette } from "@/constants/palette";
 import { ClassesSection } from "@/features/classrooms/classes-section";
 import { listGardens } from "@/features/gardens/api";
+import { GardenRows } from "@/features/gardens/garden-rows";
+import type { GardenListItem } from "@/features/gardens/types";
 import { organizationFlashKey, useFlash } from "@/hooks/use-flash";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
@@ -37,7 +36,7 @@ import { useResource } from "@/hooks/use-resource";
 
 import { getOrganization } from "./api";
 import { OrganizationBanner, OrganizationThumbnail } from "./organization-art";
-import { membersLabel, typeLabel } from "./organization-form";
+import { membersLabel } from "./organization-form";
 import { OrganizationTopBar, TOP_BAR_HEIGHT } from "./organization-top-bar";
 
 // Same as Screen's, so the page lines up with the rest of the app on wide screens.
@@ -46,8 +45,9 @@ const MAX_CONTENT_WIDTH = 800;
 const THUMBNAIL = 76;
 
 // One organization, laid out like a Facebook group: its banner and name at the top, then its
-// gardens, which are what the page is for. Managing it (members, invites, settings) is one tap away
-// behind the details button in the top bar, so a long list of gardens never pushes it out of reach.
+// gardens, which are what the page is for. The top bar opens the organization's own page (members,
+// invites, settings, what it is, and leaving): a gear for people who manage it, an ⓘ for everyone
+// else. Either stays in reach however long the list of gardens gets.
 export function OrganizationScreen({ organizationId }: { organizationId: string }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -128,10 +128,12 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
   const org = organization.data;
   const educational = org.organizationType === "educational";
   const canManage = org.capabilities.includes("manage_members");
+  const canChangeSettings = org.capabilities.includes("manage_organization");
   const canCreateGardens = org.capabilities.includes("create_garden");
-  const showDetails = () => router.push(`/organizations/${organizationId}/details`);
   const invite = () => router.push(`/organizations/${organizationId}/invites`);
+  const showDetails = () => router.push(`/organizations/${organizationId}/details`);
   const createGarden = () => router.push(`/gardens/new?organizationId=${organizationId}`);
+  const managesSomething = canManage || canChangeSettings;
 
   return (
     <View style={styles.page}>
@@ -144,22 +146,19 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
         refreshControl={refreshControl}
       >
         <View onLayout={(event) => setBannerHeight(event.nativeEvent.layout.height)}>
-          <OrganizationBanner />
+          <OrganizationBanner organization={org} />
         </View>
 
         <View style={styles.body}>
           <View style={styles.identity}>
             <View style={styles.thumbnailFrame}>
-              <OrganizationThumbnail name={org.name} size={THUMBNAIL} />
+              <OrganizationThumbnail organization={org} size={THUMBNAIL} />
             </View>
             {/* The whole name, wrapped: this is the one place someone needs all of it. */}
             <Text accessibilityRole="header" style={styles.name}>
               {org.name}
             </Text>
-            <Text style={styles.context}>
-              {`${typeLabel(org.organizationType)}, ${membersLabel(org)}`}
-            </Text>
-            <Pill label={`You: ${org.role.name}`} />
+            <Text style={styles.context}>{membersLabel(org)}</Text>
             {org.description ? (
               <View style={styles.description}>
                 <ExpandableText text={org.description} style={styles.descriptionText} />
@@ -176,31 +175,31 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
           ) : null}
 
           {canManage && org.memberCount === 1 ? (
-            <Card testID="invite-nudge">
-              <View style={styles.nudgeHeading}>
-                <Ionicons name="people-outline" size={24} color={Palette.actionGreen} />
-                <Text style={styles.nudgeTitle}>{"You're the only member so far"}</Text>
-              </View>
-              <Text style={styles.nudgeText}>
-                Invite people to share these gardens. You choose what each of them can do.
-              </Text>
-              <Button label="Invite people" icon="person-add-outline" onPress={invite} />
-            </Card>
+            <View testID="invite-nudge" style={styles.nudge}>
+              <Text style={styles.nudgeText}>{"You're the only member."}</Text>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel="Invite people"
+                hitSlop={8}
+                onPress={invite}
+                style={({ pressed }) => [styles.nudgeLink, pressed && styles.pressed]}
+              >
+                <Ionicons name="person-add-outline" size={17} color={Palette.deepGreen} />
+                <Text style={styles.nudgeLinkText}>Invite people</Text>
+              </Pressable>
+            </View>
           ) : null}
 
           {educational ? (
-            <View accessibilityRole="radiogroup" style={styles.tabs}>
-              <Chip
-                label="Gardens"
-                role="radio"
-                selected={tab === "gardens"}
-                onPress={() => setTab("gardens")}
-              />
-              <Chip
-                label="Classes"
-                role="radio"
-                selected={tab === "classes"}
-                onPress={() => setTab("classes")}
+            <View style={styles.tabs}>
+              <SegmentedControl
+                label="Show"
+                options={[
+                  { value: "gardens", label: "Gardens" },
+                  { value: "classes", label: "Classes" },
+                ]}
+                value={tab}
+                onChange={setTab}
               />
             </View>
           ) : null}
@@ -234,7 +233,8 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
         title={org.name}
         progress={progress}
         onBack={back}
-        onDetails={showDetails}
+        onOptions={managesSomething ? showDetails : undefined}
+        onAbout={managesSomething ? undefined : showDetails}
         onInvite={canManage ? invite : undefined}
       />
     </View>
@@ -242,9 +242,7 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
 }
 
 type GardensProps = {
-  gardens: ReturnType<
-    typeof usePagedResource<{ id: string; name: string; description: string | null }>
-  >;
+  gardens: ReturnType<typeof usePagedResource<GardenListItem>>;
   canCreate: boolean;
   onCreate: () => void;
   onOpen: (gardenId: string) => void;
@@ -272,23 +270,7 @@ function Gardens({ gardens, canCreate, onCreate, onOpen }: GardensProps) {
           {canCreate ? <Button label="Create garden" onPress={onCreate} /> : null}
         </View>
       ) : null}
-      {gardens.items.map((garden) => (
-        <LinkCard
-          key={garden.id}
-          testID={`garden-${garden.id}`}
-          label={`Open ${garden.name}`}
-          onPress={() => onOpen(garden.id)}
-        >
-          <Text style={styles.gardenName} numberOfLines={2}>
-            {garden.name}
-          </Text>
-          {garden.description ? (
-            <Text style={styles.gardenDescription} numberOfLines={2}>
-              {garden.description}
-            </Text>
-          ) : null}
-        </LinkCard>
-      ))}
+      {gardens.items.length > 0 ? <GardenRows gardens={gardens.items} onOpen={onOpen} /> : null}
       {gardens.moreError ? <ErrorNote message={gardens.moreError} /> : null}
       {gardens.hasMore ? (
         <Button
@@ -325,12 +307,18 @@ const styles = StyleSheet.create({
   context: { color: Palette.secondaryText, fontSize: 13 },
   description: { gap: 2, marginTop: 4 },
   descriptionText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
-  nudgeHeading: { flexDirection: "row", alignItems: "center", gap: 10 },
-  nudgeTitle: { color: Palette.forest, fontSize: 14, fontWeight: "700" },
-  nudgeText: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19 },
-  tabs: { flexDirection: "row", gap: 8, marginTop: 4 },
+  nudge: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  nudgeText: { color: Palette.secondaryText, fontSize: 14 },
+  nudgeLink: { flexDirection: "row", alignItems: "center", gap: 6 },
+  nudgeLinkText: { color: Palette.deepGreen, fontSize: 14, fontWeight: "600" },
+  pressed: { opacity: 0.6 },
+  tabs: { marginTop: 4 },
   empty: { gap: 12 },
   emptyText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
-  gardenName: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
-  gardenDescription: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
 });

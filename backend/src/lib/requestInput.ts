@@ -27,6 +27,17 @@ export function parsePage(query: unknown) {
   return { limit, after: cursor ? decodeCursor(cursor) : undefined };
 }
 
+// An invite list's paging, and whether `?status=all` asks for the revoked, expired, and used-up
+// invites too. Without it, only working invites are listed.
+const inviteListFilter = z.object({ status: z.literal("all").optional() });
+
+export function parseInviteListQuery(query: unknown) {
+  return {
+    ...parsePage(query),
+    all: parseBody(inviteListFilter, query, "Invalid paging options").status === "all",
+  };
+}
+
 // A collection response: the items, and the cursor for the next page (null on the last one).
 export function pageOf<T>(items: T[], next: PageCursor | null) {
   return { items, nextCursor: next ? encodeCursor(next) : null };

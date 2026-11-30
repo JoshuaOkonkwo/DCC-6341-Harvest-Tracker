@@ -123,11 +123,13 @@ function Details({ activity }: { activity: Activity }) {
             tone={activity.status === "published" ? "green" : "quiet"}
           />
         </View>
-        <Text style={[styles.due, pastDue && styles.pastDue]}>
-          {pastDue
-            ? `${dueLabel(activity.dueAt)} · Past due, late work is still accepted`
-            : dueLabel(activity.dueAt)}
-        </Text>
+        <Text style={[styles.due, pastDue && styles.pastDue]}>{dueLabel(activity.dueAt)}</Text>
+        {pastDue ? (
+          <View style={styles.pastDueRow}>
+            <Pill label="Past due" tone="warning" />
+            <Text style={styles.lateNote}>Late work is still accepted.</Text>
+          </View>
+        ) : null}
         <Text style={styles.body}>{activity.instructions}</Text>
       </Card>
 
@@ -306,11 +308,11 @@ const PARTICIPATION_TONES: Record<ParticipationStatus, "green" | "quiet" | "warn
   pending: "quiet",
 };
 
-// "1 submitted · 2 late · 3 missing", leaving out statuses nobody has.
+// "1 submitted, 2 late, 3 missing", leaving out statuses nobody has.
 function countsLabel(counts: Record<ParticipationStatus, number>) {
   return PARTICIPATION_ORDER.filter((status) => counts[status] > 0)
     .map((status) => `${counts[status]} ${PARTICIPATION_LABELS[status].toLocaleLowerCase()}`)
-    .join(" · ");
+    .join(", ");
 }
 
 // Who in the class has submitted: on time, late, missing once the due date has passed, or not yet.
@@ -352,6 +354,8 @@ const styles = StyleSheet.create({
   title: { flex: 1, color: Palette.forest, fontSize: 20, fontWeight: "700" },
   due: { color: Palette.forest, fontSize: 14, fontWeight: "600" },
   pastDue: { color: Palette.warningText },
+  pastDueRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  lateNote: { color: Palette.secondaryText, fontSize: 13 },
   body: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
   muted: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19 },
   requirement: { gap: 2 },

@@ -78,6 +78,20 @@ export async function findPlantingOutsideGrid(
   return found;
 }
 
+// The cells held by unfinished plantings in each of these beds, for a picture of how full they are.
+export async function listPlantedCells(executor: Executor, bedIds: string[]) {
+  if (bedIds.length === 0) return [];
+  return executor
+    .select({
+      gardenBedId: planting.gardenBedId,
+      gridRow: planting.gridRow,
+      gridColumn: planting.gridColumn,
+    })
+    .from(planting)
+    .where(and(inArray(planting.gardenBedId, bedIds), isUnfinished))
+    .orderBy(asc(planting.gridRow), asc(planting.gridColumn));
+}
+
 // Locks a planting's row until the transaction ends, so changes that count something of the
 // planting's (such as its photos) take turns.
 export async function lockPlanting(executor: Executor, plantingId: string) {

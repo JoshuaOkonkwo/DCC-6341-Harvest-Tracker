@@ -1,5 +1,5 @@
 import type { ClassroomChanges, NewClassroom } from "./api";
-import type { ClassroomColor } from "./colors";
+import type { CardColor } from "@/constants/card-colors";
 
 // The API's limits (see docs/api.md, Classrooms).
 export const MAX_NAME_LENGTH = 100;
@@ -10,7 +10,7 @@ export type ClassroomFields = {
   name: string;
   sectionLabel: string;
   description: string;
-  color: ClassroomColor;
+  color: CardColor;
 };
 
 type FieldErrors = { name?: string; sectionLabel?: string; description?: string };

@@ -566,8 +566,6 @@ describe("BedPlantings while editing", () => {
     gridColumn: 2,
   });
 
-  const onEditDetails = jest.fn();
-
   async function arrange(capabilities = ["view", "edit_planting"], load = true) {
     if (load) listPlantings.mockResolvedValue({ items: [tomato, basil], nextCursor: null });
     // The app's root layout provides this; dragging needs it.
@@ -580,7 +578,6 @@ describe("BedPlantings while editing", () => {
           capabilities={capabilities}
           editing
           onEditingDone={onEditingDone}
-          onEditDetails={onEditDetails}
         />
       </GestureHandlerRootView>,
     );
@@ -589,18 +586,27 @@ describe("BedPlantings while editing", () => {
 
   beforeEach(() => {
     onEditingDone.mockReset();
-    onEditDetails.mockReset();
   });
 
-  it("offers the bed's details until something moves, so pending moves aren't lost", async () => {
-    await arrange();
+  it("says how many spaces are planted once every planting has loaded", async () => {
+    const onPlantedCount = jest.fn();
+    listPlantings.mockResolvedValue({
+      items: [tomato, basil, planting({ id: "p-3", status: "completed" })],
+      nextCursor: null,
+    });
+    await render(
+      <BedPlantings
+        gardenBedId="b-1"
+        rows={2}
+        columns={3}
+        capabilities={["view"]}
+        onPlantedCount={onPlantedCount}
+      />,
+    );
+    await act(async () => {});
 
-    await fireEvent.press(button("Edit details"));
-    expect(onEditDetails).toHaveBeenCalled();
-
-    await fireEvent.press(button("Tomato, A1"));
-    await fireEvent.press(button("Move Tomato to B3"));
-    expect(screen.queryByRole("button", { name: "Edit details" })).toBeNull();
+    // Finished plantings no longer hold a space.
+    expect(onPlantedCount).toHaveBeenLastCalledWith(2);
   });
 
   it("lets the plantings be loaded again when they couldn't be", async () => {

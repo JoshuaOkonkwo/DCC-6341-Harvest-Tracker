@@ -1,3 +1,5 @@
+import { automaticColor, knownColor, type CardColor } from "@/constants/card-colors";
+
 import type { Organization, OrganizationType } from "./types";
 
 // What the organization form holds while it is being filled in. The member limit is the text in its
@@ -8,6 +10,8 @@ export type OrganizationFields = {
   organizationType: OrganizationType;
   memberLimit: string;
   isPublic: boolean;
+  // Only when changing an existing organization. A new one starts with the automatic colour.
+  color?: CardColor;
 };
 
 // What a valid form hands on: trimmed text, no description if it was left empty, and no member
@@ -18,6 +22,7 @@ export type OrganizationValues = {
   organizationType: OrganizationType;
   memberLimit: number | undefined;
   isPublic: boolean;
+  color?: CardColor;
 };
 
 export type OrganizationFieldErrors = {
@@ -51,7 +56,13 @@ export function fieldsFrom(organization: Organization): OrganizationFields {
     organizationType: organization.organizationType,
     memberLimit: organization.memberLimit === null ? "" : String(organization.memberLimit),
     isPublic: organization.isPublic,
+    color: shownColor(organization),
   };
+}
+
+// The colour an organization shows: the one a manager picked, or the one worked out from its id.
+export function shownColor(organization: { id: string; color: string | null }): CardColor {
+  return knownColor(organization.color ?? automaticColor(organization.id));
 }
 
 function seats(count: number) {
@@ -103,6 +114,7 @@ export function validateOrganization(
       organizationType: input.organizationType,
       memberLimit,
       isPublic: input.isPublic,
+      ...(input.color === undefined ? {} : { color: input.color }),
     },
   };
 }
@@ -113,6 +125,7 @@ export type OrganizationChanges = {
   organizationType?: OrganizationType;
   isPublic?: boolean;
   memberLimit?: number | null;
+  color?: string;
 };
 
 // What to send to change an organization into what the form now holds: only the fields that
@@ -131,6 +144,8 @@ export function changesFrom(current: Organization, next: OrganizationValues) {
   if (next.memberLimit !== (current.memberLimit ?? undefined)) {
     changes.memberLimit = next.memberLimit ?? null;
   }
+  // Leaving the colour as shown keeps an automatic one automatic.
+  if (next.color !== undefined && next.color !== shownColor(current)) changes.color = next.color;
   return changes;
 }
 

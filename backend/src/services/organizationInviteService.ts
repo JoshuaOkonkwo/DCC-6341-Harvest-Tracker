@@ -1,6 +1,7 @@
 import { db } from "../db/index.js";
 import { httpError } from "../lib/httpError.js";
 import { normalizeInviteToken } from "../lib/inviteToken.js";
+import { createPhotoViewUrl } from "../lib/photoStorage.js";
 import {
   describeClassrooms,
   findClassroom,
@@ -35,7 +36,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const LIFETIME_MS = { "1d": DAY_MS, "7d": 7 * DAY_MS, "30d": 30 * DAY_MS, never: null } as const;
 
 export type InviteExpiry = keyof typeof LIFETIME_MS;
-export type InvitePage = { limit: number; after?: PageCursor };
+// `all` adds the revoked, expired, and used-up invites to a list.
+export type InvitePage = { limit: number; after?: PageCursor; all?: boolean };
 
 // When an invite made now stops working. Seven days unless told otherwise; undefined is never.
 export function inviteExpiresAt(expiresIn: InviteExpiry = "7d") {
@@ -129,6 +131,7 @@ async function describeClassroomInvite(invite: ClassroomInvite, userId: string) 
     classroomName: classroom.name,
     sectionLabel: classroom.sectionLabel,
     color: classroom.color,
+    logoUrl: await createPhotoViewUrl(invite.logoObjectKey),
     educators: (summary?.educators ?? []).map(({ firstName, lastName }) => ({
       firstName,
       lastName,
@@ -156,6 +159,7 @@ export async function lookUpOrganizationInvite(userId: string, typedToken: strin
       organizationId: invite.organizationId,
       organizationName: invite.organizationName,
       organizationType: invite.organizationType,
+      logoUrl: await createPhotoViewUrl(invite.logoObjectKey),
       roleName: invite.roleName,
       // Every built-in role can view gardens, but the app shouldn't promise gardens a role can't see.
       roleCanViewGardens: (await getRoleCapabilityKeys(db, invite.roleId)).includes("view"),

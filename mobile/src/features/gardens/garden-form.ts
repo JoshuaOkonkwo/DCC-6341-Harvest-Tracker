@@ -79,15 +79,20 @@ function readSize(typed: string) {
 
 // What to send to change a garden into what the form now holds: only the fields that differ, as
 // with changesFrom. Empty means nothing changed.
+// The colour is compared with the one the garden shows, so leaving an automatic colour as it is
+// sends nothing.
 export function gardenChangesFrom(
-  current: { name: string; description: string | null; isPublic: boolean },
-  next: NameAndDescription & { isPublic: boolean },
+  current: { name: string; description: string | null; isPublic: boolean; shownColor?: string },
+  next: NameAndDescription & { isPublic: boolean; color?: string },
 ) {
-  const changes: { name?: string; description?: string | null; isPublic?: boolean } = changesFrom(
-    current,
-    next,
-  );
+  const changes: {
+    name?: string;
+    description?: string | null;
+    isPublic?: boolean;
+    color?: string;
+  } = changesFrom(current, next);
   if (next.isPublic !== current.isPublic) changes.isPublic = next.isPublic;
+  if (next.color !== undefined && next.color !== current.shownColor) changes.color = next.color;
   return changes;
 }
 

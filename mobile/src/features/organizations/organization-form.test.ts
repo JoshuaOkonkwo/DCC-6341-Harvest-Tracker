@@ -3,6 +3,7 @@ import {
   EMPTY_ORGANIZATION_FIELDS,
   fieldsFrom,
   membersLabel,
+  shownColor,
   validateOrganization,
   type OrganizationFields,
 } from "./organization-form";
@@ -20,6 +21,7 @@ function organization(overrides: Partial<Organization> = {}): Organization {
     organizationType: "standard",
     isPublic: false,
     memberLimit: 25,
+    color: null,
     ownerUserId: "u-1",
     createdByUserId: "u-1",
     createdAt: "2026-10-01T00:00:00.000Z",
@@ -120,7 +122,13 @@ describe("fieldsFrom", () => {
       organizationType: "standard",
       memberLimit: "25",
       isPublic: false,
+      // Never picked, so the one worked out from the id.
+      color: shownColor(organization()),
     });
+  });
+
+  it("fills in the colour a manager picked", () => {
+    expect(fieldsFrom(organization({ color: "plum" })).color).toBe("plum");
   });
 
   it("leaves the description and limit empty when there are none", () => {
@@ -159,6 +167,14 @@ describe("changesFrom", () => {
     expect(
       changesFrom(organization(), { ...unchanged, description: undefined, memberLimit: undefined }),
     ).toEqual({ description: null, memberLimit: null });
+  });
+
+  it("keeps an automatic colour automatic unless another is picked", () => {
+    const automatic = shownColor(organization());
+    const other = automatic === "plum" ? "teal" : "plum";
+
+    expect(changesFrom(organization(), { ...unchanged, color: automatic })).toEqual({});
+    expect(changesFrom(organization(), { ...unchanged, color: other })).toEqual({ color: other });
   });
 
   it("sets a limit and a description where there were none", () => {

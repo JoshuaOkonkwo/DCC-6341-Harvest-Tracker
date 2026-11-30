@@ -21,6 +21,42 @@ export function formatChartValue(value: string | number, maximumFractionDigits?:
     return numeric.toExponential(2);
   return numeric.toLocaleString(undefined, { maximumFractionDigits: 3 });
 }
+// A value short enough for a headline, a label, or the axis: as is up to a million, then "1.2M",
+// "3.4B", "5.6T", and past that in scientific notation.
+export function compactChartValue(value: string | number, maximumFractionDigits = 2) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return value.toString();
+  const size = Math.abs(numeric);
+  if (size >= 1e15) return numeric.toExponential(2);
+  for (const [step, suffix] of [
+    [1e12, "T"],
+    [1e9, "B"],
+    [1e6, "M"],
+  ] as const) {
+    if (size >= step) {
+      return `${(numeric / step).toLocaleString(undefined, { maximumFractionDigits: 1 })}${suffix}`;
+    }
+  }
+  return numeric.toLocaleString(undefined, { maximumFractionDigits });
+}
+// A calendar day (YYYY-MM-DD) in short words: "Jan 3", with the year only when it isn't this year.
+export function shortDay(day: string, now = new Date()) {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(year!, month! - 1, date!).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(year === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+}
+// A calendar day (YYYY-MM-DD) in full, year included: "January 3, 2026".
+export function fullDay(day: string) {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(year!, month! - 1, date!).toLocaleDateString(undefined, {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 export function pointTime(point: ChartPoint, timeZone: string) {
   if (!point.observedAt)
     return (

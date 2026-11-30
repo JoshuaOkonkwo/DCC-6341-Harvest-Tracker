@@ -22,10 +22,10 @@ import { formatDate } from "./format";
 import { OrganizationThumbnail } from "./organization-art";
 import { membersLabel, typeLabel } from "./organization-form";
 
-// Everything about an organization that isn't its gardens. Everyone sees what it is and their own
-// role in it. Roles with manage_members also get its members, invites, and settings; the API refuses
-// those to everyone else anyway. Anyone can leave, at the bottom, unless they're the last manager,
-// which the API refuses with an explanation.
+// The organization's own settings page, opened from the gear (for managers) or the ⓘ (for everyone
+// else) on its page: who it is, a Manage list of its members, invites, and settings for the roles
+// that can use them, what it is and the person's role in it, and leaving it at the bottom. Anyone can
+// leave, after confirming, except the owner, who has to hand the organization on first.
 export function OrganizationDetailsScreen({ organizationId }: { organizationId: string }) {
   const router = useRouter();
   const load = useCallback(() => getOrganization(organizationId), [organizationId]);
@@ -68,28 +68,15 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
 
   return (
     <Screen refresh={[organization]}>
-      <Card>
-        <View style={styles.identity}>
-          <OrganizationThumbnail name={org.name} size={52} />
-          <View style={styles.identityText}>
-            <Text accessibilityRole="header" style={styles.name}>
-              {org.name}
-            </Text>
-            <Text style={styles.context}>{membersLabel(org)}</Text>
-          </View>
+      <View style={styles.identity}>
+        <OrganizationThumbnail organization={org} size={56} />
+        <View style={styles.identityText}>
+          <Text accessibilityRole="header" style={styles.name}>
+            {org.name}
+          </Text>
+          <Text style={styles.context}>{membersLabel(org)}</Text>
         </View>
-        <View style={styles.factsDivider}>
-          <FactList>
-            <Fact label="Type" value={typeLabel(org.organizationType)} />
-            <Fact label="Your role" value={org.role.name} />
-            <Fact
-              label="Member limit"
-              value={org.memberLimit === null ? "No limit" : String(org.memberLimit)}
-            />
-            <Fact label="Created" value={formatDate(org.createdAt)} />
-          </FactList>
-        </View>
-      </Card>
+      </View>
 
       {canManageMembers || canChangeSettings ? (
         <>
@@ -110,18 +97,36 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
             ) : null}
           </LinkGroup>
         </>
-      ) : (
-        <Text style={styles.note}>
-          {"Managers look after this organization's members and settings."}
-        </Text>
-      )}
+      ) : null}
+
+      <Text accessibilityRole="header" style={styles.heading}>
+        About
+      </Text>
+      <Card>
+        <FactList>
+          <Fact label="Type" value={typeLabel(org.organizationType)} />
+          <Fact label="Your role" value={org.isOwner ? `Owner, ${org.role.name}` : org.role.name} />
+          <Fact
+            label="Member limit"
+            value={org.memberLimit === null ? "No limit" : String(org.memberLimit)}
+          />
+          <Fact label="Created" value={formatDate(org.createdAt)} />
+        </FactList>
+        {canManageMembers || canChangeSettings ? null : (
+          <Text style={styles.note}>
+            {"Managers look after this organization's members and settings."}
+          </Text>
+        )}
+      </Card>
 
       {leaving.error ? <ErrorNote message={leaving.error} /> : null}
       {org.isOwner ? (
         <View style={styles.ownerLeave}>
           <Button label="Leave organization" variant="destructive" disabled onPress={() => {}} />
           <Text style={styles.ownerNote}>
-            {"You're the owner. To leave, first make another member the owner from Members."}
+            {
+              "An organization always needs an owner. To leave, first open Members and choose Make owner on someone else's row."
+            }
           </Text>
         </View>
       ) : confirmingLeave ? (
@@ -149,17 +154,12 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
 }
 
 const styles = StyleSheet.create({
-  identity: { flexDirection: "row", alignItems: "center", gap: 12 },
+  identity: { flexDirection: "row", alignItems: "center", gap: 14, paddingTop: 4 },
   identityText: { flex: 1, gap: 2 },
-  name: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
-  context: { color: Palette.secondaryText, fontSize: 12 },
-  factsDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Palette.border,
-    paddingTop: 12,
-  },
+  name: { color: Palette.forest, fontSize: 20, fontWeight: "600" },
+  context: { color: Palette.secondaryText, fontSize: 14 },
   heading: { color: Palette.forest, fontSize: 16, fontWeight: "700", marginTop: 8 },
-  note: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
+  note: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19 },
   ownerLeave: { gap: 8 },
   ownerNote: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19, textAlign: "center" },
 });

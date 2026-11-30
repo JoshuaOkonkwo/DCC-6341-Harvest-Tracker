@@ -1,4 +1,6 @@
 import { apiRequest } from "@/lib/api";
+import { sendToStorage } from "@/lib/storage-upload";
+import type { UploadImageType } from "@/lib/upload-image";
 
 import type {
   Invite,
@@ -13,6 +15,45 @@ import type {
   Page,
   Role,
 } from "./types";
+
+export type OrganizationPicture = "banner" | "logo";
+
+// A cropped picture on this device, ready to upload.
+export type PictureFile = {
+  uri: string;
+  filename: string;
+  mediaType: UploadImageType;
+  byteSize: number;
+};
+
+// Sets an organization's banner or logo in three steps (see "File interface" in docs/api.md): ask
+// the API where to send the file, send it straight to Storage, then ask the API to use it. Returns
+// the organization with links to its pictures.
+export async function uploadOrganizationPicture(
+  organizationId: string,
+  picture: OrganizationPicture,
+  file: PictureFile,
+) {
+  const { storedFileId, uploadUrl } = await apiRequest<{ storedFileId: string; uploadUrl: string }>(
+    `/organizations/${organizationId}/picture-uploads`,
+    {
+      method: "POST",
+      body: { filename: file.filename, mediaType: file.mediaType, byteSize: file.byteSize },
+    },
+  );
+  await sendToStorage(uploadUrl, file);
+  return apiRequest<OrganizationView>(`/organizations/${organizationId}/${picture}`, {
+    method: "PUT",
+    body: { storedFileId },
+  });
+}
+
+// Takes the banner or logo away. Returns the organization.
+export function removeOrganizationPicture(organizationId: string, picture: OrganizationPicture) {
+  return apiRequest<OrganizationView>(`/organizations/${organizationId}/${picture}`, {
+    method: "DELETE",
+  });
+}
 
 // The organizations the person is an active member of, newest first.
 export function listOrganizations(options: { cursor?: string } = {}) {
@@ -46,6 +87,7 @@ export function updateOrganization(
     organizationType?: OrganizationType;
     isPublic?: boolean;
     memberLimit?: number | null;
+    color?: string;
   },
 ) {
   return apiRequest<Organization>(`/organizations/${organizationId}`, {
@@ -81,9 +123,13 @@ export function removeMember(membershipId: string) {
   return apiRequest<void>(`/organization-members/${membershipId}`, { method: "DELETE" });
 }
 
-export function listInvites(organizationId: string, options: { cursor?: string } = {}) {
+// Working invites only, unless `all` adds the revoked, expired, and used-up ones.
+export function listInvites(
+  organizationId: string,
+  options: { cursor?: string; all?: boolean } = {},
+) {
   return apiRequest<Page<Invite>>(`/organizations/${organizationId}/invites`, {
-    query: { cursor: options.cursor },
+    query: { cursor: options.cursor, status: options.all ? "all" : undefined },
   });
 }
 

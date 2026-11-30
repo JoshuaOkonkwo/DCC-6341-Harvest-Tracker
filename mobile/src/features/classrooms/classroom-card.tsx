@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Palette } from "@/constants/palette";
 
 import { classTitle, studentsLabel } from "./classroom-form";
-import { colorOf } from "./colors";
+import { colorOf } from "@/constants/card-colors";
 import type { ClassroomSummary } from "./types";
 
 const ROLE_LABEL = { educator: "Educator", student: "Student" } as const;

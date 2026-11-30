@@ -1,4 +1,5 @@
 import { httpError } from "../lib/httpError.js";
+import { createPhotoViewUrls } from "../lib/photoStorage.js";
 import { inTransaction } from "../repositories/executor.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
 import { countMembershipsTowardLimit } from "../repositories/organizationMemberRepository.js";
@@ -22,6 +23,23 @@ export type { NewOrganization, OrganizationChanges };
 export type OrganizationPage = { limit: number; after?: PageCursor };
 
 const ORGANIZATION_NOT_FOUND = "Organization not found.";
+
+type WithPictureKeys = { bannerObjectKey: string | null; logoObjectKey: string | null };
+
+// Swaps where each organization's banner and logo are stored for links to view them (null when it
+// has none). Links aren't kept, so a client asks again once one has expired. Called outside a
+// transaction, since it asks Storage.
+export async function withPictureUrls<T extends WithPictureKeys>(organizations: T[]) {
+  const keys = organizations.flatMap((item) =>
+    [item.bannerObjectKey, item.logoObjectKey].filter((key): key is string => key !== null),
+  );
+  const urls = await createPhotoViewUrls(keys);
+  return organizations.map(({ bannerObjectKey, logoObjectKey, ...item }) => ({
+    ...item,
+    bannerUrl: bannerObjectKey ? (urls.get(bannerObjectKey) ?? null) : null,
+    logoUrl: logoObjectKey ? (urls.get(logoObjectKey) ?? null) : null,
+  }));
+}
 
 type OrganizationWithRole = NonNullable<Awaited<ReturnType<typeof findOrganizationOf>>>;
 
@@ -51,7 +69,7 @@ export async function createOrganization(userId: string, input: NewOrganization)
 
 // The organizations the user is an active member of, newest first.
 export async function listOrganizations(userId: string, page: OrganizationPage) {
-  return inTransaction(async (tx) => {
+  const found = await inTransaction(async (tx) => {
     const { items, next } = await listOrganizationsOf(tx, userId, page);
     const keysByRole = await getCapabilityKeysByRole(tx, [
       ...new Set(items.map((item) => item.roleId)),
@@ -74,11 +92,12 @@ export async function listOrganizations(userId: string, page: OrganizationPage) 
       next,
     };
   });
+  return { items: await withPictureUrls(found.items), next: found.next };
 }
 
 // One organization. Anyone who isn't an active member is told it doesn't exist.
 export async function getOrganization(userId: string, organizationId: string) {
-  return inTransaction(async (tx) => {
+  const found = await inTransaction(async (tx) => {
     const found = await findOrganizationOf(tx, organizationId, userId);
     if (!found) throw httpError(404, ORGANIZATION_NOT_FOUND);
     const keysByRole = await getCapabilityKeysByRole(tx, [found.roleId]);
@@ -91,6 +110,8 @@ export async function getOrganization(userId: string, organizationId: string) {
       await listCapabilityKeys(tx),
     );
   });
+  const [withUrls] = await withPictureUrls([found]);
+  return withUrls!;
 }
 
 // Changing the settings takes manage_organization. The row stays locked until the change is
@@ -130,6 +151,8 @@ export async function updateOrganization(
 
     const updated = await patchOrganization(tx, organizationId, changes);
     if (!updated) throw httpError(404, ORGANIZATION_NOT_FOUND);
-    return updated;
+    // The pictures are changed through their own endpoints, and come back with links from GET.
+    const { bannerStoredFileId: _banner, logoStoredFileId: _logo, ...settings } = updated;
+    return settings;
   });
 }

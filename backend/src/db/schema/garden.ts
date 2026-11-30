@@ -25,6 +25,10 @@ export const garden = pgTable(
     // A public garden can be viewed by anyone signed in who has its link or QR code. It is never
     // listed for them, and nothing else about access changes.
     isPublic: boolean().notNull().default(false),
+    // The colour of the garden's square, one of the class colours (fieldRules.ts). Null until
+    // someone picks one: the app then works one out from the garden's id, so gardens look varied
+    // without anyone choosing.
+    color: text(),
     createdByUserId: uuid()
       .notNull()
       .references(() => profile.id),

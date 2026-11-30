@@ -109,9 +109,13 @@ export function removeClassroomGarden(classroomId: string, gardenId: string) {
 
 // Codes for joining as a student, made by the class's educators and Managers. They're redeemed
 // through the same lookup and redeem calls as an organization's (see organizations/api.ts).
-export function listClassroomInvites(classroomId: string, options: { cursor?: string } = {}) {
+// Working codes only, unless `all` adds the revoked, expired, and used-up ones.
+export function listClassroomInvites(
+  classroomId: string,
+  options: { cursor?: string; all?: boolean } = {},
+) {
   return apiRequest<Page<ClassroomInvite>>(`/classrooms/${classroomId}/invites`, {
-    query: { cursor: options.cursor },
+    query: { cursor: options.cursor, status: options.all ? "all" : undefined },
   });
 }
 

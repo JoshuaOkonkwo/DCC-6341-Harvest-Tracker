@@ -315,6 +315,19 @@ describe("class invites", () => {
     expect(inviteServices.listInvitesOfClassroom).toHaveBeenCalledWith("u1", CLASS, {
       limit: 5,
       after: undefined,
+      all: false,
+    });
+  });
+
+  it("lists the revoked, expired, and used-up codes too with ?status=all", async () => {
+    inviteServices.listInvitesOfClassroom.mockResolvedValue({ items: [], next: null });
+
+    await request(makeApp()).get(`/api/v1/classrooms/${CLASS}/invites`).query({ status: "all" });
+
+    expect(inviteServices.listInvitesOfClassroom).toHaveBeenCalledWith("u1", CLASS, {
+      limit: 20,
+      after: undefined,
+      all: true,
     });
   });
 

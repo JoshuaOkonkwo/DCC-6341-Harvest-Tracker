@@ -1,12 +1,15 @@
+import { Ionicons } from "@react-native-vector-icons/ionicons";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 import { Palette } from "@/constants/palette";
-import { Button } from "./button";
 import {
   chartGeometry,
   chartValue,
+  compactChartValue,
   formatChartValue,
+  fullDay,
+  shortDay,
   type ChartPoint,
   type ChartSeries,
 } from "./time-chart-geometry";
@@ -20,8 +23,30 @@ type Props = {
   mode: "line" | "bars";
   cumulative?: boolean;
   label: string;
+  // Lists the lines under the chart. A screen that lists the series itself, each with its swatch
+  // (SeriesSwatch), turns it off.
+  legend?: boolean;
 };
 const colors = [Palette.actionGreen, Palette.information, Palette.warningText];
+// The second and third lines are dashed and dotted, so they're told apart without color too.
+const dashes = [undefined, "6 4", "2 3"];
+
+// A short sample of a series' line, the way the chart draws it, for a legend.
+export function SeriesSwatch({ index }: { index: number }) {
+  return (
+    <Svg width={24} height={6} accessibilityElementsHidden importantForAccessibility="no">
+      <Line
+        x1={1}
+        y1={3}
+        x2={23}
+        y2={3}
+        stroke={colors[index % colors.length]}
+        strokeWidth={2.5}
+        strokeDasharray={dashes[index % dashes.length]}
+      />
+    </Svg>
+  );
+}
 export function TimeChart({
   series,
   from,
@@ -31,6 +56,7 @@ export function TimeChart({
   mode,
   cumulative = false,
   label,
+  legend = true,
 }: Props) {
   const [width, setWidth] = useState(340);
   const [selected, setSelected] = useState<{ series: ChartSeries; point: ChartPoint } | null>(null);
@@ -42,6 +68,41 @@ export function TimeChart({
     harvest ? formatChartValue(value, 2) : exact(value);
   const details = (s: ChartSeries, p: ChartPoint) =>
     `${s.label}: ${p.observedAt ? new Date(p.observedAt).toLocaleString(undefined, { timeZone }) : p.date === p.endDate ? p.date : `${p.date} to ${p.endDate}`}. ${displayValue(p.value, p.cumulative !== undefined)} ${unit}${p.cumulative !== undefined ? `. Total ${displayValue(p.cumulative, true)} ${unit}` : ""}. ${p.count} record${p.count === 1 ? "" : "s"}.`;
+  // When a value is from: its day, its week, or the time of the observation. Short in the box between
+  // the arrows ("Jan 3", the year only when it isn't this year); in full in the list of every value
+  // ("January 3, 2026").
+  const when = (p: ChartPoint, full = false) => {
+    const day = full ? fullDay : shortDay;
+    if (!p.observedAt) {
+      return p.date === p.endDate ? day(p.date) : `${day(p.date)} – ${day(p.endDate)}`;
+    }
+    const at = new Date(p.observedAt);
+    const year = Number(at.toLocaleString("en-US", { timeZone, year: "numeric" }));
+    return at.toLocaleString(undefined, {
+      timeZone,
+      month: full ? "long" : "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      ...(!full && year === new Date().getFullYear() ? {} : { year: "numeric" }),
+    });
+  };
+  // A value for show, shortened from a million up so a huge amount still fits its line.
+  const shown = (value: string, harvest: boolean) =>
+    Math.abs(Number(value)) >= 1e6 ? compactChartValue(value) : displayValue(value, harvest);
+  // The line under a value: the running total for harvests, or which planting when there are several.
+  const aside = (s: ChartSeries, p: ChartPoint) =>
+    p.cumulative !== undefined
+      ? `Total ${shown(p.cumulative, true)} ${unit}`
+      : series.length > 1
+        ? s.label
+        : undefined;
+  // Bars fill most of their slot, so a few harvests in a month still read as bars.
+  const barWidth = (count: number) =>
+    Math.max(
+      2,
+      Math.min(24, ((geometry.width - geometry.left - geometry.right) / Math.max(1, count)) * 0.85),
+    );
   // Retain empty buckets in the plotted line, but browse only actual harvest amounts.
   const points = series.flatMap((s) =>
     s.points
@@ -60,7 +121,7 @@ export function TimeChart({
   const selectedSeries = geometry.series.find((s) => s.id === currentSelection?.series.id);
   const selectedPoint = selectedSeries?.points.find((p) => p.point === currentSelection?.point);
   const selectedLabel = currentSelection
-    ? `${displayValue(cumulative ? (currentSelection.point.cumulative ?? currentSelection.point.value) : currentSelection.point.value, currentSelection.point.cumulative !== undefined)} ${unit}`
+    ? `${shown(cumulative ? (currentSelection.point.cumulative ?? currentSelection.point.value) : currentSelection.point.value, currentSelection.point.cumulative !== undefined)} ${unit}`
     : "";
   const tooltipWidth = Math.min(
     geometry.width - geometry.left - geometry.right,
@@ -82,7 +143,6 @@ export function TimeChart({
       style={styles.container}
       onLayout={(e) => setWidth(Math.max(240, e.nativeEvent.layout.width))}
     >
-      <Text style={styles.unit}>{unit}</Text>
       <View>
         <Svg
           width="100%"
@@ -116,7 +176,7 @@ export function TimeChart({
                     fill="none"
                     stroke={color}
                     strokeWidth={2.5}
-                    strokeDasharray={index === 1 ? "6 4" : index === 2 ? "2 3" : undefined}
+                    strokeDasharray={dashes[index % dashes.length]}
                   />
                 ) : null}
                 {s.points.map((p, i) =>
@@ -124,29 +184,9 @@ export function TimeChart({
                     <Rect
                       key={i}
                       testID={`bar-${s.id}-${i}`}
-                      x={
-                        p.x -
-                        Math.max(
-                          1,
-                          Math.min(
-                            22,
-                            ((geometry.width - geometry.left - geometry.right) /
-                              Math.max(1, s.points.length)) *
-                              0.7,
-                          ),
-                        ) /
-                          2
-                      }
+                      x={p.x - barWidth(s.points.length) / 2}
                       y={p.y}
-                      width={Math.max(
-                        1,
-                        Math.min(
-                          22,
-                          ((geometry.width - geometry.left - geometry.right) /
-                            Math.max(1, s.points.length)) *
-                            0.7,
-                        ),
-                      )}
+                      width={barWidth(s.points.length)}
                       height={geometry.bottom - p.y}
                       fill={color}
                       rx={2}
@@ -213,51 +253,152 @@ export function TimeChart({
           </View>
         ) : null}
       </View>
-      {series.length > 1
+      {legend && series.length > 1
         ? series.map((s, i) => (
             <Text key={s.id} style={{ color: colors[i % colors.length], fontSize: 12 }}>
               {i + 1}. {s.label} ({i === 0 ? "solid" : i === 1 ? "dashed" : "dotted"})
             </Text>
           ))
         : null}
-      {currentSelection ? (
-        <Text accessibilityLiveRegion="polite" style={styles.details}>
-          {details(currentSelection.series, currentSelection.point)}
-        </Text>
-      ) : (
-        <Text style={styles.hint}>Tap a point or bar, or browse the values below.</Text>
-      )}
-      {points.length ? (
-        <View style={styles.browse}>
-          <Button
+      {/* The chosen value in a box, with an arrow either side to step through the values without
+          touching the chart. Screen readers hear the whole sentence. */}
+      <View style={styles.readout}>
+        {points.length ? (
+          <StepButton
+            direction="back"
             label="Previous value"
-            variant="secondary"
+            // At the first value there's nothing before it. With nothing chosen, it starts at the
+            // latest.
+            disabled={selectedIndex === 0}
             onPress={() =>
-              setSelected(points[selectedIndex <= 0 ? points.length - 1 : selectedIndex - 1]!)
+              setSelected(points[selectedIndex < 0 ? points.length - 1 : selectedIndex - 1]!)
             }
           />
-          <Button
-            label="Next value"
-            variant="secondary"
-            onPress={() => setSelected(points[(selectedIndex + 1) % points.length]!)}
-          />
+        ) : null}
+        <View style={styles.readoutBox}>
+          {currentSelection ? (
+            <ValueLine
+              accessibilityLiveRegion="polite"
+              label={details(currentSelection.series, currentSelection.point)}
+              when={when(currentSelection.point)}
+              value={`${shown(currentSelection.point.value, currentSelection.point.cumulative !== undefined)} ${unit}`}
+              aside={aside(currentSelection.series, currentSelection.point)}
+            />
+          ) : (
+            <Text style={styles.hint}>Tap a point or bar to see its value.</Text>
+          )}
         </View>
-      ) : null}
-      <Button
-        label={table ? "Hide data table" : "Show data table"}
-        variant="secondary"
+        {points.length ? (
+          <StepButton
+            direction="forward"
+            label="Next value"
+            // At the last value there's nothing after it. With nothing chosen, it starts at the
+            // earliest.
+            disabled={selectedIndex === points.length - 1}
+            onPress={() => setSelected(points[selectedIndex + 1]!)}
+          />
+        ) : null}
+      </View>
+      {/* Every value as text, for reading exact numbers, and for screen readers, which can't read
+          the drawing. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: table }}
+        hitSlop={8}
         onPress={() => setTable((v) => !v)}
-      />
+        style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
+      >
+        <Text style={styles.toggleText}>{table ? "Hide values" : "List all values"}</Text>
+      </Pressable>
       {table ? (
-        <View accessibilityLabel={`${label} data table`} style={styles.table}>
-          {points.map(({ series: s, point: p }, i) => (
-            <Text key={`${s.id}-${i}`} style={styles.row}>
-              {details(s, p)}
-            </Text>
-          ))}
+        <View accessibilityLabel={`${label}, every value`}>
+          {points.length ? (
+            points.map(({ series: s, point: p }, i) => (
+              <View key={`${s.id}-${i}`} style={[styles.row, i > 0 && styles.divided]}>
+                <ValueLine
+                  label={details(s, p)}
+                  when={when(p, true)}
+                  value={`${shown(p.value, p.cumulative !== undefined)} ${unit}`}
+                  aside={aside(s, p)}
+                />
+              </View>
+            ))
+          ) : (
+            <Text style={styles.hint}>No values in this range.</Text>
+          )}
         </View>
       ) : null}
     </View>
+  );
+}
+// One value on one line, across the width: when on the left, the amount in bold, and a quieter
+// note (the running total, or the planting) at the right. Screen readers hear it as one sentence
+// (label).
+function ValueLine({
+  label,
+  when,
+  value,
+  aside,
+  accessibilityLiveRegion,
+}: {
+  label: string;
+  when: string;
+  value: string;
+  aside?: string;
+  accessibilityLiveRegion?: "polite";
+}) {
+  return (
+    <View
+      accessible
+      accessibilityLabel={label}
+      accessibilityLiveRegion={accessibilityLiveRegion}
+      style={styles.valueLine}
+    >
+      <Text style={styles.when}>{when}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={styles.value}>
+        {value}
+      </Text>
+      {aside ? (
+        <Text numberOfLines={2} style={styles.aside}>
+          {aside}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+// A filled green circle with a chevron, stepping to the previous or next value. 36 points across,
+// with a 44-point touch area. Greyed out at the end it can't go past.
+function StepButton({
+  direction,
+  label,
+  disabled = false,
+  onPress,
+}: {
+  direction: "back" | "forward";
+  label: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      hitSlop={4}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.step,
+        disabled && styles.stepDisabled,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Ionicons
+        name={direction === "back" ? "chevron-back" : "chevron-forward"}
+        size={20}
+        color={Palette.white}
+      />
+    </Pressable>
   );
 }
 function ViewlessGrid({
@@ -275,14 +416,13 @@ function ViewlessGrid({
     <G>
       <Line x1={left} y1={y} x2={right} y2={y} stroke={Palette.border} />
       <SvgText x={left - 8} y={y + 4} fill={Palette.secondaryText} fontSize={10} textAnchor="end">
-        {formatChartValue(tick, 1)}
+        {compactChartValue(tick, 1)}
       </SvgText>
     </G>
   );
 }
 const styles = StyleSheet.create({
   container: { gap: 10, width: "100%" },
-  unit: { color: Palette.secondaryText, fontSize: 12 },
   tooltip: {
     position: "absolute",
     paddingHorizontal: 8,
@@ -293,23 +433,40 @@ const styles = StyleSheet.create({
     borderColor: Palette.actionGreen,
   },
   tooltipText: { color: Palette.forest, fontSize: 12, fontWeight: "600", textAlign: "center" },
-  details: {
-    color: Palette.forest,
-    fontSize: 13,
-    lineHeight: 20,
-    backgroundColor: Palette.paleGreen,
-    padding: 12,
-    borderRadius: 12,
-  },
-  hint: { color: Palette.secondaryText, fontSize: 12 },
-  browse: { gap: 8 },
-  table: { gap: 8 },
-  row: {
-    color: Palette.forest,
-    fontSize: 13,
-    lineHeight: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: Palette.border,
+  readout: { flexDirection: "row", alignItems: "center", gap: 8 },
+  readoutBox: {
+    flex: 1,
+    minHeight: 52,
+    justifyContent: "center",
+    paddingHorizontal: 12,
     paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: Palette.paleGreen,
   },
+  valueLine: { flexDirection: "row", alignItems: "baseline", gap: 12 },
+  when: { flex: 1, color: Palette.forest, fontSize: 14 },
+  value: {
+    flexShrink: 0,
+    maxWidth: "45%",
+    color: Palette.forest,
+    fontSize: 15,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  aside: { flex: 1, color: Palette.secondaryText, fontSize: 12, textAlign: "right" },
+  hint: { color: Palette.secondaryText, fontSize: 12, textAlign: "center" },
+  step: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 18,
+    backgroundColor: Palette.actionGreen,
+  },
+  stepDisabled: { backgroundColor: Palette.supportingBorder },
+  pressed: { opacity: 0.6 },
+  toggle: { alignSelf: "flex-start" },
+  toggleText: { color: Palette.actionGreen, fontSize: 14, fontWeight: "600", lineHeight: 21 },
+  row: { paddingVertical: 10 },
+  divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Palette.supportingBorder },
 });

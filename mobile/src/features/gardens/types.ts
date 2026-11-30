@@ -22,10 +22,22 @@ export type Garden = {
   ownerUserId: string | null;
   organizationId: string | null;
   isPublic: boolean;
+  // A card colour key (constants/card-colors.ts), or null until someone picks one: the app then
+  // works one out from the id (gardenColor).
+  color: string | null;
   createdByUserId: string;
   createdAt: string;
   updatedAt: string;
   capabilities: string[];
+  // The organization's name, for its members. Null for a personal garden, and for someone who sees
+  // an organization's public garden without being a member.
+  organizationName: string | null;
+};
+
+// A garden as the garden list gives it: also how many beds and unfinished plantings it has.
+export type GardenListItem = Garden & {
+  bedCount: number;
+  currentPlantingCount: number;
 };
 
 // What everyone holding a role gets on one garden. override is null when the role uses its access
@@ -50,6 +62,11 @@ export type GardenBed = {
   createdByUserId: string;
   createdAt: string;
   updatedAt: string;
+};
+
+// A bed as its garden's list of beds gives it: also the cells its unfinished plantings hold.
+export type GardenBedListItem = GardenBed & {
+  plantedCells: { gridRow: number; gridColumn: number }[];
 };
 
 // One bed on its own also says what the signed-in person may do on its garden.

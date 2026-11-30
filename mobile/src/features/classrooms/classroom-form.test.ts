@@ -4,7 +4,7 @@ import {
   studentsLabel,
   validateClassroom,
 } from "./classroom-form";
-import { colorOf, COLOR_KEYS } from "./colors";
+import { colorOf, COLOR_KEYS } from "@/constants/card-colors";
 
 const fields = (overrides = {}) => ({
   name: "Biology",

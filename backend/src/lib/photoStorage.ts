@@ -10,6 +10,11 @@ export function plantingFolder(plantingId: string) {
   return `plantings/${plantingId}/`;
 }
 
+// An organization's banner and logo live under the organization, the same way.
+export function organizationFolder(organizationId: string) {
+  return `organizations/${organizationId}/`;
+}
+
 // How long a link to view a photo keeps working, in seconds.
 const VIEW_URL_SECONDS = 15 * 60;
 
@@ -43,6 +48,12 @@ export async function createPhotoViewUrls(objectKeys: string[]) {
     if (path && signedUrl) urls.set(path, signedUrl);
   }
   return urls;
+}
+
+// One file's link, or null when there's no file.
+export async function createPhotoViewUrl(objectKey: string | null) {
+  if (objectKey === null) return null;
+  return (await createPhotoViewUrls([objectKey])).get(objectKey) ?? null;
 }
 
 // Removing a file that is already gone isn't an error.

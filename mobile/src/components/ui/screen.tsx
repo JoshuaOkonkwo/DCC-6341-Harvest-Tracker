@@ -19,19 +19,22 @@ type ScreenProps = {
   // pull can't throw away what someone typed. Sections inside the page join in with
   // useRefreshOnPull. An empty list turns it on for a page whose data is all in sections.
   refresh?: Refreshable[];
+  // A plain white section after the content, running edge to edge and down to the bottom of the
+  // page, for one view of data such as a chart. Its own content keeps the page's width.
+  band?: ReactNode;
   children: ReactNode;
 };
 
 // A page on the app canvas, scrolling when its content is long. On iOS 26 the navigation header is
 // see-through and the page sits under it, so the content starts below the header and scrolls
 // beneath it.
-export function Screen({ header, centered, refresh, children }: ScreenProps) {
+export function Screen({ header, centered, refresh, band, children }: ScreenProps) {
   const { refreshControl, context } = usePullToRefresh(refresh);
 
   const scroll = (
     <ScrollView
       style={styles.page}
-      contentContainerStyle={[styles.content, centered && styles.centered]}
+      contentContainerStyle={band ? styles.withBand : [styles.content, centered && styles.centered]}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       // Dragging the page pulls the keyboard down: with the finger on iOS, at once on Android.
@@ -40,7 +43,18 @@ export function Screen({ header, centered, refresh, children }: ScreenProps) {
       automaticallyAdjustKeyboardInsets
       refreshControl={refreshControl}
     >
-      <PullProvider value={context}>{children}</PullProvider>
+      <PullProvider value={context}>
+        {band ? (
+          <>
+            <View style={styles.content}>{children}</View>
+            <View style={styles.band}>
+              <View style={styles.bandContent}>{band}</View>
+            </View>
+          </>
+        ) : (
+          children
+        )}
+      </PullProvider>
     </ScrollView>
   );
 
@@ -65,4 +79,20 @@ const styles = StyleSheet.create({
     alignSelf: "center",
   },
   centered: { flexGrow: 1, justifyContent: "center" },
+  withBand: { flexGrow: 1 },
+  band: {
+    flexGrow: 1,
+    backgroundColor: Palette.white,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Palette.supportingBorder,
+  },
+  bandContent: {
+    gap: 16,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 32,
+    width: "100%",
+    maxWidth: MAX_CONTENT_WIDTH,
+    alignSelf: "center",
+  },
 });

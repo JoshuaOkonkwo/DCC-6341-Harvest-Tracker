@@ -179,6 +179,21 @@ Example response for a caller with a personal garden and active organization mem
     "bedName": "Bed A"
   },
   "weeklyYield": [{ "quantity": 0.8, "unit": "kg" }],
+  "dailyYield": [
+    { "day": "2026-01-04", "kg": 0 },
+    { "day": "2026-01-05", "kg": 0.5 },
+    { "day": "2026-01-06", "kg": 0.3 }
+  ],
+  "recentPlantings": [
+    {
+      "id": "5b6c1d2e-3f40-4a5b-8c7d-9e0f1a2b3c4d",
+      "cropName": "Basil",
+      "variety": "Genovese",
+      "bedName": "Bed A",
+      "gardenId": "b619b6b2-1285-4c55-b4b3-418564e01b88",
+      "gardenName": "Back yard"
+    }
+  ],
   "organizationCount": 2,
   "community": {
     "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
@@ -205,8 +220,11 @@ Example response for a caller with a personal garden and active organization mem
 | `gardenSnapshot.plantCount` | Number of active planting records across the garden's beds. Each record is a crop or batch, so this is an active planting count |
 | `latestHarvest` | The most recent harvest in the caller's personal gardens: the latest `harvestedOn` day, then the latest recorded. `harvestedOn` is the calendar day (`YYYY-MM-DD`), and `quantity` and `unit` are as recorded. `null` when there is none |
 | `weeklyYield` | Recorded harvest quantities from Sunday through today inclusive, grouped by compatible unit; e.g. `{ "quantity": 3.8, "unit": "kg" }`. Empty when none were recorded in that range |
+| `dailyYield` | Every day from Sunday through today, Sunday first, each with that day's harvests by weight in the caller's personal gardens, converted to kg (`0` on a day without one). Count and custom units are left out, since they can't be added to weights |
+| `recentPlantings` | One planting for each of up to three gardens, personal or an organization's, that the caller was most recently active in, newest first: the unfinished planting there they most recently recorded something on (planted it, or added an observation, harvest, or growth stage). Only gardens they can still see. All activity in one garden gives one |
 | `organizationCount` | Number of organizations where the caller has an `active` membership |
 | `community` | The organization the caller was most recently active in, as it is for them. `null` without an `active` membership |
+| `community.logoUrl` | A short-lived link to view the organization's logo, or `null` when it has none |
 | `community.roleName`, `community.isOwner` | The caller's role there, and whether they own it |
 | `community.memberCount` | Active members only. Invited and removed memberships are excluded |
 | `community.workGardenCount` | Its gardens where the role the caller acts as has `add_observation`: where they can record. The owner can work in all of them |
@@ -279,7 +297,8 @@ Changes an organization's settings. Only an `active` member whose role has the `
   "description": "Optional",
   "isPublic": true,
   "memberLimit": 25,
-  "organizationType": "educational"
+  "organizationType": "educational",
+  "color": "plum"
 }
 ```
 
@@ -290,6 +309,7 @@ Changes an organization's settings. Only an `active` member whose role has the `
 | `isPublic` | `true` or `false` |
 | `memberLimit` | Whole number, from 1 to 2147483647. `null` removes the limit. Can't be lower than the number of `invited` and `active` members |
 | `organizationType` | `standard` or `educational`. A standard organization can be changed to educational, but an educational one can't be changed back |
+| `color` | The organization's accent colour: one of the class card colours (`green`, `teal`, `blue`, `indigo`, `plum`, `rose`, `amber`, `slate`). `null` goes back to the automatic colour |
 
 Responses:
 
@@ -326,6 +346,9 @@ Returns one organization the caller is an `active` member of. Requires authentic
   "organizationType": "standard",
   "isPublic": false,
   "memberLimit": 25,
+  "color": null,
+  "bannerUrl": null,
+  "logoUrl": "https://…/organizations/7c9e…/4f1a….jpg?token=…",
   "createdByUserId": "8ed216a7-27bb-4afe-a3eb-5b57b8fc3a32",
   "createdAt": "2026-10-25T14:03:00.000Z",
   "updatedAt": "2026-10-25T14:03:00.000Z",
@@ -336,6 +359,7 @@ Returns one organization the caller is an `active` member of. Requires authentic
 ```
 
 - `memberCount` is the number of `invited` and `active` members, which is what `memberLimit` counts.
+- `bannerUrl` and `logoUrl` are short-lived links to view the organization's [pictures](#organization-pictures), or `null` when it has none. The list of organizations has them too. They aren't stored: ask again once one expires.
 - `role` is the caller's own membership role, and `capabilities` lists every capability the caller has (garden, organization, and classroom), sorted. The owner has every capability. A client can use them to hide actions the caller can't take, such as editing settings without `manage_organization`. The API still enforces them.
 - `ownerUserId` is the owner, and `isOwner` says whether that's the caller.
 - Becoming educational turns classes on. Nobody's role changes: every kind of organization uses Manager, Contributor, and Viewer.
@@ -347,6 +371,25 @@ Responses:
 - `400`: an invalid id
 - `401`: missing or invalid access token
 - `404`: the organization doesn't exist, or the caller isn't an active member of it
+
+### Organization pictures
+
+An organization can have a **banner** (a wide picture across the top of its page) and a **logo** (a square that stands for it in lists). Changing either takes `manage_organization`. Without them the app draws a pattern in the organization's `color`; without a logo it shows the middle of the banner. They upload the same way as planting photos (see [File interface](#file-interface)):
+
+| Endpoint | What it does |
+| --- | --- |
+| `POST /api/v1/organizations/:organizationId/picture-uploads` | Body `{ "filename", "mediaType", "byteSize" }`, as for a planting photo (JPEG or PNG, up to the photo size limit). Records a pending file under the organization and returns `201` with `{ "storedFileId", "uploadUrl" }` |
+| `PUT /api/v1/organizations/:organizationId/banner` | Body `{ "storedFileId" }`. Once the file is uploaded, makes it the banner. The banner it replaces is deleted, file and all. Returns the organization, as `GET` does |
+| `DELETE /api/v1/organizations/:organizationId/banner` | Removes the banner and deletes its file. Returns the organization. Removing one that isn't there isn't an error |
+| `PUT` and `DELETE /api/v1/organizations/:organizationId/logo` | The same, for the logo |
+
+Rules these endpoints enforce:
+
+- A caller who isn't an `active` member gets `404`; one without `manage_organization` gets `403`.
+- Only the person who started an upload can use it, only for the organization it was started for, and only once (a file can't be both the banner and the logo). Anything else gets `404` "Picture upload not found.".
+- A file that hasn't arrived in Storage yet gets `409`. One that isn't what was promised (size or type) gets `400`, and is deleted.
+- The app crops and shrinks pictures before uploading them; the API doesn't resize anything.
+- Only members get the banner. The logo also goes to anyone looking up a working invite code, and to Home's community card (see [Joining with an invite](#joining-with-an-invite) and [Get your dashboard](#get-your-dashboard)).
 
 ### Gardens and garden beds
 
@@ -361,12 +404,12 @@ A garden can be made **public** with `isPublic`. Anyone signed in can then view 
 | Endpoint | What it does | Needs |
 | --- | --- | --- |
 | `POST /api/v1/gardens` | Creates a garden (`201`). Personal unless `organizationId` is given | Anyone for a personal garden. `create_garden` in the organization for an organization garden |
-| `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first. `?organizationId=` narrows it to that organization's gardens, under the same rule | Signed in. With `organizationId`, an `active` member of that organization |
-| `GET /api/v1/gardens/:gardenId` | One garden | `view` |
-| `PATCH /api/v1/gardens/:gardenId` | Changes a garden: its name, description, or whether it's public | `edit_garden` |
+| `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first. `?organizationId=` narrows it to that organization's gardens, under the same rule Each also has `organizationName` (`null` for a personal garden), `bedCount`, and `currentPlantingCount` (its unfinished plantings) | Signed in. With `organizationId`, an `active` member of that organization |
+| `GET /api/v1/gardens/:gardenId` | One garden, with `organizationName` (see below) | `view` |
+| `PATCH /api/v1/gardens/:gardenId` | Changes a garden: its name, description, colour, or whether it's public | `edit_garden` |
 | `DELETE /api/v1/gardens/:gardenId` | Deletes a garden and everything under it (`204`) | The same |
 | `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) with a grid of the given size | `create_bed` |
-| `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first | `view` |
+| `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first. Each also has `plantedCells`: the `{ "gridRow", "gridColumn" }` of every unfinished planting in it, by row then column | `view` |
 | `GET /api/v1/garden-beds/qr/:qrIdentifier` | The bed a QR code names, the same response as by id | `view` |
 | `GET /api/v1/garden-beds/:gardenBedId` | One bed | `view` |
 | `PATCH /api/v1/garden-beds/:gardenBedId` | Changes a bed, including the size of its grid | `edit_bed` |
@@ -375,7 +418,7 @@ A garden can be made **public** with `isPublic`. Anyone signed in can then view 
 Create a garden with a body like this (unknown fields are rejected). A bed takes `name`, `description`, `gridRows`, and `gridColumns`:
 
 ```json
-{ "name": "Back yard", "description": "Optional", "organizationId": "…", "isPublic": false }
+{ "name": "Back yard", "description": "Optional", "organizationId": "…", "isPublic": false, "color": "teal" }
 ```
 
 | Field | Required | Notes |
@@ -384,11 +427,14 @@ Create a garden with a body like this (unknown fields are rejected). A bed takes
 | `description` | no | Up to 500 characters |
 | `organizationId` | no | Gardens only. Makes it an organization garden |
 | `isPublic` | no | Gardens only. Defaults to `false` |
+| `color` | no | Gardens only. One of the class card colours: `green`, `teal`, `blue`, `indigo`, `plum`, `rose`, `amber`, `slate`. Returned as `null` until one is picked; the app then works one out from the garden's id |
 | `gridRows`, `gridColumns` | yes, for a bed | Beds only. Whole numbers from 1 to 13: the size of the bed's grid |
 
 > **Overruled (2026-11-10):** the grid used to be beds placed in cells of the garden's grid. It moved to plantings in cells of each bed's grid, because a bed is the space people plan crops in.
 
-`PATCH` sends only the fields to change and at least one. `description: null` clears it. A garden's `PATCH` takes `name`, `description`, and `isPublic` (it can't change owner). A bed's takes `name`, `description`, `gridRows`, and `gridColumns`. A bed's `qrIdentifier` never changes when the bed is renamed.
+`PATCH` sends only the fields to change and at least one. `description: null` clears it. A garden's `PATCH` takes `name`, `description`, `isPublic`, and `color` (`color: null` goes back to the automatic colour; it can't change owner). A bed's takes `name`, `description`, `gridRows`, and `gridColumns`. A bed's `qrIdentifier` never changes when the bed is renamed.
+
+A single garden (from `GET`, `POST`, or `PATCH`) includes `organizationName`: its organization's name for an `active` member of that organization, and `null` for anyone else (someone viewing a public garden by its link), so a private organization isn't revealed. It's `null` for a personal garden too.
 
 Gardens and single beds include `capabilities`, the garden capabilities the caller holds on that garden (for example `["view", "create_bed", "edit_bed"]`), so a client can hide actions the caller can't use. The API still enforces them. A list of beds doesn't repeat them: use the garden's. Whether the caller may change or delete the garden itself is `edit_garden` in `capabilities`. On an organization garden, `capabilities` also includes `manage_permissions` when the caller's organization role has it, so a client can offer to change who can access the garden; that one comes from the organization role, not from the garden's overrides.
 
@@ -713,7 +759,7 @@ Collections return `{ "items": [...], "nextCursor": "..." | null }` and take `?l
 | `PATCH /api/v1/organization-members/:membershipId` | Body `{ "roleId" }` changes the role, or `{ "status": "active" }` reinstates a removed member. Exactly one of the two | `manage_members` |
 | `DELETE /api/v1/organization-members/:membershipId` | Removes the member (`204`) and deletes their garden overrides | `manage_members` |
 | `POST /api/v1/organizations/:organizationId/invites` | Creates an invite (`201`) | `manage_members` |
-| `GET /api/v1/organizations/:organizationId/invites` | Lists the organization's invites, newest first, including revoked and expired ones. Class invites are listed with their class | `manage_members` |
+| `GET /api/v1/organizations/:organizationId/invites` | Lists the organization's working invites, newest first. `?status=all` adds the revoked, expired, and used-up ones. Class invites are listed with their class | `manage_members` |
 | `GET /api/v1/organizations/:organizationId/roles` | Lists the fixed roles, highest rank first: `{ id, name, description, membership, accessLevel, assignable }`. `membership`: a member can hold it. `accessLevel`: it can be given on one garden (Viewer and Contributor). `assignable`: the caller may give it. Not paged | `manage_members` or `manage_permissions` |
 | `DELETE /api/v1/organization-invites/:inviteId` | Revokes the invite (`204`). A class's invite is revoked through its class instead, and is `404` here | `manage_members` |
 | `POST /api/v1/organization-invites/lookup` | Body `{ "token" }` shows what an invite is for, without joining. Takes an organization's code or a class's | Signed in, with a working code |
@@ -764,6 +810,7 @@ Both kinds of code go to the same two endpoints, so the app needs only one place
   "organizationId": "…",
   "organizationName": "Garden Club",
   "organizationType": "standard",
+  "logoUrl": null,
   "roleName": "Contributor",
   "roleCanViewGardens": true,
   "alreadyMember": false
@@ -781,6 +828,7 @@ A class's invite answers like this instead. `alreadyMember` means already in the
   "classroomName": "Biology",
   "sectionLabel": "Period 2",
   "color": "green",
+  "logoUrl": null,
   "educators": [{ "firstName": "Maya", "lastName": "Lopez" }],
   "alreadyMember": false
 }
@@ -797,6 +845,7 @@ Rules these endpoints enforce:
 - Joins lock the organization, so two people can't take the last seat or an invite's last use.
 - **Rate limit:** an account gets 10 wrong codes a minute, shared between both endpoints, and then `429` until the minute is over. Only a `404` uses up a try, so someone joining normally isn't limited. A try counts from when a request starts until it's answered, so more than 10 requests sent at the same moment can get `429` even with a good code. That's far beyond a double tap, and it's what stops guesses sent all at once from getting past the limit. The count is kept in the database, so it holds however many copies of the API are running.
 - The owner can't leave: `409`. They have to transfer ownership first. An owner who is the only member can't leave at all, because organizations can't be deleted yet.
+- `logoUrl` is a short-lived link to view the organization's logo, or `null` when it has none, for both kinds of code. It's shown before joining, so anyone holding a working code sees the logo (but not the banner).
 - `roleCanViewGardens` says whether the invite's role can view gardens. Every built-in role can, so it's true today.
 - **Class codes** make the person a `student` of the class. They only work for an `active` member of the class's organization, and never join anyone to it: anyone else, including someone only `invited` or removed, gets `403` "Join *organization name* before joining this class." An archived class gets `409` "This class is archived." Neither uses up a try, because the code is right. Someone already in the class stays as they are, as a student or an educator, and the code isn't used up.
 
@@ -841,7 +890,7 @@ Who can do what:
 | `POST /api/v1/classrooms/:classroomId/gardens` | Body `{ "gardenIds": [...] }` (1 to 100) adds gardens of the class's organization (`204`). Gardens already on the class are skipped | Managers |
 | `DELETE /api/v1/classrooms/:classroomId/gardens/:gardenId` | Takes the garden off the class (`204`) | Managers |
 | `POST /api/v1/classrooms/:classroomId/invites` | Creates a code for joining as a student (`201`). Body `{ "expiresIn"?, "maxUses"? }`, with the same rules as an organization's invite but no role. `409` for an archived class | Its educators, Managers |
-| `GET /api/v1/classrooms/:classroomId/invites` | The class's codes, newest first, in pages, including revoked and expired ones: `{ id, classroomId, token, expiresAt, maxUses, useCount, revokedAt, createdByUserId, createdAt }` | Its educators, Managers |
+| `GET /api/v1/classrooms/:classroomId/invites` | The class's working codes, newest first, in pages; `?status=all` adds the revoked, expired, and used-up ones: `{ id, classroomId, token, expiresAt, maxUses, useCount, revokedAt, createdByUserId, createdAt }` | Its educators, Managers |
 | `DELETE /api/v1/classrooms/:classroomId/invites/:inviteId` | Revokes one of the class's codes (`204`). Any other invite is `404` | Its educators, Managers |
 
 A class looks like this. `myRole` is the caller's place in it (`educator`, `student`, or `null`), and `actions` lists what the caller may do (`edit`, `archive`, `delete`, `view_students`, `manage_students`, `manage_educators`, `manage_gardens`, `manage_activities`). The list endpoint returns the same, without `actions`.

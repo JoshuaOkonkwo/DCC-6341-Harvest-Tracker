@@ -4,11 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
 import { ConfirmPanel } from "@/components/ui/confirm-panel";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Sheet } from "@/components/ui/sheet";
 import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Palette } from "@/constants/palette";
@@ -39,9 +39,9 @@ type BedPlantingsProps = {
   editing?: boolean;
   // Called when editing ends, with a message to show if something was saved.
   onEditingDone?: (message?: string) => void;
-  // Opens the bed's details form. Offered while editing, until a planting has been moved, so moves
-  // waiting for Save changes are never lost by leaving.
-  onEditDetails?: () => void;
+  // Told how many spaces unfinished plantings hold, once every planting has loaded and whenever it
+  // changes, so the bed's page can say how full it is.
+  onPlantedCount?: (count: number) => void;
 };
 
 const OUT_OF_DATE =
@@ -64,7 +64,7 @@ export function BedPlantings({
   capabilities,
   editing = false,
   onEditingDone,
-  onEditDetails,
+  onPlantedCount,
 }: BedPlantingsProps) {
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -104,6 +104,10 @@ export function BedPlantings({
   const canAdd = capabilities.includes("create_planting");
   const canMove = capabilities.includes("edit_planting");
   const unfinished = (plantings.items ?? []).filter((p) => p.status !== "completed");
+  const plantedCount = plantings.items && !hasMore ? unfinished.length : undefined;
+  useEffect(() => {
+    if (plantedCount !== undefined) onPlantedCount?.(plantedCount);
+  }, [plantedCount, onPlantedCount]);
 
   // Where each planting has been moved to while arranging. Nothing is sent until Save changes.
   // Until something moves, it is where the server says.
@@ -198,9 +202,6 @@ export function BedPlantings({
     const ready = plantings.items !== undefined && !hasMore;
     return (
       <View style={styles.section}>
-        {onEditDetails && moves.length === 0 ? (
-          <Button label="Edit details" variant="secondary" onPress={onEditDetails} />
-        ) : null}
         <Text accessibilityRole="header" style={styles.title}>
           Arrange plantings
         </Text>
@@ -268,22 +269,15 @@ export function BedPlantings({
         <Text accessibilityRole="header" style={styles.title}>
           Plantings
         </Text>
-        <View
-          accessibilityRole="radiogroup"
-          accessibilityLabel="Show plantings as"
-          style={styles.views}
-        >
-          <Chip
-            label="Grid"
-            role="radio"
-            selected={view === "grid"}
-            onPress={() => choose("grid")}
-          />
-          <Chip
-            label="List"
-            role="radio"
-            selected={view === "list"}
-            onPress={() => choose("list")}
+        <View style={styles.views}>
+          <SegmentedControl
+            label="Show plantings as"
+            options={[
+              { value: "grid", label: "Grid" },
+              { value: "list", label: "List" },
+            ]}
+            value={view}
+            onChange={choose}
           />
         </View>
       </View>
@@ -341,7 +335,7 @@ const styles = StyleSheet.create({
   section: { gap: 12 },
   heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   title: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
-  views: { flexDirection: "row", gap: 6 },
+  views: { width: 160 },
   hint: { color: Palette.secondaryText, fontSize: 12 },
   empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
 });

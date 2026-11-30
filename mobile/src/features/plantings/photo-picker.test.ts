@@ -10,6 +10,16 @@ jest.mock("expo-file-system", () => ({
     },
   })),
 }));
+// Shrinking and converting have their own tests (lib/upload-image.test.ts). Here a photo comes back
+// as a JPEG at a new address whenever it had to be changed.
+jest.mock("@/lib/upload-image", () => ({
+  ...jest.requireActual("@/lib/upload-image"),
+  prepareForUpload: jest.fn(async (source: { uri: string; mimeType?: string }) =>
+    source.mimeType === "image/jpeg" || source.mimeType === "image/png"
+      ? { uri: source.uri, mediaType: source.mimeType }
+      : { uri: "file:///converted", mediaType: "image/jpeg" },
+  ),
+}));
 jest.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: jest.fn(),
   launchCameraAsync: jest.fn(),
@@ -65,14 +75,16 @@ describe("choosePhoto", () => {
     await expect(choosePhoto()).resolves.toBeUndefined();
   });
 
-  it.each(["image/heic", "image/gif", undefined])(
-    "refuses a photo of type %s",
-    async (mimeType) => {
-      library.mockResolvedValue(picked({ mimeType }));
+  it("uploads an iPhone HEIC photo as a JPEG, with a matching name", async () => {
+    library.mockResolvedValue(picked({ mimeType: "image/heic", fileName: "IMG_4021.HEIC" }));
 
-      await expect(choosePhoto()).rejects.toThrow("JPEG or PNG");
-    },
-  );
+    await expect(choosePhoto()).resolves.toEqual({
+      uri: "file:///converted",
+      filename: "IMG_4021.jpg",
+      mediaType: "image/jpeg",
+      byteSize: 1024,
+    });
+  });
 
   it("refuses a photo over 10 MB, but not one exactly at it", async () => {
     library.mockResolvedValue(picked({ mimeType: "image/png" }));
@@ -150,9 +162,11 @@ describe("choosePhotos", () => {
     expect(await choosePhotos(5)).toEqual([]);
   });
 
-  it("refuses a photo that isn't a JPEG or PNG", async () => {
+  it("converts a photo that isn't a JPEG or PNG", async () => {
     library.mockResolvedValue(picked({ mimeType: "image/heic" }));
 
-    await expect(choosePhotos(5)).rejects.toThrow("Choose a JPEG or PNG photo.");
+    expect(await choosePhotos(5)).toEqual([
+      expect.objectContaining({ uri: "file:///converted", mediaType: "image/jpeg" }),
+    ]);
   });
 });

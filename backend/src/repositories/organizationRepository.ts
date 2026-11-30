@@ -1,6 +1,11 @@
-import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { organization, organizationMembership, resourceRole } from "../db/schema/index.js";
+import {
+  organization,
+  organizationMembership,
+  resourceRole,
+  storedFile,
+} from "../db/schema/index.js";
 import type { Executor } from "./executor.js";
 import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
 
@@ -20,6 +25,7 @@ export type OrganizationChanges = {
   isPublic?: boolean;
   memberLimit?: number | null;
   organizationType?: "standard" | "educational";
+  color?: string | null;
 };
 
 // Creates the organization atomically with the creator as its owner, holding the top role, Manager.
@@ -75,7 +81,16 @@ export async function patchOrganization(
   return updated;
 }
 
-// An organization's own columns, and the role the user holds in it.
+// Where in Storage an organization's banner or logo is, or null when it has none.
+export function pictureKey(
+  column: typeof organization.bannerStoredFileId | typeof organization.logoStoredFileId,
+) {
+  return sql<
+    string | null
+  >`(select ${storedFile.storageObjectKey} from ${storedFile} where ${storedFile.id} = ${column})`;
+}
+
+// An organization's own columns, where its pictures are, and the role the user holds in it.
 const organizationWithRole = {
   id: organization.id,
   organizationType: organization.organizationType,
@@ -83,6 +98,9 @@ const organizationWithRole = {
   description: organization.description,
   isPublic: organization.isPublic,
   memberLimit: organization.memberLimit,
+  color: organization.color,
+  bannerObjectKey: pictureKey(organization.bannerStoredFileId),
+  logoObjectKey: pictureKey(organization.logoStoredFileId),
   ownerUserId: organization.ownerUserId,
   createdByUserId: organization.createdByUserId,
   createdAt: organization.createdAt,
@@ -123,6 +141,64 @@ export async function listOrganizationsOf(
     .limit(options.limit + 1);
 
   return toPage(rows, options.limit, (row) => row.id);
+}
+
+// An organization's name, or undefined if there's no such organization. Says nothing else about it,
+// so it's safe to show anyone who can see something the organization owns, such as a public garden.
+export async function findOrganizationName(executor: Executor, organizationId: string) {
+  const [found] = await executor
+    .select({ name: organization.name })
+    .from(organization)
+    .where(eq(organization.id, organizationId));
+  return found?.name;
+}
+
+export type OrganizationPicture = "banner" | "logo";
+
+const PICTURE_COLUMN = {
+  banner: "bannerStoredFileId",
+  logo: "logoStoredFileId",
+} as const;
+
+// The file an organization's banner or logo is now, if any. Call it with the organization locked.
+export async function findOrganizationPicture(
+  executor: Executor,
+  organizationId: string,
+  picture: OrganizationPicture,
+) {
+  const [found] = await executor
+    .select({ id: storedFile.id, storageObjectKey: storedFile.storageObjectKey })
+    .from(organization)
+    .innerJoin(storedFile, eq(storedFile.id, organization[PICTURE_COLUMN[picture]]))
+    .where(eq(organization.id, organizationId));
+  return found;
+}
+
+// Points an organization's banner or logo at a file, or at nothing with null.
+export async function setOrganizationPicture(
+  executor: Executor,
+  organizationId: string,
+  picture: OrganizationPicture,
+  storedFileId: string | null,
+) {
+  await executor
+    .update(organization)
+    .set({ [PICTURE_COLUMN[picture]]: storedFileId })
+    .where(eq(organization.id, organizationId));
+}
+
+// Whether a file is already some organization's banner or logo.
+export async function storedFileIsOrganizationPicture(executor: Executor, storedFileId: string) {
+  const [found] = await executor
+    .select({ id: organization.id })
+    .from(organization)
+    .where(
+      or(
+        eq(organization.bannerStoredFileId, storedFileId),
+        eq(organization.logoStoredFileId, storedFileId),
+      ),
+    );
+  return found !== undefined;
 }
 
 // One organization, if the user is an active member of it.

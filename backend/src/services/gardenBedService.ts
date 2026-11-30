@@ -10,7 +10,7 @@ import {
   removeGardenBed,
   type GardenBedChanges,
 } from "../repositories/gardenBedRepository.js";
-import { findPlantingOutsideGrid } from "../repositories/plantingRepository.js";
+import { findPlantingOutsideGrid, listPlantedCells } from "../repositories/plantingRepository.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
 import { listStoredFilesInBed, removeStoredFiles } from "../repositories/storedFileRepository.js";
 import { requireGardenCapability } from "./gardenAccess.js";
@@ -84,6 +84,7 @@ export async function getGardenBedByQrIdentifier(userId: string, qrIdentifier: s
   });
 }
 
+// A garden's beds, each with the cells its unfinished plantings hold (plantedCells).
 export async function listGardenBeds(userId: string, gardenId: string, page: GardenBedPage) {
   return inTransaction(async (tx) => {
     await requireGardenCapability(tx, {
@@ -92,7 +93,20 @@ export async function listGardenBeds(userId: string, gardenId: string, page: Gar
       capability: "view",
       denied: "You do not have permission to see this garden.",
     });
-    return listBedsInGarden(tx, gardenId, page);
+    const { items, next } = await listBedsInGarden(tx, gardenId, page);
+    const cells = await listPlantedCells(
+      tx,
+      items.map((bed) => bed.id),
+    );
+    return {
+      items: items.map((bed) => ({
+        ...bed,
+        plantedCells: cells
+          .filter((cell) => cell.gardenBedId === bed.id)
+          .map(({ gridRow, gridColumn }) => ({ gridRow, gridColumn })),
+      })),
+      next,
+    };
   });
 }
 

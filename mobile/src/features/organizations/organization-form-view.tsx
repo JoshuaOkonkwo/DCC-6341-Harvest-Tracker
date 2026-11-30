@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
+import { ColorPicker } from "@/components/ui/color-picker";
 import { ErrorNote } from "@/components/ui/error-note";
 import { FormSection } from "@/components/ui/form-section";
 import { OptionPicker } from "@/components/ui/option-picker";
@@ -118,6 +119,13 @@ export function OrganizationForm({
           onChangeText={(value) => set("description", value)}
           error={errors.description}
         />
+        {fields.color === undefined ? null : (
+          <ColorPicker
+            label="Colour"
+            value={fields.color}
+            onChange={(value) => set("color", value)}
+          />
+        )}
       </FormSection>
 
       <FormSection title="Type">

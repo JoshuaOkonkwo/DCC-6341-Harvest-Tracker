@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react-n
 
 import * as classroomsApi from "@/features/classrooms/api";
 import * as gardensApi from "@/features/gardens/api";
-import type { Garden } from "@/features/gardens/types";
+import type { GardenListItem } from "@/features/gardens/types";
 import { takeFlash } from "@/hooks/use-flash";
 import { ApiError } from "@/lib/api";
 
@@ -45,6 +45,9 @@ function view(overrides: Partial<OrganizationView> = {}): OrganizationView {
     organizationType: "standard",
     isPublic: false,
     memberLimit: 25,
+    color: null,
+    bannerUrl: null,
+    logoUrl: null,
     ownerUserId: "u-1",
     createdByUserId: "u-1",
     createdAt: "2026-10-01T00:00:00.000Z",
@@ -68,7 +71,7 @@ const member = {
   capabilities: ["view"],
 };
 
-function garden(overrides: Partial<Garden> = {}): Garden {
+function garden(overrides: Partial<GardenListItem> = {}): GardenListItem {
   return {
     id: "g-1",
     name: "North plot",
@@ -76,10 +79,15 @@ function garden(overrides: Partial<Garden> = {}): Garden {
     ownerUserId: null,
     organizationId: "o-1",
     isPublic: false,
+    color: null,
     createdByUserId: "u-1",
     createdAt: "2026-10-02T00:00:00.000Z",
     updatedAt: "2026-10-02T00:00:00.000Z",
     capabilities: ["view"],
+
+    organizationName: "Maple Community Garden Club",
+    bedCount: 0,
+    currentPlantingCount: 0,
     ...overrides,
   };
 }
@@ -91,19 +99,45 @@ beforeEach(() => {
 });
 
 describe("OrganizationScreen", () => {
-  it("shows the organization's name, kind, size, role, and description", async () => {
+  it("shows the organization's name, size, and description, without its kind or the person's role", async () => {
     getOrganization.mockResolvedValue(view());
     await render(<OrganizationScreen organizationId="o-1" />);
 
     expect(await screen.findByRole("header", { name: "Maple Community Garden Club" })).toBeTruthy();
-    expect(screen.getByText("Standard, 3 of 25 members")).toBeTruthy();
-    expect(screen.getByText("You: Manager")).toBeTruthy();
+    expect(screen.getByText("3 of 25 members")).toBeTruthy();
+    expect(screen.queryByText("You: Manager")).toBeNull();
+    expect(screen.queryByText(/Standard/)).toBeNull();
     expect(screen.getByText("Saturdays at the lot")).toBeTruthy();
     // The thumbnail's initials are decoration (the name is written beside them), so they're hidden
     // from screen readers.
     expect(screen.getByText("MC", { includeHiddenElements: true })).toBeTruthy();
     expect(screen.queryByText("MC")).toBeNull();
     expect(getOrganization).toHaveBeenCalledWith("o-1");
+  });
+
+  it("paints the banner and the logo square in the colour a manager picked", async () => {
+    getOrganization.mockResolvedValue(view({ color: "plum" }));
+    await render(<OrganizationScreen organizationId="o-1" />);
+    await screen.findByText("3 of 25 members");
+
+    const options = { includeHiddenElements: true };
+    expect(screen.getByTestId("organization-banner", options)).toHaveStyle({
+      backgroundColor: "#6B4573",
+    });
+    expect(screen.getByTestId("organization-square-o-1", options)).toHaveStyle({
+      backgroundColor: "#6B4573",
+    });
+  });
+
+  it("lists the gardens like the Gardens tab, with their beds and active plantings", async () => {
+    getOrganization.mockResolvedValue(view());
+    listGardens.mockResolvedValue({
+      items: [garden({ bedCount: 2, currentPlantingCount: 5 })],
+      nextCursor: null,
+    });
+    await render(<OrganizationScreen organizationId="o-1" />);
+
+    expect(await screen.findByText("2 beds, 5 active plantings")).toBeTruthy();
   });
 
   it("lists only this organization's gardens, and opens one", async () => {
@@ -148,7 +182,8 @@ describe("OrganizationScreen", () => {
     await render(<OrganizationScreen organizationId="o-1" />);
 
     const nudge = await screen.findByTestId("invite-nudge");
-    await fireEvent.press(within(nudge).getByRole("button", { name: "Invite people" }));
+    expect(within(nudge).getByText("You're the only member.")).toBeTruthy();
+    await fireEvent.press(within(nudge).getByRole("link", { name: "Invite people" }));
 
     expect(mockPush).toHaveBeenCalledWith("/organizations/o-1/invites");
   });
@@ -162,30 +197,48 @@ describe("OrganizationScreen", () => {
 
     getOrganization.mockResolvedValueOnce(view({ ...member, memberCount: 3 }));
     await render(<OrganizationScreen organizationId="o-1" />);
-    await screen.findByText("You: Member");
+    await screen.findByText("3 of 25 members");
     expect(screen.queryByRole("button", { name: "Invite people" })).toBeNull();
   });
 
   it("doesn't nudge once there are other members, or for people who can't invite", async () => {
     getOrganization.mockResolvedValueOnce(view({ memberCount: 3 }));
     const { unmount } = await render(<OrganizationScreen organizationId="o-1" />);
-    await screen.findByText("You: Manager");
-    expect(screen.queryByText("You're the only member so far")).toBeNull();
+    await screen.findByText("3 of 25 members");
+    expect(screen.queryByTestId("invite-nudge")).toBeNull();
     await unmount();
 
     getOrganization.mockResolvedValueOnce(view({ ...member, memberCount: 1 }));
     await render(<OrganizationScreen organizationId="o-1" />);
-    await screen.findByText("You: Member");
-    expect(screen.queryByRole("button", { name: "Invite people" })).toBeNull();
+    await screen.findByText("1 of 25 members");
+    expect(screen.queryByTestId("invite-nudge")).toBeNull();
   });
 
-  it("opens the organization's details from the top bar, for everyone", async () => {
+  it("gives members who manage nothing an ⓘ that opens About, and no gear", async () => {
     getOrganization.mockResolvedValue(view(member));
     await render(<OrganizationScreen organizationId="o-1" />);
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Organization details" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "About this organization" }));
 
     expect(mockPush).toHaveBeenCalledWith("/organizations/o-1/details");
+    expect(screen.queryByRole("button", { name: "Organization options" })).toBeNull();
+  });
+
+  it("gives managers a gear that opens the organization's own page", async () => {
+    getOrganization.mockResolvedValue(view());
+    await render(<OrganizationScreen organizationId="o-1" />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Organization options" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/organizations/o-1/details");
+    expect(screen.queryByRole("button", { name: "About this organization" })).toBeNull();
+  });
+
+  it("gives the gear to someone who can only change the settings", async () => {
+    getOrganization.mockResolvedValue(view({ capabilities: ["view", "manage_organization"] }));
+    await render(<OrganizationScreen organizationId="o-1" />);
+
+    expect(await screen.findByRole("button", { name: "Organization options" })).toBeTruthy();
   });
 
   it("goes back, or to the Organizations tab when there's nothing to go back to", async () => {
@@ -216,13 +269,14 @@ describe("OrganizationScreen", () => {
     expect(await screen.findByText("Organization not found.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Organization details" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Organization options" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "About this organization" })).toBeNull();
   });
 
   it("reloads the organization and its gardens when the person comes back", async () => {
     getOrganization.mockResolvedValue(view());
     await render(<OrganizationScreen organizationId="o-1" />);
-    await screen.findByText("You: Manager");
+    await screen.findByText("3 of 25 members");
 
     await act(async () => runFocusEffect());
     await act(async () => runFocusEffect());
@@ -250,6 +304,22 @@ describe("OrganizationDetailsScreen", () => {
       ["/organizations/o-1/invites"],
       ["/organizations/o-1/settings"],
     ]);
+  });
+
+  it("shows only the settings to someone who can change them but not manage members", async () => {
+    getOrganization.mockResolvedValue(view({ capabilities: ["view", "manage_organization"] }));
+    await render(<OrganizationDetailsScreen organizationId="o-1" />);
+
+    expect(await screen.findByRole("button", { name: "Organization settings" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Members/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Invites" })).toBeNull();
+  });
+
+  it("calls the owner the owner, with their role", async () => {
+    getOrganization.mockResolvedValue(view({ isOwner: true }));
+    await render(<OrganizationDetailsScreen organizationId="o-1" />);
+
+    expect(await screen.findByText("Owner, Manager")).toBeTruthy();
   });
 
   it("shows members the organization without the ways to manage it", async () => {
@@ -315,7 +385,11 @@ describe("leaving an organization", () => {
     await render(<OrganizationDetailsScreen organizationId="o-1" />);
 
     expect(await screen.findByRole("button", { name: "Leave organization" })).toBeDisabled();
-    expect(screen.getByText(/You're the owner\. To leave, first make another member/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /always needs an owner\. To leave, first open Members and choose Make owner/,
+      ),
+    ).toBeTruthy();
   });
 
   it("explains why a last manager can't leave, and stays on the page", async () => {

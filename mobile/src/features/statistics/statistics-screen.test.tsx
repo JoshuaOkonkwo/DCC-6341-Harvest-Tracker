@@ -69,7 +69,7 @@ beforeEach(() => {
           filters,
           metric: "height",
           unit: "cm",
-          metrics: [{ id: "height", label: "Height" }],
+          metrics: [{ id: "height", label: "height" }],
           units: ["cm", "mm"],
           series: [
             {
@@ -85,8 +85,11 @@ beforeEach(() => {
 });
 it("uses the shared page header and switches between cumulative yields and bars", async () => {
   await render(<StatisticsScreen />);
-  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
   expect(screen.getByRole("header", { name: "Statistics" })).toBeTruthy();
+  // The total leads, above the chart.
+  expect(screen.getByText("2 kg")).toBeTruthy();
+  expect(screen.getByText("harvest")).toBeTruthy();
   // The page shows controls and the chart, not paragraphs explaining them.
   for (const gone of [
     "A closer look at your personal gardens",
@@ -96,14 +99,15 @@ it("uses the shared page header and switches between cumulative yields and bars"
     /^Defaults to the most frequently recorded/,
   ])
     expect(screen.queryByText(gone)).toBeNull();
+  // The chart's title is its menu.
+  await fireEvent.press(screen.getByRole("button", { name: "Chart: Running total" }));
   await fireEvent.press(screen.getByRole("radio", { name: "Per day" }));
-  expect(screen.getByText("Harvested per day")).toBeTruthy();
   expect(screen.getByTestId("bar-harvests-0")).toBeTruthy();
 });
 it("changes period and unit and sends those filters to the API", async () => {
   await render(<StatisticsScreen />);
-  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
-  await fireEvent.press(screen.getByRole("radio", { name: "7 days" }));
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
+  await fireEvent.press(screen.getByRole("radio", { name: "Last 7 days" }));
   await waitFor(() => {
     const filters = jest.mocked(getStatistics).mock.calls.at(-1)![1];
     expect((Date.parse(filters.to) - Date.parse(filters.from)) / 86400000).toBe(6);
@@ -115,9 +119,11 @@ it("changes period and unit and sends those filters to the API", async () => {
 });
 it("defaults growth to a crop and planting and renders measurement controls", async () => {
   await render(<StatisticsScreen />);
-  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
   await fireEvent.press(screen.getByRole("radio", { name: "Growth" }));
-  await waitFor(() => expect(screen.getByText("Growth over time")).toBeTruthy());
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Measurement: Height" })).toBeTruthy(),
+  );
   expect(screen.getByRole("button", { name: "Measurement: Height" })).toBeTruthy();
   expect(jest.mocked(getStatistics).mock.calls.at(-1)![1]).toMatchObject({
     crop: "basil",
@@ -134,8 +140,8 @@ it("offers garden creation without requesting charts when there are no gardens",
 });
 it("validates custom dates before applying them", async () => {
   await render(<StatisticsScreen />);
-  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
-  await fireEvent.press(screen.getByRole("radio", { name: "Custom" }));
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
+  await fireEvent.press(screen.getByRole("radio", { name: "Choose dates" }));
   await fireEvent.changeText(screen.getByLabelText("From"), "2026-02-30");
   await fireEvent.press(screen.getByRole("button", { name: "Apply dates" }));
   expect(screen.getByText("Use valid dates in YYYY-MM-DD format.")).toBeTruthy();
@@ -143,13 +149,13 @@ it("validates custom dates before applying them", async () => {
 // The page's pull-to-refresh control, read off its scroll view: the test renderer draws the
 // control itself without its props.
 function pullControl() {
-  let node = screen.getByText("Cumulative yield").parent;
+  let node = screen.getByText("harvested").parent;
   while (node && !("refreshControl" in node.props)) node = node.parent;
   return node!.props.refreshControl.props as { refreshing: boolean; onRefresh: () => void };
 }
 it("has no refresh button, and pulling down loads the charts again with the spinner", async () => {
   await render(<StatisticsScreen />);
-  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
   expect(screen.queryByRole("button", { name: "Refresh statistics" })).toBeNull();
   const calls = jest.mocked(getStatistics).mock.calls.length;
   let finish!: (chart: StatisticsChart) => void;
@@ -162,11 +168,11 @@ it("has no refresh button, and pulling down loads the charts again with the spin
 });
 it("retains data with retry after a same-filter failure", async () => {
   await render(<StatisticsScreen />);
-  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
   jest.mocked(getStatistics).mockRejectedValueOnce(new Error("Offline"));
   await act(async () => pullControl().onRefresh());
   await waitFor(() => expect(screen.getByText("Offline")).toBeTruthy());
-  expect(screen.getByText("Cumulative yield")).toBeTruthy();
+  expect(screen.getByText("harvested")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.queryByText("Offline")).toBeNull());
 });
@@ -200,6 +206,7 @@ it("shows one planting at a time and restores native weight defaults when switch
   await waitFor(() => expect(screen.getByRole("button", { name: "Unit: g" })).toBeTruthy());
   expect(screen.getAllByTestId("line-harvests")).toHaveLength(1);
   expect(jest.mocked(getStatistics).mock.calls.at(-1)![1].plantingIds).toBe("plant");
+  await fireEvent.press(screen.getByRole("button", { name: "Change what's charted" }));
   await fireEvent.press(screen.getByRole("button", { name: "Unit: g" }));
   await fireEvent.press(screen.getByRole("radio", { name: "kg" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Unit: kg" })).toBeTruthy());
@@ -231,7 +238,8 @@ it("reaches later plantings through selector pagination without rendering extra 
     nextCursor: kind === "plantings" && !filters?.cursor ? "next-page" : null,
   }));
   await render(<StatisticsScreen />);
-  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Change what's charted" }));
   await fireEvent.press(screen.getByRole("button", { name: "Planting: Basil / Bed A" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Load more" })).toBeTruthy());
   await fireEvent.press(screen.getByRole("button", { name: "Load more" }));
@@ -264,7 +272,7 @@ it("shows excluded count-only harvests with a recording action and no graph", as
 it("opens on the range Home asks for, showing the harvests over exactly those days", async () => {
   mockParams = { from: "2026-01-11", to: "2026-01-15", at: "1" };
   await render(<StatisticsScreen />);
-  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
   expect(screen.getByText(formatRange("2026-01-11", "2026-01-15"))).toBeTruthy();
   const [kind, filters] = jest.mocked(getStatistics).mock.calls.at(-1)!;
   expect(kind).toBe("harvests");
@@ -273,13 +281,13 @@ it("opens on the range Home asks for, showing the harvests over exactly those da
 it("ignores a range that isn't valid", async () => {
   mockParams = { from: "2026-01-15", to: "2026-01-11", at: "1" };
   await render(<StatisticsScreen />);
-  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
   expect(screen.queryByText(formatRange("2026-01-15", "2026-01-11"))).toBeNull();
 });
 
 it("offers quiet shortcuts to the charted planting: open it, and record the next harvest", async () => {
   await render(<StatisticsScreen />);
-  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
   await fireEvent.press(screen.getByRole("button", { name: "Record a harvest of Basil / Bed A" }));
   expect(router.push).toHaveBeenCalledWith("/plantings/plant/harvests/new");
   await fireEvent.press(screen.getByRole("button", { name: "Open Basil / Bed A" }));
@@ -287,9 +295,11 @@ it("offers quiet shortcuts to the charted planting: open it, and record the next
 });
 it("offers to add an observation to each planting on the growth chart", async () => {
   await render(<StatisticsScreen />);
-  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
   await fireEvent.press(screen.getByRole("radio", { name: "Growth" }));
-  await waitFor(() => expect(screen.getByText("Growth over time")).toBeTruthy());
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Measurement: Height" })).toBeTruthy(),
+  );
   await fireEvent.press(
     screen.getByRole("button", { name: "Add an observation to Basil / Bed A" }),
   );
@@ -298,7 +308,7 @@ it("offers to add an observation to each planting on the growth chart", async ()
 it("only offers to record where the caller may, such as not to a Viewer", async () => {
   mockRights = { canAddHarvest: false, canAddObservation: false };
   await render(<StatisticsScreen />);
-  await waitFor(() => expect(screen.getByText("Cumulative yield")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
   expect(screen.getByRole("button", { name: "Open Basil / Bed A" })).toBeTruthy();
   expect(screen.queryByText("Record a harvest")).toBeNull();
 });
@@ -314,4 +324,50 @@ it("hides the empty chart's record button from someone who can't record", async 
   await render(<StatisticsScreen />);
   await waitFor(() => expect(screen.getByText("No harvest weights in this range")).toBeTruthy());
   expect(screen.queryByRole("button", { name: "Record a harvest" })).toBeNull();
+});
+
+it("names what's charted in one line, with the choices in a popup behind Change", async () => {
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
+  expect(screen.getByText("Basil / Bed A")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Garden:/ })).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Change what's charted" }));
+  expect(screen.getByRole("button", { name: "Garden: All" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Crop: All" })).toBeTruthy();
+  // A row opens its options in the same popup, with Back to the rows.
+  await fireEvent.press(screen.getByRole("button", { name: "Crop: All" }));
+  await waitFor(() => expect(screen.getByRole("radio", { name: "Basil" })).toBeTruthy());
+  expect(screen.queryByRole("button", { name: "Garden: All" })).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("button", { name: "Garden: All" })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+  expect(screen.queryByRole("button", { name: /^Garden:/ })).toBeNull();
+});
+it("lists each growth planting once, with its latest value, under the chart", async () => {
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("harvested")).toBeTruthy());
+  await fireEvent.press(screen.getByRole("radio", { name: "Growth" }));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Measurement: Height" })).toBeTruthy(),
+  );
+  expect(screen.getByText("Basil")).toBeTruthy();
+  expect(screen.getByText("All gardens, 1 planting")).toBeTruthy();
+  expect(screen.getAllByText("Basil / Bed A")).toHaveLength(1);
+  expect(screen.getByText("10 cm")).toBeTruthy();
+});
+it("leads with the total and the number of harvests, shortening a huge total to fit", async () => {
+  jest.mocked(getStatistics).mockImplementation(async (_kind, filters) => ({
+    ...dataset,
+    filters,
+    total: "1234567",
+    recordCount: 3,
+    plantings: rightsFor(filters.plantingIds),
+  }));
+  await render(<StatisticsScreen />);
+  await waitFor(() => expect(screen.getByText("1.2M kg")).toBeTruthy());
+  expect(screen.getByText("3")).toBeTruthy();
+  expect(screen.getByText("harvests")).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Last 30 days" }).props.accessibilityState).toEqual({
+    checked: true,
+  });
 });

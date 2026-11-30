@@ -7,6 +7,7 @@ import {
   planting,
   storedFile,
 } from "../db/schema/index.js";
+import { compareMetricNames } from "../lib/metricOrder.js";
 import type { Executor } from "./executor.js";
 import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
 
@@ -163,28 +164,8 @@ export async function listMeasurementsOf(executor: Executor, observationIds: str
   return byObservation;
 }
 
-// The app's common measurements, in the order they're shown: sizes, then counts. Any other metric
-// comes after them.
-const COMMON_METRICS = [
-  "height",
-  "width",
-  "stem width",
-  "leaf count",
-  "flower count",
-  "fruit count",
-];
-
-function rank(metricName: string) {
-  const index = COMMON_METRICS.indexOf(metricName.trim().toLowerCase());
-  return index === -1 ? COMMON_METRICS.length : index;
-}
-
-// The common measurements first, in COMMON_METRICS's order, so every observation lines up the same
-// way; then the rest by name. Sorted here rather than in SQL, so a new observation and a fetched
-// one list their measurements in the same order whatever the database's collation.
+// The common measurements first, then the rest by name (see compareMetricNames), so every
+// observation lines up the same way, whether just saved or fetched.
 function byDisplayOrder(a: Measurement, b: Measurement) {
-  const byRank = rank(a.metricName) - rank(b.metricName);
-  if (byRank !== 0) return byRank;
-  if (a.metricName !== b.metricName) return a.metricName < b.metricName ? -1 : 1;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  return compareMetricNames(a.metricName, b.metricName) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }

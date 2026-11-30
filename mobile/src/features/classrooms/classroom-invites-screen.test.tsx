@@ -68,10 +68,22 @@ describe("ClassroomInvitesScreen", () => {
   it("lists the class's codes as Student codes", async () => {
     await open();
 
-    expect(listInvites).toHaveBeenCalledWith("c-1", { cursor: undefined });
+    expect(listInvites).toHaveBeenCalledWith("c-1", { cursor: undefined, all: false });
     expect(screen.getByText("ABCDE23456")).toBeTruthy();
     expect(screen.getByText("Student")).toBeTruthy();
     expect(screen.getByText("4 of 30 uses")).toBeTruthy();
+  });
+
+  it("adds the expired and revoked codes when the switch is on", async () => {
+    await open(classroom(), []);
+    expect(screen.getByText("No working invites.")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByRole("switch", { name: "Show expired and revoked" }));
+    });
+
+    expect(listInvites).toHaveBeenLastCalledWith("c-1", { cursor: undefined, all: true });
+    expect(screen.getByText("No invites yet.")).toBeTruthy();
   });
 
   it("makes a code with the chosen expiry and use limit, and shows it to share", async () => {

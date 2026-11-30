@@ -261,6 +261,40 @@ describe("public gardens", () => {
   });
 });
 
+describe("garden colours", () => {
+  it("can be given one of the class colours when created", async () => {
+    services.createGarden.mockResolvedValue({ id: GARDEN });
+
+    await request(makeApp("u1"))
+      .post("/api/v1/gardens")
+      .send({ name: "Front yard", color: "teal" });
+
+    expect(services.createGarden).toHaveBeenCalledWith(
+      "u1",
+      expect.objectContaining({ color: "teal" }),
+    );
+  });
+
+  it("can be changed later, or cleared back to the automatic one", async () => {
+    services.updateGarden.mockResolvedValue({ id: GARDEN });
+
+    await request(makeApp("u1")).patch(`/api/v1/gardens/${GARDEN}`).send({ color: "plum" });
+    await request(makeApp("u1")).patch(`/api/v1/gardens/${GARDEN}`).send({ color: null });
+
+    expect(services.updateGarden).toHaveBeenNthCalledWith(1, "u1", GARDEN, { color: "plum" });
+    expect(services.updateGarden).toHaveBeenNthCalledWith(2, "u1", GARDEN, { color: null });
+  });
+
+  it("refuses a colour that isn't one of them", async () => {
+    const res = await request(makeApp("u1"))
+      .post("/api/v1/gardens")
+      .send({ name: "Front yard", color: "pink" });
+
+    expect(res.status).toBe(400);
+    expect(services.createGarden).not.toHaveBeenCalled();
+  });
+});
+
 describe("PATCH /gardens/:gardenId", () => {
   it("changes a garden", async () => {
     services.updateGarden.mockResolvedValue({ id: GARDEN, name: "Front yard" });

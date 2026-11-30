@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
-import { descriptionField, gridSizeField, nameField } from "../lib/fieldRules.js";
+import { descriptionField, gardenColorField, gridSizeField, nameField } from "../lib/fieldRules.js";
 import { pageOf, parseBody, parseId, parsePage } from "../lib/requestInput.js";
 import { requireSomeField } from "../lib/validation.js";
 import { createGardenBed, listGardenBeds } from "../services/gardenBedService.js";
@@ -22,15 +22,17 @@ const createGardenBody = z.strictObject({
   description: descriptionField.optional(),
   organizationId: z.uuid().optional(),
   isPublic: z.boolean().optional(),
+  color: gardenColorField.optional(),
 });
 
-// Every field is optional, but at least one must be sent. null clears the description. A garden
-// can't change owner.
+// Every field is optional, but at least one must be sent. null clears the description, or the colour
+// (back to the automatic one). A garden can't change owner.
 const updateGardenBody = requireSomeField(
   z.strictObject({
     name: nameField.optional(),
     description: descriptionField.nullable().optional(),
     isPublic: z.boolean().optional(),
+    color: gardenColorField.nullable().optional(),
   }),
 );
 

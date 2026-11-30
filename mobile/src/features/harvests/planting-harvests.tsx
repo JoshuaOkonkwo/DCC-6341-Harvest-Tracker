@@ -1,14 +1,14 @@
-import { useCallback } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@react-native-vector-icons/ionicons";
+import { useCallback, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EditLink } from "@/components/ui/edit-link";
 import { ErrorNote } from "@/components/ui/error-note";
-import { ExpandableText } from "@/components/ui/expandable-text";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
+import { shortDay } from "@/components/ui/time-chart-geometry";
 import { Palette } from "@/constants/palette";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
@@ -31,10 +31,12 @@ type PlantingHarvestsProps = {
   canDeletePhoto?: (photo: HarvestPhoto) => boolean;
 };
 
-// A planting's harvests, most recently harvested first, each with its amount, where it went, notes,
-// and photos. Those allowed get Edit, whose screen also deletes it. Photo links expire, and
-// harvests are recorded and edited on other screens, so the list reloads whenever the screen comes
-// back into focus.
+// A planting's harvests, most recently harvested first, as rows in one card: the day, the amount,
+// and where it went. A harvest with notes or photos opens in place to show them, and closes again;
+// opened in place rather than in a popup, so the list keeps its place and a photo can open full
+// size. Those allowed get Edit, whose screen also deletes it. Photo links expire, and harvests are
+// recorded and edited on other screens, so the list reloads whenever the screen comes back into
+// focus.
 export function PlantingHarvests({
   plantingId,
   canChange = () => false,
@@ -48,50 +50,118 @@ export function PlantingHarvests({
   const harvests = usePagedResource(loadPage);
   useRefreshOnFocus(harvests.reload);
   useRefreshOnPull(harvests);
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) =>
+    setOpened((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   if (harvests.error && !harvests.items) {
     return <LoadFailed message={harvests.error.message} onRetry={harvests.reload} />;
   }
   if (!harvests.items) return <LoadingNote label="Loading harvests…" />;
+  const anyEditable = harvests.items.some(canChange);
 
   return (
     <>
       {harvests.error ? (
         <LoadFailed message={harvests.error.message} onRetry={harvests.reload} />
       ) : null}
-      {harvests.items.length === 0 ? <Text style={styles.empty}>No harvests yet.</Text> : null}
-      {harvests.items.map((harvest) => (
-        <Card key={harvest.id}>
-          <View style={styles.heading}>
-            <Text accessibilityRole="header" style={styles.when}>
-              {formatHarvestedOn(harvest.harvestedAt)}
-            </Text>
-            {canChange(harvest) ? (
-              <EditLink
-                accessibilityLabel={`Edit the harvest on ${formatHarvestedOn(harvest.harvestedAt)}`}
-                onPress={() => onEdit?.(harvest)}
-              />
-            ) : null}
-          </View>
-          <Text style={styles.amount}>{yieldLabel(harvest)}</Text>
-          {harvest.destination ? (
-            <Text style={styles.destination}>{`Went to: ${harvest.destination}`}</Text>
-          ) : null}
-          {harvest.notes ? <ExpandableText text={harvest.notes} style={styles.notes} /> : null}
-          <PhotoRow
-            title="Harvest photos"
-            photos={harvest.photos}
-            label={(index) => `Harvest photo ${index + 1}`}
-            deleting={{
-              canDelete: canDeletePhoto,
-              onDelete: async (photo) => {
-                await deletePlantingPhoto(photo.id);
-                harvests.reload();
-              },
-            }}
-          />
-        </Card>
-      ))}
+      {harvests.items.length === 0 ? (
+        <Text style={styles.empty}>No harvests yet.</Text>
+      ) : (
+        <View style={styles.list}>
+          {harvests.items.map((harvest, index) => {
+            const day = formatHarvestedOn(harvest.harvestedAt);
+            const photoCount = harvest.photos.length;
+            const more = Boolean(harvest.notes) || photoCount > 0;
+            const open = more && opened.has(harvest.id);
+            // The whole row in one sentence, for screen readers.
+            const summary = [
+              day,
+              yieldLabel(harvest),
+              harvest.destination ? `went to ${harvest.destination}` : null,
+              harvest.notes ? "with notes" : null,
+              photoCount ? `${photoCount} ${photoCount === 1 ? "photo" : "photos"}` : null,
+            ]
+              .filter(Boolean)
+              .join(", ");
+            const line = (
+              <>
+                <Text style={styles.when}>{shortDay(harvest.harvestedAt.slice(0, 10))}</Text>
+                <Text style={styles.amount} numberOfLines={1}>
+                  {yieldLabel(harvest)}
+                </Text>
+                <Text style={styles.destination} numberOfLines={1}>
+                  {harvest.destination ?? ""}
+                </Text>
+                {/* The arrow has its slot on every row, so the columns line up. */}
+                <View style={styles.arrow}>
+                  {more ? (
+                    <Ionicons
+                      name={open ? "chevron-up" : "chevron-down"}
+                      size={16}
+                      color={Palette.subtleIcon}
+                    />
+                  ) : null}
+                </View>
+              </>
+            );
+            return (
+              <View key={harvest.id} style={[styles.row, index > 0 && styles.divided]}>
+                <View style={styles.top}>
+                  {more ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={summary}
+                      accessibilityState={{ expanded: open }}
+                      onPress={() => toggle(harvest.id)}
+                      style={({ pressed }) => [styles.line, pressed && styles.pressed]}
+                    >
+                      {line}
+                    </Pressable>
+                  ) : (
+                    <View accessible accessibilityLabel={summary} style={styles.line}>
+                      {line}
+                    </View>
+                  )}
+                  {/* Once any row has Edit, every row keeps its slot, so the columns line up. */}
+                  {anyEditable ? (
+                    <View style={styles.edit}>
+                      {canChange(harvest) ? (
+                        <EditLink
+                          accessibilityLabel={`Edit the harvest on ${day}`}
+                          onPress={() => onEdit?.(harvest)}
+                        />
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+                {open ? (
+                  <View style={styles.details}>
+                    {harvest.notes ? <Text style={styles.notes}>{harvest.notes}</Text> : null}
+                    <PhotoRow
+                      title="Harvest photos"
+                      photos={harvest.photos}
+                      label={(photo) => `Harvest photo ${photo + 1}`}
+                      deleting={{
+                        canDelete: canDeletePhoto,
+                        onDelete: async (photo) => {
+                          await deletePlantingPhoto(photo.id);
+                          harvests.reload();
+                        },
+                      }}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      )}
       {harvests.moreError ? <ErrorNote message={harvests.moreError} /> : null}
       {harvests.hasMore ? (
         <Button
@@ -106,11 +176,31 @@ export function PlantingHarvests({
 }
 
 const styles = StyleSheet.create({
-  heading: { flexDirection: "row", alignItems: "center", gap: 12 },
-  when: { flex: 1, color: Palette.forest, fontSize: 15, fontWeight: "600" },
-  // The amount is what a harvest records, so it has its own line under the heading.
-  amount: { color: Palette.forest, fontSize: 20, fontWeight: "600" },
-  destination: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
+  list: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    backgroundColor: Palette.white,
+    overflow: "hidden",
+  },
+  row: { paddingHorizontal: 14, paddingVertical: 4 },
+  divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Palette.supportingBorder },
+  top: { flexDirection: "row", alignItems: "center", gap: 12 },
+  // Day, amount, and where it went, across the row.
+  line: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 },
+  pressed: { opacity: 0.6 },
+  when: { width: 84, color: Palette.forest, fontSize: 14 },
+  // The amount is what a harvest records, so it's the strongest thing on the row.
+  amount: {
+    color: Palette.forest,
+    fontSize: 15,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  destination: { flex: 1, color: Palette.secondaryText, fontSize: 13, textAlign: "right" },
+  arrow: { width: 16, alignItems: "center" },
+  edit: { width: 48, alignItems: "flex-end" },
+  details: { gap: 8, paddingBottom: 10 },
   // Notes are the record's own words, so they read as main text, not as a hint.
   notes: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
   empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },

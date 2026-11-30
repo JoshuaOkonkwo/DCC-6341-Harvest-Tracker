@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
-import { pageOf, parseId, parsePage } from "../lib/requestInput.js";
+import { organizationColorField } from "../lib/fieldRules.js";
+import { config } from "../config.js";
+import { pageOf, parseBody, parseId, parsePage } from "../lib/requestInput.js";
 import { requireSomeField, validationError } from "../lib/validation.js";
 import {
   createOrganization,
@@ -9,6 +11,12 @@ import {
   listOrganizations,
   updateOrganization,
 } from "../services/organizationService.js";
+import {
+  removePicture,
+  setPicture,
+  startPictureUpload,
+  type OrganizationPicture,
+} from "../services/organizationPictureService.js";
 
 // member_limit is a Postgres integer, so anything larger would fail in the database instead.
 const MAX_MEMBER_LIMIT = 2147483647;
@@ -36,8 +44,18 @@ const updateOrganizationBody = requireSomeField(
     isPublic: z.boolean().optional(),
     memberLimit: z.number().int().positive().max(MAX_MEMBER_LIMIT).nullable().optional(),
     organizationType: z.enum(["standard", "educational"]).optional(),
+    color: organizationColorField.nullable().optional(),
   }),
 );
+
+// A banner or logo file, before it's uploaded. Like a planting photo's.
+const startPictureUploadBody = z.strictObject({
+  filename: z.string().trim().min(1).max(255),
+  mediaType: z.enum(["image/jpeg", "image/png"]),
+  byteSize: z.number().int().positive().max(config.PHOTO_MAX_BYTES),
+});
+
+const setPictureBody = z.strictObject({ storedFileId: z.uuid() });
 
 const router = Router();
 
@@ -77,5 +95,29 @@ router.patch("/:organizationId", async (req, res) => {
   const updated = await updateOrganization(userId, organizationId.data, body.data);
   res.json(updated);
 });
+
+// Uploading a banner or logo: ask for a link, send the file to Storage, then set it (see "File
+// interface" in docs/api.md).
+router.post("/:organizationId/picture-uploads", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const organizationId = parseId(req.params.organizationId, "organization id");
+  const body = parseBody(startPictureUploadBody, req.body, "Invalid picture details");
+  res.status(201).json(await startPictureUpload(userId, organizationId, body));
+});
+
+for (const picture of ["banner", "logo"] as const satisfies OrganizationPicture[]) {
+  router.put(`/:organizationId/${picture}`, async (req, res) => {
+    const userId = getAuthenticatedUserId(req);
+    const organizationId = parseId(req.params.organizationId, "organization id");
+    const { storedFileId } = parseBody(setPictureBody, req.body, `Invalid ${picture}`);
+    res.json(await setPicture(userId, organizationId, picture, storedFileId));
+  });
+
+  router.delete(`/:organizationId/${picture}`, async (req, res) => {
+    const userId = getAuthenticatedUserId(req);
+    const organizationId = parseId(req.params.organizationId, "organization id");
+    res.json(await removePicture(userId, organizationId, picture));
+  });
+}
 
 export default router;

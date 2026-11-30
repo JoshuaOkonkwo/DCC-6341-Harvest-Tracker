@@ -1,8 +1,9 @@
-import { and, asc, between, count, desc, eq, inArray, sql, sum } from "drizzle-orm";
+import { and, asc, between, count, desc, eq, inArray, ne, sql, sum } from "drizzle-orm";
 
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import type { Executor } from "./executor.js";
+import { pictureKey } from "./organizationRepository.js";
 import {
   garden,
   gardenBed,
@@ -83,6 +84,7 @@ export async function findActiveMemberships(tx: Executor, userId: string) {
     .select({
       organizationId: organization.id,
       name: organization.name,
+      logoObjectKey: pictureKey(organization.logoStoredFileId),
       roleName: resourceRole.name,
       isOwner: sql<boolean>`${organization.ownerUserId} = ${userId}`,
     })
@@ -203,20 +205,17 @@ export async function findLatestHarvest(
   return latest ? { ...latest, quantity: Number(latest.quantity) } : null;
 }
 
-// This week's yield across the caller's personal gardens, from Sunday to today, aggregated in
-// PostgreSQL numeric before adapting to the dashboard's number-valued response. Weights are
-// converted to kg; custom and count units stay apart.
-export async function findWeeklyYield(
-  tx: Executor,
-  userId: string,
-  period: { today: string; weekStart: string },
-) {
+// This week's harvests in the caller's personal gardens, from Sunday to today: each one's day, and
+// its amount with weights converted to kg (custom and count units kept as they are). Amounts stay
+// PostgreSQL numeric until they're added up.
+function weeklyAmounts(tx: Executor, userId: string, period: { today: string; weekStart: string }) {
   const harvestDay = sql<string>`(${harvest.harvestedAt} at time zone 'UTC')::date`;
   const trimmedUnit = sql<string>`btrim(${harvest.yieldUnit})`;
   const normalizedUnit = sql<string>`lower(${trimmedUnit})`;
-  const amounts = tx.$with("dashboard_harvest_amounts").as(
+  return tx.$with("dashboard_harvest_amounts").as(
     tx
       .select({
+        day: sql<string>`to_char(${harvestDay}, 'YYYY-MM-DD')`.as("day"),
         unit: sql<string>`case
         when ${inArray(normalizedUnit, ["g", "kg", "oz", "lb"])} then 'kg'
         else ${trimmedUnit} end`.as("unit"),
@@ -234,6 +233,16 @@ export async function findWeeklyYield(
         and(eq(garden.ownerUserId, userId), between(harvestDay, period.weekStart, period.today)),
       ),
   );
+}
+
+// This week's yield across the caller's personal gardens, one total per unit. Weights are
+// converted to kg; custom and count units stay apart.
+export async function findWeeklyYield(
+  tx: Executor,
+  userId: string,
+  period: { today: string; weekStart: string },
+) {
+  const amounts = weeklyAmounts(tx, userId, period);
   const rows = await tx
     .with(amounts)
     .select({ unit: amounts.unit, quantity: sum(amounts.quantity) })
@@ -241,4 +250,73 @@ export async function findWeeklyYield(
     .groupBy(amounts.unit)
     .orderBy(asc(amounts.unit));
   return rows.map((row) => ({ quantity: Number(row.quantity), unit: row.unit }));
+}
+
+// This week's harvests by weight, in kg, for each day that has one. Count and custom units can't be
+// added to weights, so they're left out.
+export async function findDailyYield(
+  tx: Executor,
+  userId: string,
+  period: { today: string; weekStart: string },
+) {
+  const amounts = weeklyAmounts(tx, userId, period);
+  const rows = await tx
+    .with(amounts)
+    .select({ day: amounts.day, kg: sum(amounts.quantity) })
+    .from(amounts)
+    .where(eq(amounts.unit, "kg"))
+    .groupBy(amounts.day)
+    .orderBy(asc(amounts.day));
+  return rows.map((row) => ({ day: row.day, kg: Number(row.kg) }));
+}
+
+// The unfinished plantings the caller most recently recorded something on (planted, or added an
+// observation, harvest, or growth stage to), newest first, at most `limit`, with their gardens.
+// Whether they can still see each garden is checked by the caller of this.
+export async function findRecentPlantings(tx: Executor, userId: string, limit: number) {
+  const created = tx
+    .select({
+      plantingId: sql<string>`${planting.id}`.as("planting_id"),
+      at: sql<Date>`${planting.createdAt}`.as("at"),
+    })
+    .from(planting)
+    .where(eq(planting.createdByUserId, userId));
+  const observed = tx
+    .select({ plantingId: growthObservation.plantingId, at: growthObservation.createdAt })
+    .from(growthObservation)
+    .where(eq(growthObservation.recordedByUserId, userId));
+  const harvested = tx
+    .select({ plantingId: harvest.plantingId, at: harvest.createdAt })
+    .from(harvest)
+    .where(eq(harvest.recordedByUserId, userId));
+  const staged = tx
+    .select({ plantingId: milestone.plantingId, at: milestone.createdAt })
+    .from(milestone)
+    .where(eq(milestone.recordedByUserId, userId));
+  const activity = created
+    .unionAll(observed)
+    .unionAll(harvested)
+    .unionAll(staged)
+    .as("dashboard_recent_activity");
+  const latest = sql<Date>`max(${activity.at})`;
+  return tx
+    .select({
+      id: planting.id,
+      cropName: planting.cropName,
+      variety: planting.variety,
+      bedName: gardenBed.name,
+      gardenId: garden.id,
+      gardenName: garden.name,
+      ownerUserId: garden.ownerUserId,
+      organizationId: garden.organizationId,
+      isPublic: garden.isPublic,
+    })
+    .from(activity)
+    .innerJoin(planting, eq(planting.id, activity.plantingId))
+    .innerJoin(gardenBed, eq(gardenBed.id, planting.gardenBedId))
+    .innerJoin(garden, eq(garden.id, gardenBed.gardenId))
+    .where(ne(planting.status, "completed"))
+    .groupBy(planting.id, gardenBed.name, garden.id)
+    .orderBy(desc(latest), desc(planting.id))
+    .limit(limit);
 }

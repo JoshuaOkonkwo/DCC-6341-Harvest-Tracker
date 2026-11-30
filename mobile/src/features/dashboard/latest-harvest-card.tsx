@@ -36,9 +36,11 @@ export function LatestHarvestCard({ harvest, now, onPress }: Props) {
       </Text>
 
       <View style={styles.total}>
-        <Text style={styles.quantity}>{formatHarvestQuantity(harvest.quantity)}</Text>
-        <Text style={styles.description}>
-          {harvest.unit} of {crop}
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={styles.quantity}>
+          {formatHarvestQuantity(harvest.quantity)} {harvest.unit}
+        </Text>
+        <Text style={styles.description} numberOfLines={2}>
+          {crop}
         </Text>
       </View>
 
