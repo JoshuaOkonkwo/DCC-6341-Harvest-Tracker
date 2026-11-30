@@ -248,7 +248,7 @@ describe("getClassroom", () => {
     const { manager, teacher, student, biology } = await school();
 
     expect((await getClassroom(teacher.userId, biology.id)).actions.sort()).toEqual(
-      ["archive", "edit", "manage_students", "view_students"].sort(),
+      ["archive", "edit", "manage_activities", "manage_students", "view_students"].sort(),
     );
     expect((await getClassroom(manager.userId, biology.id)).actions).toContain("delete");
     expect((await getClassroom(student.userId, biology.id)).actions).toEqual([]);

@@ -78,6 +78,7 @@ function RootNavigator() {
           Stack.Protected open, so every signed-in screen must be listed here. */}
       <Stack.Protected guard={canAccessApp} redirectTo="/">
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="edit-profile" options={{ headerShown: true, title: "Edit profile" }} />
         <Stack.Screen name="gardens/new" />
         <Stack.Screen name="gardens/[gardenId]/index" />
         <Stack.Screen name="gardens/[gardenId]/access" />
@@ -109,6 +110,10 @@ function RootNavigator() {
         <Stack.Screen name="classrooms/[classroomId]/gardens" />
         <Stack.Screen name="classrooms/[classroomId]/add-gardens" />
         <Stack.Screen name="classrooms/[classroomId]/settings" />
+        <Stack.Screen name="classrooms/[classroomId]/activities/index" />
+        <Stack.Screen name="classrooms/[classroomId]/activities/new" />
+        <Stack.Screen name="activities/[activityId]/index" />
+        <Stack.Screen name="activities/[activityId]/edit" />
       </Stack.Protected>
 
       {/* Pages a link from outside the app can open. They're open to everyone because a guard would

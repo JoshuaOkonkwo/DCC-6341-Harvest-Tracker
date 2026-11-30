@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   getClaims: vi.fn(),
   getProfile: vi.fn(),
   initializeProfile: vi.fn(),
+  updateProfile: vi.fn(),
 }));
 
 // Mock token verification in requireAuth.
@@ -17,6 +18,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
 vi.mock("../../src/services/profileService.js", () => ({
   getProfile: mocks.getProfile,
   initializeProfile: mocks.initializeProfile,
+  updateProfile: mocks.updateProfile,
 }));
 
 // Import the real Express app.
@@ -37,6 +39,37 @@ const expectedProfile = {
   id: TEST_USER_ID,
   ...validProfile,
 };
+
+describe("PATCH /api/v1/me", () => {
+  it("updates both names for the authenticated caller", async () => {
+    mocks.updateProfile.mockResolvedValue(expectedProfile);
+    const response = await request(app)
+      .patch(ENDPOINT)
+      .set("Authorization", `Bearer ${VALID_TOKEN}`)
+      .send({ firstName: " Maya ", lastName: " Chen " });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(expectedProfile);
+    expect(mocks.updateProfile).toHaveBeenCalledWith(TEST_USER_ID, "Maya", "Chen");
+  });
+
+  it("rejects a profile ID supplied by the caller", async () => {
+    const response = await request(app)
+      .patch(ENDPOINT)
+      .set("Authorization", `Bearer ${VALID_TOKEN}`)
+      .send({ ...validProfile, id: TEST_USER_ID });
+
+    expect(response.status).toBe(400);
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it("requires an access token", async () => {
+    const response = await request(app).patch(ENDPOINT).send(validProfile);
+
+    expect(response.status).toBe(401);
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+  });
+});
 
 // Simulate a token Supabase verifies.
 function mockValidAuthentication() {

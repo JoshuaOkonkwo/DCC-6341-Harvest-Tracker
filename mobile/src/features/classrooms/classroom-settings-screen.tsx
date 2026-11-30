@@ -128,7 +128,7 @@ function Settings({ classroom }: { classroom: Classroom }) {
         {classroom.actions.includes("delete") ? (
           <DeleteSection
             label="Delete class"
-            question={`Delete ${classroom.name}? The class and its list of members and gardens are removed for good. Garden records stay.`}
+            question={`Delete ${classroom.name}? The class, its list of members and gardens, and its activities are removed for good. Garden records stay.`}
             onDelete={remove}
           />
         ) : null}
