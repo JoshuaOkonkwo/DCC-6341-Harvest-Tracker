@@ -42,36 +42,127 @@ type Props = {
   allowAll?: boolean;
   onChange: (values: StatisticsOption[]) => void;
   // "row" for what the page shows (Garden, Crop, Planting), in a LinkGroup. "chip" for a small
-  // setting of the chart (Measurement, Unit).
-  appearance?: "row" | "chip";
+  // setting. "title" for a chart title that is also its menu ("Running total ⌄"). "value" for a
+  // small label over the chosen value, at the end of a row of figures ("Unit", "g ⌄").
+  appearance?: "row" | "chip" | "title" | "value";
+  // What a "title" shows in place of the chosen option's name.
+  text?: string;
 };
 export function StatisticsPicker(props: Props) {
   const [visible, setVisible] = useState(false);
-  const one = props.value.length === 1 ? props.value[0] : undefined;
   const name = props.value.map(optionName).join(", ") || (props.allowAll ? "All" : "Choose");
-  const detail = one ? optionDetail(one) : undefined;
   const open = () => setVisible(true);
   return (
     <>
       {props.appearance === "chip" ? (
         <Chip label={`${props.label}: ${name}`} onPress={open} />
-      ) : (
+      ) : props.appearance === "title" ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${props.label}: ${name}${detail ? `, ${detail}` : ""}`}
+          accessibilityLabel={`${props.label}: ${name}`}
+          hitSlop={8}
           onPress={open}
-          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.menu, pressed && styles.menuPressed]}
         >
-          <Text style={styles.rowLabel}>{props.label}</Text>
-          <View style={styles.rowValue}>
-            <Text style={styles.name}>{name}</Text>
-            {detail ? <Text style={styles.detail}>{detail}</Text> : null}
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={Palette.subtleIcon} />
+          <Text style={styles.menuTitle}>{props.text ?? name}</Text>
+          <Ionicons name="chevron-down" size={18} color={Palette.actionGreen} />
         </Pressable>
+      ) : props.appearance === "value" ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${props.label}: ${name}`}
+          hitSlop={8}
+          onPress={open}
+          style={({ pressed }) => [styles.valueMenu, pressed && styles.menuPressed]}
+        >
+          <Text style={styles.valueLabel}>{props.label}</Text>
+          <View style={styles.menu}>
+            <Text style={styles.valueText}>{name}</Text>
+            <Ionicons name="chevron-down" size={14} color={Palette.actionGreen} />
+          </View>
+        </Pressable>
+      ) : (
+        <PickerRow {...props} onPress={open} />
       )}
-      {visible ? <PickerSheet {...props} close={() => setVisible(false)} /> : null}
+      {visible ? (
+        <Sheet visible onClose={() => setVisible(false)}>
+          <PickerList {...props} close={() => setVisible(false)} />
+        </Sheet>
+      ) : null}
     </>
+  );
+}
+
+// A choice as a settings row: what it is, what's chosen with the line under it, and a chevron.
+function PickerRow({
+  label,
+  value,
+  allowAll,
+  onPress,
+}: Pick<Props, "label" | "value" | "allowAll"> & { onPress: () => void }) {
+  const one = value.length === 1 ? value[0] : undefined;
+  const name = value.map(optionName).join(", ") || (allowAll ? "All" : "Choose");
+  const detail = one ? optionDetail(one) : undefined;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${name}${detail ? `, ${detail}` : ""}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <Text style={styles.rowLabel}>{label}</Text>
+      <View style={styles.rowValue}>
+        <Text style={styles.name}>{name}</Text>
+        {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={Palette.subtleIcon} />
+    </Pressable>
+  );
+}
+
+// Several choices in one popup, the way a settings screen drills in: it lists them as rows, and
+// tapping one shows its options in the same popup, with Back to the rows. One popup rather than one
+// over another, which React Native doesn't open reliably. Done closes it.
+export function ChoicesSheet({
+  title,
+  choices,
+  onClose,
+}: {
+  title: string;
+  choices: Props[];
+  onClose: () => void;
+}) {
+  const [open, setOpen] = useState<number>();
+  const choice = open === undefined ? undefined : choices[open];
+  return (
+    <Sheet visible onClose={choice ? () => setOpen(undefined) : onClose}>
+      {choice ? (
+        <PickerList {...choice} back close={() => setOpen(undefined)} />
+      ) : (
+        <>
+          <View style={styles.sheetHeading}>
+            <Text accessibilityRole="header" style={styles.sheetTitle}>
+              {title}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={onClose}
+              style={({ pressed }) => [styles.headingAction, pressed && styles.menuPressed]}
+            >
+              <Text style={styles.headingActionText}>Done</Text>
+            </Pressable>
+          </View>
+          <View style={styles.rows}>
+            {choices.map((c, index) => (
+              <View key={c.label} style={index > 0 && styles.divided}>
+                <PickerRow {...c} onPress={() => setOpen(index)} />
+              </View>
+            ))}
+          </View>
+        </>
+      )}
+    </Sheet>
   );
 }
 
@@ -103,7 +194,9 @@ function OptionRow({
     </Pressable>
   );
 }
-function PickerSheet({
+// A choice's options, searchable when they come from the server, for inside a popup. With `back`, it
+// sits inside ChoicesSheet: a Back link at its top, and closing returns to the list of choices.
+function PickerList({
   label,
   kind,
   gardenId,
@@ -114,7 +207,8 @@ function PickerSheet({
   allowAll,
   onChange,
   close,
-}: Props & { close: () => void }) {
+  back,
+}: Props & { close: () => void; back?: boolean }) {
   const [draft, setDraft] = useState(value);
   const [q, setQ] = useState("");
   const [items, setItems] = useState<StatisticsOption[]>([]);
@@ -165,24 +259,36 @@ function PickerSheet({
     );
   }
   return (
-    <Sheet visible onClose={close}>
-      <Text
-        accessibilityRole="header"
-        style={{ fontSize: 20, color: Palette.forest, fontWeight: "700" }}
-      >
+    <>
+      {back ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={8}
+          onPress={close}
+          style={({ pressed }) => [styles.backLink, pressed && styles.menuPressed]}
+        >
+          <Ionicons name="chevron-back" size={18} color={Palette.actionGreen} />
+          <Text style={styles.headingActionText}>Back</Text>
+        </Pressable>
+      ) : null}
+      <Text accessibilityRole="header" style={styles.sheetTitle}>
         {label}
       </Text>
-      <TextField
-        label={`Search ${label.toLowerCase()}`}
-        value={q}
-        onChangeText={(text) => {
-          setLoading(true);
-          setError(null);
-          setQ(text);
-          setPage(undefined);
-          setItems([]);
-        }}
-      />
+      {/* A short, fixed list (a unit, a chart type) needs no search. */}
+      {kind || (options?.length ?? 0) > 6 ? (
+        <TextField
+          label={`Search ${label.toLowerCase()}`}
+          value={q}
+          onChangeText={(text) => {
+            setLoading(true);
+            setError(null);
+            setQ(text);
+            setPage(undefined);
+            setItems([]);
+          }}
+        />
+      ) : null}
       {multiple ? <Text>Choose up to three. {draft.length} selected.</Text> : null}
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
         {allowAll ? (
@@ -251,9 +357,9 @@ function PickerSheet({
             }}
           />
         ) : null}
-        <Button label="Close" variant="secondary" onPress={close} />
+        {back ? null : <Button label="Close" variant="secondary" onPress={close} />}
       </View>
-    </Sheet>
+    </>
   );
 }
 
@@ -284,5 +390,23 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.white,
   },
   chosen: { borderColor: Palette.actionGreen, backgroundColor: Palette.paleGreen },
+  menu: { flexDirection: "row", alignItems: "center", gap: 4 },
+  sheetHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  sheetTitle: { fontSize: 20, color: Palette.forest, fontWeight: "700" },
+  headingAction: { minHeight: 44, justifyContent: "center" },
+  headingActionText: { color: Palette.actionGreen, fontSize: 16, fontWeight: "600" },
+  backLink: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44 },
+  rows: {
+    borderWidth: 1,
+    borderColor: Palette.border,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  divided: { borderTopWidth: 1, borderTopColor: Palette.border },
+  menuPressed: { opacity: 0.6 },
+  menuTitle: { color: Palette.forest, fontSize: 18, fontWeight: "600" },
+  valueMenu: { alignItems: "flex-end", gap: 2 },
+  valueLabel: { color: Palette.secondaryText, fontSize: 12 },
+  valueText: { color: Palette.actionGreen, fontSize: 16, fontWeight: "600" },
   chosenName: { fontWeight: "600" },
 });
