@@ -2,15 +2,26 @@ import { dashboardPeriod } from "../lib/dashboardPeriod.js";
 import {
   countActiveMembers,
   findActiveMemberships,
+  findDailyYield,
   findDashboardGardens,
   findLatestActivity,
   findLatestHarvest,
+  findRecentGardens,
   findWeeklyYield,
 } from "../repositories/dashboardRepository.js";
 import { inTransaction, type Executor } from "../repositories/executor.js";
 import { listOrganizationGardenRoles } from "../repositories/gardenRepository.js";
 import { getCapabilityKeysByRole } from "../repositories/resourceRoleRepository.js";
-import type { DashboardOrganization, DashboardSummary } from "../types/dashboard.js";
+import type {
+  DailyYield,
+  DashboardOrganization,
+  DashboardSummary,
+  RecentGarden,
+} from "../types/dashboard.js";
+import { capabilitiesOnGarden } from "./gardenAccess.js";
+
+// How many recently active gardens Home lists.
+const RECENT_GARDENS = 3;
 
 export async function getDashboardSummary(
   userId: string,
@@ -28,6 +39,8 @@ export async function getDashboardSummary(
         ...gardens,
         latestHarvest: hasGardens ? await findLatestHarvest(tx, userId) : null,
         weeklyYield: hasGardens ? await findWeeklyYield(tx, userId, period) : [],
+        dailyYield: everyDay(period, hasGardens ? await findDailyYield(tx, userId, period) : []),
+        recentGardens: await findVisibleRecentGardens(tx, userId),
         organizationCount: memberships.length,
         community,
       };
@@ -37,6 +50,34 @@ export async function getDashboardSummary(
       accessMode: "read only",
     },
   );
+}
+
+// Each day from Sunday to today, with that day's kg, or 0 on a day without a harvest by weight.
+function everyDay(period: { today: string; weekStart: string }, days: DailyYield[]) {
+  const kgByDay = new Map(days.map((d) => [d.day, d.kg]));
+  const all: DailyYield[] = [];
+  for (
+    const day = new Date(`${period.weekStart}T12:00:00Z`);
+    day.toISOString().slice(0, 10) <= period.today;
+    day.setUTCDate(day.getUTCDate() + 1)
+  ) {
+    const text = day.toISOString().slice(0, 10);
+    all.push({ day: text, kg: kgByDay.get(text) ?? 0 });
+  }
+  return all;
+}
+
+// The gardens the caller most recently recorded in, keeping only those they can still see, such as
+// not after leaving the organization. A few extra are read, since some may be left out.
+async function findVisibleRecentGardens(tx: Executor, userId: string): Promise<RecentGarden[]> {
+  const recent = await findRecentGardens(tx, userId, RECENT_GARDENS * 3);
+  const visible: RecentGarden[] = [];
+  for (const { ownerUserId, organizationId, isPublic, ...shown } of recent) {
+    if (visible.length === RECENT_GARDENS) break;
+    const target = { id: shown.id, ownerUserId, organizationId, isPublic };
+    if ((await capabilitiesOnGarden(tx, target, userId)).includes("view")) visible.push(shown);
+  }
+  return visible;
 }
 
 // The organization the caller was most recently active in: the one holding the newest record they

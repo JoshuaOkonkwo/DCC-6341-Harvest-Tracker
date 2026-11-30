@@ -179,6 +179,18 @@ Example response for a caller with a personal garden and active organization mem
     "bedName": "Bed A"
   },
   "weeklyYield": [{ "quantity": 0.8, "unit": "kg" }],
+  "dailyYield": [
+    { "day": "2026-01-04", "kg": 0 },
+    { "day": "2026-01-05", "kg": 0.5 },
+    { "day": "2026-01-06", "kg": 0.3 }
+  ],
+  "recentGardens": [
+    {
+      "id": "b619b6b2-1285-4c55-b4b3-418564e01b88",
+      "name": "Back yard",
+      "activePlantingCount": 2
+    }
+  ],
   "organizationCount": 2,
   "community": {
     "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
@@ -205,6 +217,8 @@ Example response for a caller with a personal garden and active organization mem
 | `gardenSnapshot.plantCount` | Number of active planting records across the garden's beds. Each record is a crop or batch, so this is an active planting count |
 | `latestHarvest` | The most recent harvest in the caller's personal gardens: the latest `harvestedOn` day, then the latest recorded. `harvestedOn` is the calendar day (`YYYY-MM-DD`), and `quantity` and `unit` are as recorded. `null` when there is none |
 | `weeklyYield` | Recorded harvest quantities from Sunday through today inclusive, grouped by compatible unit; e.g. `{ "quantity": 3.8, "unit": "kg" }`. Empty when none were recorded in that range |
+| `dailyYield` | Every day from Sunday through today, Sunday first, each with that day's harvests by weight in the caller's personal gardens, converted to kg (`0` on a day without one). Count and custom units are left out, since they can't be added to weights |
+| `recentGardens` | Up to three gardens, personal or an organization's, that the caller most recently recorded something in (a planting, an observation, a harvest, or a growth stage), newest first. Only gardens they can still see. `activePlantingCount` is the garden's unfinished plantings, by anyone |
 | `organizationCount` | Number of organizations where the caller has an `active` membership |
 | `community` | The organization the caller was most recently active in, as it is for them. `null` without an `active` membership |
 | `community.roleName`, `community.isOwner` | The caller's role there, and whether they own it |

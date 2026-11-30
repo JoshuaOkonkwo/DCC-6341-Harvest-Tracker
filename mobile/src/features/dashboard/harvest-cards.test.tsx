@@ -24,9 +24,9 @@ it("renders the latest harvest and weekly totals", async () => {
     </>,
   );
   expect(screen.getByText("Today")).toBeTruthy();
-  expect(screen.getByText("1.25")).toBeTruthy();
-  expect(screen.getByText("kg of Basil")).toBeTruthy();
-  expect(screen.getByText("3.8")).toBeTruthy();
+  expect(screen.getByText("1.25 kg")).toBeTruthy();
+  expect(screen.getByText("Basil")).toBeTruthy();
+  expect(screen.getByText("3.8 kg")).toBeTruthy();
   expect(screen.queryByText("Nothing harvested yet this week.")).toBeNull();
 });
 it("does not round small positive amounts to zero", async () => {
@@ -36,7 +36,7 @@ it("does not round small positive amounts to zero", async () => {
       <WeeklyYieldCard totals={[{ quantity: 0.001, unit: "kg" }]} onPress={jest.fn()} />
     </>,
   );
-  expect(screen.getAllByText("0.001")).toHaveLength(2);
+  expect(screen.getAllByText("0.001 kg")).toHaveLength(2);
 });
 it("says when, in words", () => {
   expect(formatDay("2026-01-15", now)).toBe("Today");

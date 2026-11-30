@@ -13,9 +13,9 @@ import {
 } from "../lib/statistics.js";
 import { httpError } from "../lib/httpError.js";
 import { compareMetricNames } from "../lib/metricOrder.js";
-import { inTransaction, type Executor } from "../repositories/executor.js";
+import { inTransaction } from "../repositories/executor.js";
 import * as repository from "../repositories/statisticsRepository.js";
-import { capabilitiesOnGarden } from "./gardenAccess.js";
+import { recordingRights } from "./recordingRights.js";
 const readOnly = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
 
 export async function listStatisticsChoices(
@@ -195,25 +195,4 @@ export async function getStatistics(
     }
     return chart;
   }, readOnly);
-}
-
-// Whether the caller may record a harvest or an observation on each charted planting, so the app
-// offers those shortcuts only where saving would work. Statistics include organization gardens
-// where someone is only a Viewer. Uses the same rule as recording does (capabilitiesOnGarden).
-async function recordingRights(tx: Executor, userId: string, plantingIds: string[]) {
-  const rows = await repository.plantingGardens(tx, plantingIds);
-  const byGarden = new Map<string, Promise<string[]>>();
-  return Promise.all(
-    rows.map(async ({ plantingId, ...target }) => {
-      if (!byGarden.has(target.id)) {
-        byGarden.set(target.id, capabilitiesOnGarden(tx, target, userId));
-      }
-      const capabilities = await byGarden.get(target.id)!;
-      return {
-        id: plantingId,
-        canAddHarvest: capabilities.includes("add_harvest"),
-        canAddObservation: capabilities.includes("add_observation"),
-      };
-    }),
-  );
 }

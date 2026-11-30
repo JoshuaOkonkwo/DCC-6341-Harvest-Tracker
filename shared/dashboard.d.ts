@@ -3,6 +3,23 @@ export type YieldTotal = {
   unit: string;
 };
 
+// One day of this week's harvests by weight in the caller's personal gardens, converted to kg.
+// Every day from Sunday to today is listed, with 0 on days without one.
+export type DailyYield = {
+  // The calendar day, YYYY-MM-DD.
+  day: string;
+  kg: number;
+};
+
+// A garden the caller recently recorded something in (a planting, an observation, a harvest, or a
+// growth stage), personal or an organization's, that they can still see.
+export type RecentGarden = {
+  id: string;
+  name: string;
+  // Its unfinished plantings, by anyone.
+  activePlantingCount: number;
+};
+
 // The most recent harvest in the caller's personal gardens.
 export type LatestHarvest = {
   id: string;
@@ -52,6 +69,9 @@ export type DashboardSummary = {
   } | null;
   latestHarvest: LatestHarvest | null;
   weeklyYield: YieldTotal[];
+  dailyYield: DailyYield[];
+  // Up to three, most recent first.
+  recentGardens: RecentGarden[];
   organizationCount: number;
   community: DashboardOrganization | null;
 };

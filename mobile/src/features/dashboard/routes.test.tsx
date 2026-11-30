@@ -23,6 +23,8 @@ beforeEach(() => {
         bedName: "Bed A",
       },
       weeklyYield: [{ quantity: 1, unit: "kg" }],
+      dailyYield: [],
+      recentGardens: [],
       organizationCount: 2,
       community: {
         id: "org-17",
@@ -46,7 +48,6 @@ it.each([
   ["Open Back yard", "/gardens/garden-42"],
   ["Open Garden Club", "/organizations/org-17"],
   ["See all 2 organizations", "/organizations"],
-  ["Statistics", "/statistics"],
 ])("navigates %s to %s", async (label, destination) => {
   await render(<HomeScreen />);
   await fireEvent.press(screen.getByRole("button", { name: label }));
@@ -76,6 +77,8 @@ it("navigates the first-garden action to creation", async () => {
       gardenSnapshot: null,
       latestHarvest: null,
       weeklyYield: [],
+      dailyYield: [],
+      recentGardens: [],
       organizationCount: 0,
       community: null,
     },

@@ -32,7 +32,7 @@ Home | Gardens | Statistics | Organizations | Profile
 
 | Tab           | Contents                                                                                                              |
 | ------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Home          | Dashboard: latest harvest and this week's yield (once there are harvests), garden snapshot, the organization you were most recently active in with your role and gardens, and a first-garden prompt when there's nothing yet |
+| Home          | Dashboard: this week's yield, with a bar for each day, beside the latest harvest (once there are harvests); Recent activity, the gardens you last recorded in (or your newest garden before that); the organization you were most recently active in with your role and gardens; and a first-garden prompt when there's nothing yet |
 | Gardens       | The user's personal gardens and the organization gardens they can access                                              |
 | Statistics    | Growth charts and harvest totals                                                                                      |
 | Organizations | Current memberships, public organizations, and organization creation                                                  |

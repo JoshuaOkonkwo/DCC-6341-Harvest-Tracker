@@ -12,7 +12,7 @@ import { Palette } from "@/constants/palette";
 import { useDashboard } from "./useDashboard";
 import { LatestHarvestCard } from "./latest-harvest-card";
 import { WeeklyYieldCard } from "./weekly-yield-card";
-import { GardenSnapshotCard } from "./garden-snapshot-card";
+import { RecentGardens } from "./garden-snapshot-card";
 import { CommunityCard } from "./community-card";
 import { thisWeek } from "./format";
 
@@ -21,21 +21,19 @@ type Props = {
   onOpenGarden: (gardenId: string) => void;
   onOpenCommunity: (communityId: string) => void;
   onOpenOrganizations: () => void;
-  onOpenInsights: () => void;
   // The planting a harvest belongs to, which lists its harvests.
   onOpenPlanting: (plantingId: string) => void;
   // Statistics on the harvests of these days, YYYY-MM-DD.
   onOpenYield: (range: { from: string; to: string }) => void;
 };
 
-// Home: the latest harvest and this week's yield, a garden to get back to, and an organization.
-// Built from the shared kit (Screen, PageHeader, SectionHeader, Button), like every other tab.
+// Home: the latest harvest beside this week's yield (with a bar for each day), the gardens recorded
+// in most recently, then an organization. Built from the shared kit, like every other tab.
 export default function DashboardScreen({
   onCreateGarden,
   onOpenGarden,
   onOpenCommunity,
   onOpenOrganizations,
-  onOpenInsights,
   onOpenPlanting,
   onOpenYield,
 }: Props) {
@@ -59,6 +57,17 @@ export default function DashboardScreen({
   const hasNothing = !hasGarden && !data.community;
   const latestHarvest = data.latestHarvest;
   const community = data.community;
+  const recentGardens = data.recentGardens.length
+    ? data.recentGardens
+    : data.gardenSnapshot
+      ? [
+          {
+            id: data.gardenSnapshot.id,
+            name: data.gardenSnapshot.name,
+            activePlantingCount: data.gardenSnapshot.plantCount,
+          },
+        ]
+      : [];
 
   return (
     <Screen header={header} refresh={[{ refresh, refreshing }]}>
@@ -79,32 +88,31 @@ export default function DashboardScreen({
         <>
           {/* Only for someone who has harvested: a new gardener has nothing to see here. */}
           {latestHarvest ? (
-            <View>
-              <SectionHeader
-                title="Harvests"
-                link={{ label: "Statistics", onPress: onOpenInsights }}
+            <View style={styles.tiles}>
+              <LatestHarvestCard
+                harvest={latestHarvest}
+                now={now}
+                onPress={() => onOpenPlanting(latestHarvest.plantingId)}
               />
-              <View style={styles.metrics}>
-                <LatestHarvestCard
-                  harvest={latestHarvest}
-                  now={now}
-                  onPress={() => onOpenPlanting(latestHarvest.plantingId)}
-                />
-                <WeeklyYieldCard
-                  totals={data.weeklyYield}
-                  onPress={() => onOpenYield(thisWeek(now))}
-                />
-              </View>
+              <WeeklyYieldCard
+                totals={data.weeklyYield}
+                days={data.dailyYield}
+                onPress={() => onOpenYield(thisWeek(now))}
+              />
             </View>
           ) : null}
 
-          {data.gardenSnapshot ? (
-            <GardenSnapshotCard
-              garden={data.gardenSnapshot}
-              gardenCount={data.gardenCount}
-              onPress={() => onOpenGarden(data.gardenSnapshot!.id)}
-            />
-          ) : (
+          {/* The gardens recorded in most recently; before anything's recorded, the newest one. */}
+          {recentGardens.length ? (
+            <View>
+              <SectionHeader
+                title={data.recentGardens.length ? "Recent activity" : "Your newest garden"}
+              />
+              <RecentGardens gardens={recentGardens} onOpen={onOpenGarden} />
+            </View>
+          ) : null}
+
+          {data.gardenSnapshot ? null : (
             <Card style={styles.start}>
               <Text accessibilityRole="header" style={styles.startTitle}>
                 Start a garden of your own
@@ -144,7 +152,7 @@ export default function DashboardScreen({
 }
 
 const styles = StyleSheet.create({
-  metrics: { flexDirection: "row", flexWrap: "wrap", alignItems: "stretch", gap: 12 },
+  tiles: { flexDirection: "row", flexWrap: "wrap", alignItems: "stretch", gap: 12 },
   start: { gap: 8 },
   startTitle: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
   startText: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19 },
