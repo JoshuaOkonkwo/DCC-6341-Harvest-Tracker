@@ -530,21 +530,32 @@ describe("PlantingScreen observations", () => {
 });
 
 describe("PlantingScreen harvests", () => {
-  it("lists them with their date, amount, destination, and notes", async () => {
+  it("lists them as rows of date, amount, and destination, opening to show the notes", async () => {
     await show(planting(), [], [], [harvest()]);
 
     expect(listHarvests).toHaveBeenCalledWith("p-1", { cursor: undefined });
-    expect(screen.getByRole("header", { name: "Jun 10, 2025" })).toBeTruthy();
+    expect(screen.getByText("Jun 10, 2025")).toBeTruthy();
     expect(screen.getByText("3 lb")).toBeTruthy();
-    expect(screen.getByText("Went to: Cafeteria")).toBeTruthy();
+    expect(screen.getByText("Cafeteria")).toBeTruthy();
+    // The notes wait behind the row, which reads as one sentence.
+    expect(screen.queryByText("First pick")).toBeNull();
+    const row = screen.getByRole("button", {
+      name: "Jun 10, 2025, 3 lb, went to Cafeteria, with notes",
+    });
+    await fireEvent.press(row);
     expect(screen.getByText("First pick")).toBeTruthy();
+    expect(row.props.accessibilityState).toMatchObject({ expanded: true });
+    await fireEvent.press(row);
+    expect(screen.queryByText("First pick")).toBeNull();
   });
 
   it("leaves out a destination and notes that weren't given", async () => {
     await show(planting(), [], [], [harvest({ destination: null, notes: null })]);
 
     expect(screen.getByText("3 lb")).toBeTruthy();
-    expect(screen.queryByText(/Went to/)).toBeNull();
+    expect(screen.queryByText("Cafeteria")).toBeNull();
+    // Nothing more to show, so the row doesn't open.
+    expect(screen.queryByRole("button", { name: /^Jun 10, 2025/ })).toBeNull();
   });
 
   it("says when there are none", async () => {
@@ -569,6 +580,7 @@ describe("PlantingScreen harvests", () => {
       ],
     );
 
+    await fireEvent.press(screen.getByRole("button", { name: /2 photos$/ }));
     expect(screen.getByRole("button", { name: "Open Harvest photo 1" })).toBeTruthy();
     expect(screen.getByText("Not available")).toBeTruthy();
   });
