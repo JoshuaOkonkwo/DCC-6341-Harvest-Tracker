@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "../../src/db/index.js";
 import {
+  countInviteUse,
   createInvite,
   listInvites,
   revokeInvite,
@@ -71,7 +72,7 @@ describe("createInvite", () => {
 });
 
 describe("listInvites", () => {
-  it("lists an organization's invites newest first, in pages, including revoked ones", async () => {
+  it("lists an organization's invites newest first, in pages, with revoked ones when asked", async () => {
     const { managerId, organization, role } = await setup();
     const { organization: otherOrganization } = await fixtures.organizationWithManager(
       await fixtures.user("Sam", "Chen"),
@@ -87,10 +88,11 @@ describe("listInvites", () => {
     await createInvite(db, { ...input, organizationId: otherOrganization.id });
     await revokeInvite(db, { organizationId: organization.id, classroomId: null }, middle.id);
 
-    const firstPage = await listInvites(db, organization.id, { limit: 2 });
+    const firstPage = await listInvites(db, organization.id, { limit: 2, all: true });
     const secondPage = await listInvites(db, organization.id, {
       limit: 2,
       after: firstPage.next ?? undefined,
+      all: true,
     });
 
     expect(firstPage.items.map((i) => i.id)).toEqual([newest.id, middle.id]);
@@ -99,6 +101,31 @@ describe("listInvites", () => {
     expect(firstPage.next).not.toBeNull();
     expect(secondPage.items.map((i) => i.id)).toEqual([oldest.id]);
     expect(secondPage.next).toBeNull();
+  });
+
+  it("leaves out revoked, expired, and used-up invites unless asked", async () => {
+    const { managerId, organization, role } = await setup();
+    const input = {
+      organizationId: organization.id,
+      resourceRoleId: role.id,
+      createdByUserId: managerId,
+    };
+    const working = await createInvite(db, input);
+    const partlyUsed = await createInvite(db, { ...input, maxUses: 2 });
+    await countInviteUse(db, partlyUsed.id);
+    const revoked = await createInvite(db, input);
+    await revokeInvite(db, { organizationId: organization.id, classroomId: null }, revoked.id);
+    const expired = await createInvite(db, { ...input, expiresAt: new Date(Date.now() - 1000) });
+    const usedUp = await createInvite(db, { ...input, maxUses: 1 });
+    await countInviteUse(db, usedUp.id);
+
+    const shown = await listInvites(db, organization.id, { limit: 20 });
+    const all = await listInvites(db, organization.id, { limit: 20, all: true });
+
+    expect(shown.items.map((i) => i.id)).toEqual([partlyUsed.id, working.id]);
+    expect(all.items.map((i) => i.id).sort()).toEqual(
+      [working.id, partlyUsed.id, revoked.id, expired.id, usedUp.id].sort(),
+    );
   });
 });
 

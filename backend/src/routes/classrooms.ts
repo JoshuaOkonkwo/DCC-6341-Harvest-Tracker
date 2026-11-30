@@ -7,7 +7,13 @@ import {
   nameField,
   sectionLabelField,
 } from "../lib/fieldRules.js";
-import { pageOf, parseBody, parseId, parsePage } from "../lib/requestInput.js";
+import {
+  pageOf,
+  parseBody,
+  parseId,
+  parseInviteListQuery,
+  parsePage,
+} from "../lib/requestInput.js";
 import { requireSomeField } from "../lib/validation.js";
 import {
   createClassroomInvite,
@@ -177,7 +183,7 @@ router.post("/classrooms/:classroomId/invites", async (req, res) => {
 router.get("/classrooms/:classroomId/invites", async (req, res) => {
   const userId = getAuthenticatedUserId(req);
   const classroomId = parseId(req.params.classroomId, "classroom id");
-  const page = await listInvitesOfClassroom(userId, classroomId, parsePage(req.query));
+  const page = await listInvitesOfClassroom(userId, classroomId, parseInviteListQuery(req.query));
   res.json(pageOf(page.items, page.next));
 });
 

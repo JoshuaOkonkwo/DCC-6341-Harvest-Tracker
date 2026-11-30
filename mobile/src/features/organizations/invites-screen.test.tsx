@@ -206,6 +206,19 @@ describe("InvitesScreen: creating an invite", () => {
 });
 
 describe("InvitesScreen: existing invites", () => {
+  it("lists only working invites until the switch adds the expired and revoked ones", async () => {
+    await showScreen();
+    expect(listInvites).toHaveBeenCalledWith("org-1", { cursor: undefined, all: false });
+    expect(screen.getByText("No working invites.")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByRole("switch", { name: "Show expired and revoked" }));
+    });
+
+    expect(listInvites).toHaveBeenLastCalledWith("org-1", { cursor: undefined, all: true });
+    expect(screen.getByText("No invites yet.")).toBeTruthy();
+  });
+
   it("shows each invite's code, role, uses, and expiry", async () => {
     listInvites.mockResolvedValue(
       page([

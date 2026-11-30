@@ -123,9 +123,13 @@ export function removeMember(membershipId: string) {
   return apiRequest<void>(`/organization-members/${membershipId}`, { method: "DELETE" });
 }
 
-export function listInvites(organizationId: string, options: { cursor?: string } = {}) {
+// Working invites only, unless `all` adds the revoked, expired, and used-up ones.
+export function listInvites(
+  organizationId: string,
+  options: { cursor?: string; all?: boolean } = {},
+) {
   return apiRequest<Page<Invite>>(`/organizations/${organizationId}/invites`, {
-    query: { cursor: options.cursor },
+    query: { cursor: options.cursor, status: options.all ? "all" : undefined },
   });
 }
 

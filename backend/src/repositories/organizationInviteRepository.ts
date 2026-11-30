@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { classroom, organization, organizationInvite, resourceRole } from "../db/schema/index.js";
 import { generateInviteToken } from "../lib/inviteToken.js";
 import type { Executor } from "./executor.js";
@@ -27,6 +27,21 @@ function inScope(scope: InviteScope) {
   );
 }
 
+// An invite that can still be used: not revoked, not expired, and not used up. Matches the check
+// before joining (`isUsable` in the invite service).
+const isWorking = and(
+  isNull(organizationInvite.revokedAt),
+  or(isNull(organizationInvite.expiresAt), gt(organizationInvite.expiresAt, sql`now()`)),
+  or(
+    isNull(organizationInvite.maxUses),
+    lt(organizationInvite.useCount, organizationInvite.maxUses),
+  ),
+);
+
+// How much of an invite list to read: only working invites, unless `all` asks for the revoked,
+// expired, and used-up ones too.
+export type InviteListOptions = { limit: number; after?: PageCursor; all?: boolean };
+
 const MAX_TOKEN_ATTEMPTS = 5;
 
 // A code that is already taken is skipped with ON CONFLICT instead of caught as an error, because
@@ -48,12 +63,12 @@ export async function createInvite(
   throw new Error("Failed to generate a unique invite code");
 }
 
-// An organization's own invites, newest first. Revoked and expired invites are included, so a
-// manager can see them. Classroom invites are listed with their class instead.
+// An organization's own invites, newest first. Revoked, expired, and used-up ones only with `all`.
+// Classroom invites are listed with their class instead.
 export async function listInvites(
   executor: Executor,
   organizationId: string,
-  options: { limit: number; after?: PageCursor },
+  options: InviteListOptions,
 ) {
   const { after } = options;
   const rows = await executor
@@ -75,6 +90,7 @@ export async function listInvites(
     .where(
       and(
         inScope({ organizationId, classroomId: null }),
+        options.all ? undefined : isWorking,
         afterCursor(
           { createdAt: organizationInvite.createdAt, id: organizationInvite.id },
           after,
@@ -88,11 +104,11 @@ export async function listInvites(
   return toPage(rows, options.limit, (row) => row.id);
 }
 
-// A class's invites, newest first, including revoked and expired ones.
+// A class's invites, newest first. Revoked, expired, and used-up ones only with `all`.
 export async function listClassroomInvites(
   executor: Executor,
   scope: { organizationId: string; classroomId: string },
-  options: { limit: number; after?: PageCursor },
+  options: InviteListOptions,
 ) {
   const rows = await executor
     .select({
@@ -111,6 +127,7 @@ export async function listClassroomInvites(
     .where(
       and(
         inScope(scope),
+        options.all ? undefined : isWorking,
         afterCursor(
           { createdAt: organizationInvite.createdAt, id: organizationInvite.id },
           options.after,

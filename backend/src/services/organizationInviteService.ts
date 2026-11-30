@@ -35,7 +35,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const LIFETIME_MS = { "1d": DAY_MS, "7d": 7 * DAY_MS, "30d": 30 * DAY_MS, never: null } as const;
 
 export type InviteExpiry = keyof typeof LIFETIME_MS;
-export type InvitePage = { limit: number; after?: PageCursor };
+// `all` adds the revoked, expired, and used-up invites to a list.
+export type InvitePage = { limit: number; after?: PageCursor; all?: boolean };
 
 // When an invite made now stops working. Seven days unless told otherwise; undefined is never.
 export function inviteExpiresAt(expiresIn: InviteExpiry = "7d") {

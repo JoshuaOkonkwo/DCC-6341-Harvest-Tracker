@@ -180,7 +180,7 @@ describe("createClassroomInvite", () => {
 });
 
 describe("listInvitesOfClassroom", () => {
-  it("lists the class's own codes, newest first, including revoked ones", async () => {
+  it("lists the class's own codes, newest first, with revoked ones only when asked", async () => {
     const { organization, owner, biology, teacher, invite } = await school();
     const newer = await createClassroomInvite(teacher.userId, biology.id, {});
     await revokeClassroomInvite(teacher.userId, biology.id, invite.id);
@@ -190,10 +190,15 @@ describe("listInvitesOfClassroom", () => {
       resourceRoleId: await roleId("Viewer"),
     });
 
-    const { items } = await listInvitesOfClassroom(teacher.userId, biology.id, PAGE);
+    const { items } = await listInvitesOfClassroom(teacher.userId, biology.id, {
+      ...PAGE,
+      all: true,
+    });
+    const working = await listInvitesOfClassroom(teacher.userId, biology.id, PAGE);
 
     expect(items.map((item) => item.id)).toEqual([newer.id, invite.id]);
     expect(items[1]?.revokedAt).toBeInstanceOf(Date);
+    expect(working.items.map((item) => item.id)).toEqual([newer.id]);
   });
 
   it("keeps class codes out of the organization's invite list", async () => {

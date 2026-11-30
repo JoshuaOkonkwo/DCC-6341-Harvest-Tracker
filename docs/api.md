@@ -757,7 +757,7 @@ Collections return `{ "items": [...], "nextCursor": "..." | null }` and take `?l
 | `PATCH /api/v1/organization-members/:membershipId` | Body `{ "roleId" }` changes the role, or `{ "status": "active" }` reinstates a removed member. Exactly one of the two | `manage_members` |
 | `DELETE /api/v1/organization-members/:membershipId` | Removes the member (`204`) and deletes their garden overrides | `manage_members` |
 | `POST /api/v1/organizations/:organizationId/invites` | Creates an invite (`201`) | `manage_members` |
-| `GET /api/v1/organizations/:organizationId/invites` | Lists the organization's invites, newest first, including revoked and expired ones. Class invites are listed with their class | `manage_members` |
+| `GET /api/v1/organizations/:organizationId/invites` | Lists the organization's working invites, newest first. `?status=all` adds the revoked, expired, and used-up ones. Class invites are listed with their class | `manage_members` |
 | `GET /api/v1/organizations/:organizationId/roles` | Lists the fixed roles, highest rank first: `{ id, name, description, membership, accessLevel, assignable }`. `membership`: a member can hold it. `accessLevel`: it can be given on one garden (Viewer and Contributor). `assignable`: the caller may give it. Not paged | `manage_members` or `manage_permissions` |
 | `DELETE /api/v1/organization-invites/:inviteId` | Revokes the invite (`204`). A class's invite is revoked through its class instead, and is `404` here | `manage_members` |
 | `POST /api/v1/organization-invites/lookup` | Body `{ "token" }` shows what an invite is for, without joining. Takes an organization's code or a class's | Signed in, with a working code |
@@ -885,7 +885,7 @@ Who can do what:
 | `POST /api/v1/classrooms/:classroomId/gardens` | Body `{ "gardenIds": [...] }` (1 to 100) adds gardens of the class's organization (`204`). Gardens already on the class are skipped | Managers |
 | `DELETE /api/v1/classrooms/:classroomId/gardens/:gardenId` | Takes the garden off the class (`204`) | Managers |
 | `POST /api/v1/classrooms/:classroomId/invites` | Creates a code for joining as a student (`201`). Body `{ "expiresIn"?, "maxUses"? }`, with the same rules as an organization's invite but no role. `409` for an archived class | Its educators, Managers |
-| `GET /api/v1/classrooms/:classroomId/invites` | The class's codes, newest first, in pages, including revoked and expired ones: `{ id, classroomId, token, expiresAt, maxUses, useCount, revokedAt, createdByUserId, createdAt }` | Its educators, Managers |
+| `GET /api/v1/classrooms/:classroomId/invites` | The class's working codes, newest first, in pages; `?status=all` adds the revoked, expired, and used-up ones: `{ id, classroomId, token, expiresAt, maxUses, useCount, revokedAt, createdByUserId, createdAt }` | Its educators, Managers |
 | `DELETE /api/v1/classrooms/:classroomId/invites/:inviteId` | Revokes one of the class's codes (`204`). Any other invite is `404` | Its educators, Managers |
 
 A class looks like this. `myRole` is the caller's place in it (`educator`, `student`, or `null`), and `actions` lists what the caller may do (`edit`, `archive`, `delete`, `view_students`, `manage_students`, `manage_educators`, `manage_gardens`, `manage_activities`). The list endpoint returns the same, without `actions`.

@@ -1,7 +1,13 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
-import { pageOf, parseBody, parseId, parsePage } from "../lib/requestInput.js";
+import {
+  pageOf,
+  parseBody,
+  parseId,
+  parseInviteListQuery,
+  parsePage,
+} from "../lib/requestInput.js";
 import {
   listGardenOverrides,
   listGardenRoleAccess,
@@ -115,7 +121,11 @@ router.post("/organizations/:organizationId/invites", async (req, res) => {
 router.get("/organizations/:organizationId/invites", async (req, res) => {
   const userId = getAuthenticatedUserId(req);
   const organizationId = parseId(req.params.organizationId, "organization id");
-  const page = await listOrganizationInvites(userId, organizationId, parsePage(req.query));
+  const page = await listOrganizationInvites(
+    userId,
+    organizationId,
+    parseInviteListQuery(req.query),
+  );
   res.json(pageOf(page.items, page.next));
 });
 

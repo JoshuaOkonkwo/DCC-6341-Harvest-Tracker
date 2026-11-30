@@ -287,6 +287,34 @@ describe("invites", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ items: [{ id: INVITE }], nextCursor: null });
+    expect(services.listOrganizationInvites).toHaveBeenCalledWith("u1", ORG, {
+      limit: 20,
+      after: undefined,
+      all: false,
+    });
+  });
+
+  it("GET lists revoked, expired, and used-up invites too with ?status=all", async () => {
+    services.listOrganizationInvites.mockResolvedValue({ items: [], next: null });
+
+    await request(makeApp("u1"))
+      .get(`/api/v1/organizations/${ORG}/invites`)
+      .query({ status: "all" });
+
+    expect(services.listOrganizationInvites).toHaveBeenCalledWith("u1", ORG, {
+      limit: 20,
+      after: undefined,
+      all: true,
+    });
+  });
+
+  it("GET refuses an unknown invite status", async () => {
+    const res = await request(makeApp("u1"))
+      .get(`/api/v1/organizations/${ORG}/invites`)
+      .query({ status: "revoked" });
+
+    expect(res.status).toBe(400);
+    expect(services.listOrganizationInvites).not.toHaveBeenCalled();
   });
 
   it("DELETE revokes the invite and returns 204", async () => {

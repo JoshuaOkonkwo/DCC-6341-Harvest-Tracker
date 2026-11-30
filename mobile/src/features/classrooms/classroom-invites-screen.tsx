@@ -9,6 +9,7 @@ import { LoadingNote } from "@/components/ui/loading-note";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { Screen } from "@/components/ui/screen";
 import { TextField } from "@/components/ui/text-field";
+import { Toggle } from "@/components/ui/toggle";
 import { Palette } from "@/constants/palette";
 import { formatDate } from "@/features/organizations/format";
 import { EXPIRY_OPTIONS, parseMaxUses } from "@/features/organizations/invite-form";
@@ -31,9 +32,11 @@ import type { ClassroomInvite } from "./types";
 // organization's Invites page. Only the class's educators and Managers get here; the API checks too.
 export function ClassroomInvitesScreen({ classroomId }: { classroomId: string }) {
   const loadClassroom = useCallback(() => getClassroom(classroomId), [classroomId]);
+  // Only working codes by default; the switch adds the ones that can no longer be used.
+  const [showAll, setShowAll] = useState(false);
   const loadPage = useCallback(
-    (cursor?: string) => listClassroomInvites(classroomId, { cursor }),
-    [classroomId],
+    (cursor?: string) => listClassroomInvites(classroomId, { cursor, all: showAll }),
+    [classroomId, showAll],
   );
   const classroom = useResource(loadClassroom);
   const invites = usePagedResource(loadPage);
@@ -179,7 +182,10 @@ export function ClassroomInvitesScreen({ classroomId }: { classroomId: string })
       ) : null}
 
       <Text style={styles.heading}>Invites</Text>
-      {invites.items.length === 0 ? <Text style={styles.empty}>No invites yet.</Text> : null}
+      <Toggle label="Show expired and revoked" value={showAll} onChange={setShowAll} />
+      {invites.items.length === 0 ? (
+        <Text style={styles.empty}>{showAll ? "No invites yet." : "No working invites."}</Text>
+      ) : null}
       {invites.items.map((invite) => (
         <InviteRow
           key={invite.id}

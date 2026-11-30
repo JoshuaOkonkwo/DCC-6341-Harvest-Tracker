@@ -116,20 +116,25 @@ describe("createOrganizationInvite", () => {
 });
 
 describe("listOrganizationInvites", () => {
-  it("lets a manager see the invites, including revoked ones, and nobody else", async () => {
+  it("lets a manager see the invites, with revoked ones when asked, and nobody else", async () => {
     const { organization, managerId, memberUserId } = await simpleOrganization();
     const input = { resourceRoleId: await roleId("Viewer") };
     const first = await createOrganizationInvite(managerId, organization.id, input);
     const second = await createOrganizationInvite(managerId, organization.id, input);
     await revokeOrganizationInvite(managerId, first.id);
 
-    const listed = await listOrganizationInvites(managerId, organization.id, { limit: 10 });
+    const listed = await listOrganizationInvites(managerId, organization.id, {
+      limit: 10,
+      all: true,
+    });
+    const working = await listOrganizationInvites(managerId, organization.id, { limit: 10 });
     const asMember = await errorStatus(
       listOrganizationInvites(memberUserId, organization.id, { limit: 10 }),
     );
 
     expect(listed.items.map((i) => i.id)).toEqual([second.id, first.id]);
     expect(listed.items[1]?.revokedAt).toBeInstanceOf(Date);
+    expect(working.items.map((i) => i.id)).toEqual([second.id]);
     expect(asMember).toBe(403);
   });
 });

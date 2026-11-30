@@ -9,6 +9,7 @@ import { LoadingNote } from "@/components/ui/loading-note";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { Screen } from "@/components/ui/screen";
 import { TextField } from "@/components/ui/text-field";
+import { Toggle } from "@/components/ui/toggle";
 import { Palette } from "@/constants/palette";
 import { useAction } from "@/hooks/use-action";
 import { usePagedResource } from "@/hooks/use-paged-resource";
@@ -25,9 +26,11 @@ import type { InviteExpiry } from "./types";
 type CreatedInvite = { token: string; roleName: string; expiresAt: string | null };
 
 export function InvitesScreen({ organizationId }: { organizationId: string }) {
+  // Only working invites by default; the switch adds the ones that can no longer be used.
+  const [showAll, setShowAll] = useState(false);
   const loadPage = useCallback(
-    (cursor?: string) => listInvites(organizationId, { cursor }),
-    [organizationId],
+    (cursor?: string) => listInvites(organizationId, { cursor, all: showAll }),
+    [organizationId, showAll],
   );
   const loadRoles = useCallback(() => listRoles(organizationId), [organizationId]);
   const invites = usePagedResource(loadPage);
@@ -160,7 +163,10 @@ export function InvitesScreen({ organizationId }: { organizationId: string }) {
       ) : null}
 
       <Text style={styles.heading}>Invites</Text>
-      {invites.items.length === 0 ? <Text style={styles.empty}>No invites yet.</Text> : null}
+      <Toggle label="Show expired and revoked" value={showAll} onChange={setShowAll} />
+      {invites.items.length === 0 ? (
+        <Text style={styles.empty}>{showAll ? "No invites yet." : "No working invites."}</Text>
+      ) : null}
       {invites.items.map((invite) => (
         <InviteRow
           key={invite.id}
