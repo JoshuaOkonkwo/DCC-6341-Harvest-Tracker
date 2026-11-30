@@ -267,8 +267,11 @@ export function TimeChart({
           <StepButton
             direction="back"
             label="Previous value"
+            // At the first value there's nothing before it. With nothing chosen, it starts at the
+            // latest.
+            disabled={selectedIndex === 0}
             onPress={() =>
-              setSelected(points[selectedIndex <= 0 ? points.length - 1 : selectedIndex - 1]!)
+              setSelected(points[selectedIndex < 0 ? points.length - 1 : selectedIndex - 1]!)
             }
           />
         ) : null}
@@ -289,7 +292,10 @@ export function TimeChart({
           <StepButton
             direction="forward"
             label="Next value"
-            onPress={() => setSelected(points[(selectedIndex + 1) % points.length]!)}
+            // At the last value there's nothing after it. With nothing chosen, it starts at the
+            // earliest.
+            disabled={selectedIndex === points.length - 1}
+            onPress={() => setSelected(points[selectedIndex + 1]!)}
           />
         ) : null}
       </View>
@@ -361,23 +367,31 @@ function ValueLine({
   );
 }
 // A filled green circle with a chevron, stepping to the previous or next value. 36 points across,
-// with a 44-point touch area.
+// with a 44-point touch area. Greyed out at the end it can't go past.
 function StepButton({
   direction,
   label,
+  disabled = false,
   onPress,
 }: {
   direction: "back" | "forward";
   label: string;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       hitSlop={4}
       onPress={onPress}
-      style={({ pressed }) => [styles.step, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.step,
+        disabled && styles.stepDisabled,
+        pressed && styles.pressed,
+      ]}
     >
       <Ionicons
         name={direction === "back" ? "chevron-back" : "chevron-forward"}
@@ -449,6 +463,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: Palette.actionGreen,
   },
+  stepDisabled: { backgroundColor: Palette.supportingBorder },
   pressed: { opacity: 0.6 },
   toggle: { alignSelf: "flex-start" },
   toggleText: { color: Palette.actionGreen, fontSize: 14, fontWeight: "600", lineHeight: 21 },

@@ -156,7 +156,7 @@ it("keeps a flat zero harvest line without dots and preserves repeated growth ob
 });
 
 it.each(["line", "bars"] as const)(
-  "skips empty harvest buckets when browsing %s and wraps both directions",
+  "skips empty harvest buckets when browsing %s and stops at both ends",
   async (mode) => {
     const points = [
       { date: "2026-01-01", endDate: "2026-01-01", value: "0", cumulative: "0", count: 0 },
@@ -209,16 +209,21 @@ it.each(["line", "bars"] as const)(
     expect(style.top).toBeLessThan(screen.getByTestId("selected-value-marker").props.cy);
     expect(style.left).toBeGreaterThanOrEqual(52);
     expect(style.left + style.width).toBeLessThanOrEqual(324);
-    await fireEvent.press(screen.getByRole("button", { name: "Next value" }));
+    // At the last value, Next is greyed out and goes nowhere; Previous steps back, to the first,
+    // where Previous is greyed out in turn.
+    const next = screen.getByRole("button", { name: "Next value" });
+    expect(next.props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(next);
+    expect(screen.getByLabelText(/Yield: 2026-01-04/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Previous value" }));
     expect(screen.getByLabelText(/Yield: 2026-01-02/)).toBeTruthy();
     expect(within(screen.getByTestId("selected-value-tooltip")).getByText("1.23 lb")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Previous value" }));
-    expect(screen.getByLabelText(/Yield: 2026-01-04/)).toBeTruthy();
     expect(
-      within(screen.getByTestId("selected-value-tooltip")).getByText(
-        mode === "line" ? "3.58 lb" : "2.35 lb",
-      ),
-    ).toBeTruthy();
+      screen.getByRole("button", { name: "Previous value" }).props.accessibilityState,
+    ).toMatchObject({ disabled: true });
+    expect(
+      screen.getByRole("button", { name: "Next value" }).props.accessibilityState,
+    ).toMatchObject({ disabled: false });
     await fireEvent.press(screen.getByRole("button", { name: "List all values" }));
     expect(screen.getAllByLabelText(/^Yield:/)).toHaveLength(3);
     expect(screen.queryByLabelText(/Yield: 2026-01-03/)).toBeNull();
