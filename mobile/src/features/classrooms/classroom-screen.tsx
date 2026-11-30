@@ -16,7 +16,7 @@ import { useResource } from "@/hooks/use-resource";
 
 import { getClassroom } from "./api";
 import { fullName, studentsLabel } from "./classroom-form";
-import { colorOf } from "./colors";
+import { colorOf } from "@/constants/card-colors";
 
 // One class, laid out like a Canvas course: a header in the class's colour, then a row for each
 // part of it. Later stories add rows (such as files) rather than tabs that would start empty.

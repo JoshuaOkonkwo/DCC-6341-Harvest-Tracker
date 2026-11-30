@@ -22,10 +22,21 @@ export type Garden = {
   ownerUserId: string | null;
   organizationId: string | null;
   isPublic: boolean;
+  // A card colour key (constants/card-colors.ts), or null until someone picks one: the app then
+  // works one out from the id (gardenColor).
+  color: string | null;
   createdByUserId: string;
   createdAt: string;
   updatedAt: string;
   capabilities: string[];
+};
+
+// A garden as the garden list gives it: also its organization's name (null for a personal garden),
+// and how many beds and unfinished plantings it has.
+export type GardenListItem = Garden & {
+  organizationName: string | null;
+  bedCount: number;
+  currentPlantingCount: number;
 };
 
 // What everyone holding a role gets on one garden. override is null when the role uses its access

@@ -1,3 +1,4 @@
+import { automaticColor, COLOR_KEYS } from "@/constants/card-colors";
 import {
   changesFrom,
   bedChangesFrom,
@@ -182,5 +183,31 @@ describe("ownerLabel", () => {
   it("says a garden with an organization is an organization garden, and any other is personal", () => {
     expect(ownerLabel({ organizationId: "org-1" })).toBe("Organization");
     expect(ownerLabel({ organizationId: null })).toBe("Personal");
+  });
+});
+
+describe("gardenChangesFrom and colour", () => {
+  const current = { name: "Back yard", description: null, isPublic: false, shownColor: "teal" };
+  const same = { name: "Back yard", description: undefined, isPublic: false };
+
+  it("sends nothing when the colour shown is left as it is, even an automatic one", () => {
+    expect(gardenChangesFrom(current, { ...same, color: "teal" })).toEqual({});
+  });
+
+  it("sends a colour that was picked", () => {
+    expect(gardenChangesFrom(current, { ...same, color: "plum" })).toEqual({ color: "plum" });
+  });
+});
+
+describe("automaticColor", () => {
+  it("is the same for the same id, and one of the card colours", () => {
+    const color = automaticColor("b619b6b2-1285-4c55-b4b3-418564e01b88");
+    expect(automaticColor("b619b6b2-1285-4c55-b4b3-418564e01b88")).toBe(color);
+    expect(COLOR_KEYS).toContain(color);
+  });
+
+  it("spreads ids across the colours", () => {
+    const ids = Array.from({ length: 40 }, (_, i) => `garden-${i}`);
+    expect(new Set(ids.map(automaticColor)).size).toBeGreaterThan(3);
   });
 });

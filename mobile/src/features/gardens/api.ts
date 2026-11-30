@@ -1,6 +1,13 @@
 import { apiRequest, type Page } from "@/lib/api";
 
-import type { Garden, GardenBed, GardenBedDetail, GardenOverride, GardenRoleAccess } from "./types";
+import type {
+  Garden,
+  GardenBed,
+  GardenBedDetail,
+  GardenListItem,
+  GardenOverride,
+  GardenRoleAccess,
+} from "./types";
 
 export function listGardenOverrides(gardenId: string) {
   return apiRequest<Page<GardenOverride>>(`/gardens/${gardenId}/permissions`);
@@ -39,7 +46,7 @@ export function removeGardenRoleAccess(gardenId: string, roleId: string) {
 }
 
 export function listGardens(options: { cursor?: string; organizationId?: string } = {}) {
-  return apiRequest<Page<Garden>>("/gardens", {
+  return apiRequest<Page<GardenListItem>>("/gardens", {
     query: { cursor: options.cursor, organizationId: options.organizationId },
   });
 }
@@ -55,6 +62,7 @@ export function createGarden(input: {
   description?: string;
   organizationId?: string;
   isPublic?: boolean;
+  color?: string;
 }) {
   return apiRequest<Garden>("/gardens", { method: "POST", body: input });
 }
@@ -67,6 +75,7 @@ export function updateGarden(
     name?: string;
     description?: string | null;
     isPublic?: boolean;
+    color?: string | null;
   },
 ) {
   return apiRequest<Garden>(`/gardens/${gardenId}`, { method: "PATCH", body: changes });

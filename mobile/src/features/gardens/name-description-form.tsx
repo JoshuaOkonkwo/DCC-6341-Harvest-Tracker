@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/error-note";
 import { TextField, type TextFieldInput } from "@/components/ui/text-field";
 import { Toggle } from "@/components/ui/toggle";
+import { ColorPicker } from "@/components/ui/color-picker";
+import type { CardColor } from "@/constants/card-colors";
 import { useAction } from "@/hooks/use-action";
 
 import {
@@ -20,7 +22,8 @@ import {
 
 // What a form hands on: the name and description, and the size of the grid and whether it's public
 // when it asked for them.
-export type FormValues = NameAndDescription & Partial<GridSize> & { isPublic?: boolean };
+export type FormValues = NameAndDescription &
+  Partial<GridSize> & { isPublic?: boolean; color?: CardColor };
 
 type NameDescriptionFormProps = {
   // What is being named, for the wording of its error messages.
@@ -31,6 +34,8 @@ type NameDescriptionFormProps = {
   gridSize?: { rows: number; columns: number };
   // Gives the form a Public switch, starting from this. Only a garden can be public.
   initialPublic?: boolean;
+  // Gives the form a colour choice, starting from this. Only a garden has a colour.
+  initialColor?: CardColor;
   submitLabel: string;
   // Gets the trimmed name, the description unless it is empty, and the grid size when the form has
   // one. If it rejects, the reason is shown and what was typed stays.
@@ -48,10 +53,12 @@ export function NameDescriptionForm({
   initialDescription = "",
   gridSize,
   initialPublic,
+  initialColor,
   submitLabel,
   onSubmit,
   onCancel,
 }: NameDescriptionFormProps) {
+  const [color, setColor] = useState(initialColor);
   const [isPublic, setIsPublic] = useState(initialPublic ?? false);
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
@@ -78,6 +85,7 @@ export function NameDescriptionForm({
       ...checked.values,
       ...(size && "values" in size && size.values),
       ...(initialPublic === undefined ? {} : { isPublic }),
+      ...(color === undefined ? {} : { color }),
     };
     await submitting.run(() => onSubmit(values));
   }
@@ -130,6 +138,9 @@ export function NameDescriptionForm({
           </View>
         </View>
       ) : null}
+      {color === undefined ? null : (
+        <ColorPicker label="Colour" value={color} onChange={setColor} />
+      )}
       {initialPublic === undefined ? null : (
         <Toggle
           label="Public"

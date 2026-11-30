@@ -31,6 +31,7 @@ export async function createGarden(
     description?: string;
     organizationId?: string;
     isPublic?: boolean;
+    color?: string;
   },
 ) {
   return inTransaction(async (tx) => {
@@ -46,6 +47,7 @@ export async function createGarden(
       name: input.name,
       description: input.description,
       isPublic: input.isPublic,
+      color: input.color,
       ownerUserId: input.organizationId ? undefined : userId,
       organizationId: input.organizationId,
       createdByUserId: userId,
@@ -66,7 +68,7 @@ export async function getGarden(userId: string, gardenId: string) {
   });
 }
 
-// Renames a garden, or changes its description or whether it's public. Takes edit_garden.
+// Renames a garden, or changes its description, colour, or whether it's public. Takes edit_garden.
 export async function updateGarden(userId: string, gardenId: string, changes: GardenChanges) {
   return inTransaction(async (tx) => {
     const { capabilities } = await requireGardenCapability(tx, {

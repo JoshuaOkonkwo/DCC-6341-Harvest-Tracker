@@ -60,6 +60,8 @@ export const CLASSROOM_COLORS = [
   "slate",
 ] as const;
 export const classroomColorField = z.enum(CLASSROOM_COLORS);
+// A garden's colour, from the same set as a class's.
+export const gardenColorField = z.enum(CLASSROOM_COLORS);
 
 // A class's section, such as "Period 2".
 export const sectionLabelField = z.string().trim().min(1).max(50);

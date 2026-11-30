@@ -52,6 +52,7 @@ function garden(): Garden {
     ownerUserId: "u-1",
     organizationId: null,
     isPublic: false,
+    color: null,
     createdByUserId: "u-1",
     createdAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-10-01T00:00:00.000Z",

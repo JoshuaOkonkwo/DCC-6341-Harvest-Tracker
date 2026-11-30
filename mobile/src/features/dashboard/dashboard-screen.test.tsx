@@ -252,5 +252,5 @@ it("shows the newest garden until something is recorded", async () => {
   await render(<DashboardScreen {...actions} />);
   expect(screen.queryByText("Recent activity")).toBeNull();
   expect(screen.getByText("Your newest garden")).toBeTruthy();
-  expect(screen.getByText("3 current plantings")).toBeTruthy();
+  expect(screen.getByText("3 active plantings")).toBeTruthy();
 });

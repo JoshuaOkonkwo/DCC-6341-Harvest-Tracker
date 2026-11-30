@@ -378,9 +378,9 @@ A garden can be made **public** with `isPublic`. Anyone signed in can then view 
 | Endpoint | What it does | Needs |
 | --- | --- | --- |
 | `POST /api/v1/gardens` | Creates a garden (`201`). Personal unless `organizationId` is given | Anyone for a personal garden. `create_garden` in the organization for an organization garden |
-| `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first. `?organizationId=` narrows it to that organization's gardens, under the same rule | Signed in. With `organizationId`, an `active` member of that organization |
+| `GET /api/v1/gardens` | Lists the gardens the caller can see: their own personal gardens, and organization gardens where their role or override has `view`. Newest first. `?organizationId=` narrows it to that organization's gardens, under the same rule Each also has `organizationName` (`null` for a personal garden), `bedCount`, and `currentPlantingCount` (its unfinished plantings) | Signed in. With `organizationId`, an `active` member of that organization |
 | `GET /api/v1/gardens/:gardenId` | One garden | `view` |
-| `PATCH /api/v1/gardens/:gardenId` | Changes a garden: its name, description, or whether it's public | `edit_garden` |
+| `PATCH /api/v1/gardens/:gardenId` | Changes a garden: its name, description, colour, or whether it's public | `edit_garden` |
 | `DELETE /api/v1/gardens/:gardenId` | Deletes a garden and everything under it (`204`) | The same |
 | `POST /api/v1/gardens/:gardenId/garden-beds` | Adds a bed (`201`) with a grid of the given size | `create_bed` |
 | `GET /api/v1/gardens/:gardenId/garden-beds` | Lists the garden's beds, oldest first | `view` |
@@ -392,7 +392,7 @@ A garden can be made **public** with `isPublic`. Anyone signed in can then view 
 Create a garden with a body like this (unknown fields are rejected). A bed takes `name`, `description`, `gridRows`, and `gridColumns`:
 
 ```json
-{ "name": "Back yard", "description": "Optional", "organizationId": "…", "isPublic": false }
+{ "name": "Back yard", "description": "Optional", "organizationId": "…", "isPublic": false, "color": "teal" }
 ```
 
 | Field | Required | Notes |
@@ -401,11 +401,12 @@ Create a garden with a body like this (unknown fields are rejected). A bed takes
 | `description` | no | Up to 500 characters |
 | `organizationId` | no | Gardens only. Makes it an organization garden |
 | `isPublic` | no | Gardens only. Defaults to `false` |
+| `color` | no | Gardens only. One of the class card colours: `green`, `teal`, `blue`, `indigo`, `plum`, `rose`, `amber`, `slate`. Returned as `null` until one is picked; the app then works one out from the garden's id |
 | `gridRows`, `gridColumns` | yes, for a bed | Beds only. Whole numbers from 1 to 13: the size of the bed's grid |
 
 > **Overruled (2026-11-10):** the grid used to be beds placed in cells of the garden's grid. It moved to plantings in cells of each bed's grid, because a bed is the space people plan crops in.
 
-`PATCH` sends only the fields to change and at least one. `description: null` clears it. A garden's `PATCH` takes `name`, `description`, and `isPublic` (it can't change owner). A bed's takes `name`, `description`, `gridRows`, and `gridColumns`. A bed's `qrIdentifier` never changes when the bed is renamed.
+`PATCH` sends only the fields to change and at least one. `description: null` clears it. A garden's `PATCH` takes `name`, `description`, `isPublic`, and `color` (`color: null` goes back to the automatic colour; it can't change owner). A bed's takes `name`, `description`, `gridRows`, and `gridColumns`. A bed's `qrIdentifier` never changes when the bed is renamed.
 
 Gardens and single beds include `capabilities`, the garden capabilities the caller holds on that garden (for example `["view", "create_bed", "edit_bed"]`), so a client can hide actions the caller can't use. The API still enforces them. A list of beds doesn't repeat them: use the garden's. Whether the caller may change or delete the garden itself is `edit_garden` in `capabilities`. On an organization garden, `capabilities` also includes `manage_permissions` when the caller's organization role has it, so a client can offer to change who can access the garden; that one comes from the organization role, not from the garden's overrides.
 

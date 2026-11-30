@@ -478,6 +478,7 @@ organization_id              optional -> ORGANIZATION
 name
 description                  optional
 is_public                    false by default
+color                        optional, one of the class card colours; null = worked out from the id
 
 created_by_user_id           -> PROFILE
 created_at

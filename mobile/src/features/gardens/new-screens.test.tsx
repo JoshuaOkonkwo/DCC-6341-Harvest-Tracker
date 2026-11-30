@@ -31,6 +31,8 @@ describe("NewGardenScreen", () => {
       name: "Back yard",
       description: "By the shed",
       isPublic: false,
+      // A new garden starts on a colour picked at random.
+      color: expect.stringMatching(/^(green|teal|blue|indigo|plum|rose|amber|slate)$/),
     });
     expect(mockReplace).toHaveBeenCalledWith("/gardens/g-new");
   });
@@ -48,6 +50,8 @@ describe("NewGardenScreen", () => {
       description: undefined,
       organizationId: "o-1",
       isPublic: false,
+      // A new garden starts on a colour picked at random.
+      color: expect.stringMatching(/^(green|teal|blue|indigo|plum|rose|amber|slate)$/),
     });
     expect(mockReplace).toHaveBeenCalledWith("/gardens/g-org");
   });

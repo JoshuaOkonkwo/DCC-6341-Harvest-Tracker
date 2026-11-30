@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react-n
 
 import * as classroomsApi from "@/features/classrooms/api";
 import * as gardensApi from "@/features/gardens/api";
-import type { Garden } from "@/features/gardens/types";
+import type { GardenListItem } from "@/features/gardens/types";
 import { takeFlash } from "@/hooks/use-flash";
 import { ApiError } from "@/lib/api";
 
@@ -68,7 +68,7 @@ const member = {
   capabilities: ["view"],
 };
 
-function garden(overrides: Partial<Garden> = {}): Garden {
+function garden(overrides: Partial<GardenListItem> = {}): GardenListItem {
   return {
     id: "g-1",
     name: "North plot",
@@ -76,10 +76,15 @@ function garden(overrides: Partial<Garden> = {}): Garden {
     ownerUserId: null,
     organizationId: "o-1",
     isPublic: false,
+    color: null,
     createdByUserId: "u-1",
     createdAt: "2026-10-02T00:00:00.000Z",
     updatedAt: "2026-10-02T00:00:00.000Z",
     capabilities: ["view"],
+
+    organizationName: "Maple Community Garden Club",
+    bedCount: 0,
+    currentPlantingCount: 0,
     ...overrides,
   };
 }

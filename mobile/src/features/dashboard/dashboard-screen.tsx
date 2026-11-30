@@ -77,7 +77,7 @@ export default function DashboardScreen({
           {
             id: data.gardenSnapshot.id,
             title: data.gardenSnapshot.name,
-            detail: `${data.gardenSnapshot.plantCount} current ${
+            detail: `${data.gardenSnapshot.plantCount} active ${
               data.gardenSnapshot.plantCount === 1 ? "planting" : "plantings"
             }`,
             accessibilityLabel: `Open ${data.gardenSnapshot.name}`,

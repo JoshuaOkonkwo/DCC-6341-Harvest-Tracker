@@ -14,6 +14,7 @@ import { Pill } from "@/components/ui/pill";
 import { Screen } from "@/components/ui/screen";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SuccessNote } from "@/components/ui/success-note";
+import { automaticColor, knownColor } from "@/constants/card-colors";
 import { Palette } from "@/constants/palette";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
@@ -23,6 +24,7 @@ import { isNotFound, isViewOnly, NotFoundScreen, ViewOnlyNote } from "./access-n
 import { deleteGarden, getGarden, listGardenBeds, updateGarden } from "./api";
 import { gardenChangesFrom, ownerLabel } from "./garden-form";
 import { NameDescriptionForm, type FormValues } from "./name-description-form";
+import { GardenSquare } from "./garden-square";
 import type { Garden } from "./types";
 
 type Mode = "viewing" | "editing";
@@ -90,11 +92,15 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
 
   // Only what changed is sent. If nothing did, the form just closes: there is nothing to save.
   async function save(values: FormValues) {
-    const changes = gardenChangesFrom(current!, {
-      name: values.name,
-      description: values.description,
-      isPublic: values.isPublic ?? current!.isPublic,
-    });
+    const changes = gardenChangesFrom(
+      { ...current!, shownColor: current!.color ?? automaticColor(current!.id) },
+      {
+        name: values.name,
+        description: values.description,
+        isPublic: values.isPublic ?? current!.isPublic,
+        color: values.color,
+      },
+    );
     if (Object.keys(changes).length === 0) {
       setMode("viewing");
       return;
@@ -124,6 +130,7 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
               initialName={current.name}
               initialDescription={current.description ?? ""}
               initialPublic={current.isPublic}
+              initialColor={knownColor(current.color ?? automaticColor(current.id))}
               submitLabel="Save changes"
               onSubmit={save}
               onCancel={() => setMode("viewing")}
@@ -139,7 +146,10 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
         </>
       ) : (
         <Card>
-          <Text style={styles.title}>{current.name}</Text>
+          <View style={styles.titleRow}>
+            <GardenSquare garden={current} size={40} />
+            <Text style={styles.title}>{current.name}</Text>
+          </View>
           {current.description ? (
             <ExpandableText text={current.description} style={styles.description} />
           ) : null}
@@ -238,7 +248,8 @@ export function GardenScreen({ gardenId }: { gardenId: string }) {
 }
 
 const styles = StyleSheet.create({
-  title: { color: Palette.forest, fontSize: 22, fontWeight: "500" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  title: { flex: 1, color: Palette.forest, fontSize: 22, fontWeight: "500" },
   description: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   pills: { flexDirection: "row", gap: 6 },
   actions: { gap: 8 },

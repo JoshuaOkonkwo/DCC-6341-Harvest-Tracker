@@ -218,6 +218,13 @@
       "when": 1795891721175,
       "tag": "0030_create-classroom-activity-tables",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796017242007,
+      "tag": "0031_add-garden-color",
+      "breakpoints": true
     }
   ]
 }
