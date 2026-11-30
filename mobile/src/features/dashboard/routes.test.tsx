@@ -46,7 +46,7 @@ it.each([
   ["Open Back yard", "/gardens/garden-42"],
   ["Open Garden Club", "/organizations/org-17"],
   ["See all 2 organizations", "/organizations"],
-  ["View insights", "/statistics"],
+  ["Statistics", "/statistics"],
 ])("navigates %s to %s", async (label, destination) => {
   await render(<HomeScreen />);
   await fireEvent.press(screen.getByRole("button", { name: label }));

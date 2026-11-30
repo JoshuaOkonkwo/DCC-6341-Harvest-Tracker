@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Palette } from "@/constants/palette";
 
@@ -8,17 +8,30 @@ type SectionHeaderProps = {
   title: string;
   // An add action beside the title, such as "+ Add" for a list of plantings.
   action?: { label: string; accessibilityLabel: string; onPress: () => void };
+  // A quiet text link beside the title that goes somewhere else, such as "See all 3".
+  link?: { label: string; accessibilityLabel?: string; onPress: () => void };
 };
 
 // The heading of a section on a page (ui-spec.md, section 2: 16 px bold), with an optional add
-// action on the right, where people look for one.
-export function SectionHeader({ title, action }: SectionHeaderProps) {
+// action, or a text link, on the right, where people look for one.
+export function SectionHeader({ title, action, link }: SectionHeaderProps) {
   return (
     <View style={styles.header}>
       <Text accessibilityRole="header" style={styles.title}>
         {title}
       </Text>
       {action ? <AddButton {...action} /> : null}
+      {link ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={link.accessibilityLabel}
+          hitSlop={8}
+          onPress={link.onPress}
+          style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+        >
+          <Text style={styles.linkText}>{link.label}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -33,4 +46,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   title: { flex: 1, color: Palette.forest, fontSize: 16, fontWeight: "700" },
+  link: { minHeight: 44, justifyContent: "center" },
+  pressed: { opacity: 0.6 },
+  linkText: { color: Palette.actionGreen, fontSize: 14, fontWeight: "600" },
 });

@@ -82,7 +82,7 @@ it("shows only first-garden guidance to someone with no garden and no organizati
     community: null,
   });
   await render(<DashboardScreen {...actions} />);
-  expect(screen.getByText("Start your first garden today")).toBeTruthy();
+  expect(screen.getByText("No gardens yet")).toBeTruthy();
   expect(screen.queryByText("Garden Club")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Create a garden" }));
   expect(actions.onCreateGarden).toHaveBeenCalledTimes(1);
@@ -170,14 +170,14 @@ it("counts the organizations and opens them all from Home", async () => {
   await fireEvent.press(screen.getByRole("button", { name: "See all 3 organizations" }));
   expect(actions.onOpenOrganizations).toHaveBeenCalledTimes(1);
 });
-it("opens the displayed resources and insights", async () => {
+it("opens the displayed resources and Statistics", async () => {
   const { actions } = setup();
   await render(<DashboardScreen {...actions} />);
   await fireEvent.press(screen.getByRole("button", { name: "Open Back yard" }));
   expect(actions.onOpenGarden).toHaveBeenCalledWith("garden-42");
   await fireEvent.press(screen.getByRole("button", { name: "Open Garden Club" }));
   expect(actions.onOpenCommunity).toHaveBeenCalledWith("org-17");
-  await fireEvent.press(screen.getByRole("button", { name: "View insights" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Statistics" }));
   expect(actions.onOpenInsights).toHaveBeenCalledTimes(1);
 });
 it("omits the organization without a membership", async () => {
@@ -191,6 +191,6 @@ it("keeps existing resources visible after a refresh error and offers retry", as
   await render(<DashboardScreen {...actions} />);
   expect(screen.getByText("Refresh failed")).toBeTruthy();
   expect(screen.getByText("Back yard")).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(state.refresh).toHaveBeenCalledTimes(1);
 });
