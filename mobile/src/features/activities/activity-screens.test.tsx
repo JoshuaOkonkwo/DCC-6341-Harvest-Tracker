@@ -6,6 +6,7 @@ import { takeFlash } from "@/hooks/use-flash";
 import { ApiError } from "@/lib/api";
 
 import { ActivitiesScreen } from "./activities-screen";
+import { ActivityCard } from "./activity-card";
 import { ActivityScreen } from "./activity-screen";
 import * as api from "./api";
 import { EditActivityScreen } from "./edit-activity-screen";
@@ -96,7 +97,7 @@ describe("ActivitiesScreen", () => {
 
     await render(<ActivitiesScreen classroomId="c-1" />);
 
-    expect(await screen.findByText("3 measurements of height, in cm")).toBeTruthy();
+    expect(await screen.findByText("3 measurements of height in cm")).toBeTruthy();
     await fireEvent.press(
       screen.getByRole("button", { name: /^Open Measure the tomatoes, Draft/ }),
     );
@@ -196,7 +197,7 @@ describe("ActivityScreen", () => {
     await render(<ActivityScreen activityId="a-1" />);
 
     expect(await screen.findByText("Measure each plant.")).toBeTruthy();
-    expect(screen.getByText("• 3 measurements of height, in cm")).toBeTruthy();
+    expect(screen.getByText("• 3 measurements of height in cm")).toBeTruthy();
     expect(screen.getByText("Measure from the soil")).toBeTruthy();
     expect(getParticipation).not.toHaveBeenCalled();
 
@@ -255,7 +256,7 @@ describe("ActivityScreen", () => {
 
     await render(<ActivityScreen activityId="a-1" />);
 
-    expect(await screen.findByText("1 submitted · 1 not yet submitted")).toBeTruthy();
+    expect(await screen.findByText("1 submitted, 1 not yet submitted")).toBeTruthy();
     expect(screen.getByText("Stu Adams")).toBeTruthy();
     expect(screen.getByText("Not yet submitted")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Close to new work" })).toBeTruthy();
@@ -325,5 +326,36 @@ describe("EditActivityScreen", () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Remove requirement 1" })).toBeNull();
+  });
+});
+
+describe("ActivityCard", () => {
+  const past = "2020-03-03T17:00:00.000Z";
+
+  it("marks a published activity past its due date with a Past due pill, keeping the date as it is", async () => {
+    await render(
+      <ActivityCard
+        activity={activity({ status: "published", dueAt: past })}
+        onPress={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/^Due /)).toBeTruthy();
+    expect(screen.getByText("Past due")).toBeTruthy();
+  });
+
+  it("doesn't mark one that isn't due yet, or a draft", async () => {
+    await render(
+      <ActivityCard
+        activity={activity({ status: "published", dueAt: FUTURE })}
+        onPress={jest.fn()}
+      />,
+    );
+    expect(screen.queryByText("Past due")).toBeNull();
+
+    await render(
+      <ActivityCard activity={activity({ status: "draft", dueAt: past })} onPress={jest.fn()} />,
+    );
+    expect(screen.queryByText("Past due")).toBeNull();
   });
 });

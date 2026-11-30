@@ -329,13 +329,14 @@ export function requirementLabel(requirement: {
   const count = requirement.minimumCount;
   const plural = count === 1 ? "" : "s";
   if (requirement.requirementType === "measurement") {
-    const unit = requirement.expectedUnit ? `, in ${requirement.expectedUnit}` : "";
+    const unit = requirement.expectedUnit ? ` in ${requirement.expectedUnit}` : "";
     return `${count} measurement${plural} of ${requirement.metricName ?? ""}${unit}`;
   }
   return `${count} ${requirement.requirementType}${plural}`;
 }
 
-// "Due Fri, Dec 4, 3:00 PM", in the person's own time zone.
+// "Due Fri, Dec 4, 3:00 PM", in the person's own time zone. It reads the same once it's past; a
+// "Past due" pill beside it says so, the way Canvas marks late work.
 export function dueLabel(dueAt: string) {
   const text = new Date(dueAt).toLocaleString("en-US", {
     weekday: "short",

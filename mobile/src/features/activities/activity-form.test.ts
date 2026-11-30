@@ -288,7 +288,7 @@ describe("labels", () => {
         expectedUnit: "cm",
         minimumCount: 2,
       }),
-    ).toBe("2 measurements of height, in cm");
+    ).toBe("2 measurements of height in cm");
   });
 
   it("names a planting with its bed and garden", () => {

@@ -16,7 +16,7 @@ export function ActivityCard({
 }) {
   const status = STATUS_LABELS[activity.status];
   const pastDue = activity.status === "published" && isPastDue(activity.dueAt);
-  const asks = activity.requirements.map(requirementLabel).join(" · ");
+  const asks = activity.requirements.map(requirementLabel).join(", ");
 
   return (
     <Pressable
@@ -32,9 +32,10 @@ export function ActivityCard({
         </Text>
         <Pill label={status} tone={activity.status === "published" ? "green" : "quiet"} />
       </View>
-      <Text style={[styles.due, pastDue && styles.pastDue]}>
-        {pastDue ? `${dueLabel(activity.dueAt)} · Past due` : dueLabel(activity.dueAt)}
-      </Text>
+      <View style={styles.dueRow}>
+        <Text style={[styles.due, pastDue && styles.pastDue]}>{dueLabel(activity.dueAt)}</Text>
+        {pastDue ? <Pill label="Past due" tone="warning" /> : null}
+      </View>
       {activity.link ? <Text style={styles.detail}>{linkLabel(activity.link)}</Text> : null}
       {asks ? <Text style={styles.detail}>{asks}</Text> : null}
     </Pressable>
@@ -53,6 +54,7 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: Palette.paleGreen },
   top: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   title: { flex: 1, color: Palette.forest, fontSize: 16, fontWeight: "700" },
+  dueRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   due: { color: Palette.forest, fontSize: 13, fontWeight: "500" },
   pastDue: { color: Palette.warningText },
   detail: { color: Palette.secondaryText, fontSize: 13, lineHeight: 18 },
