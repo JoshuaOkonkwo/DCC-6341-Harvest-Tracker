@@ -1,7 +1,9 @@
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 
-export type PhotoMediaType = "image/jpeg" | "image/png";
+import { filenameFor, prepareForUpload, type UploadImageType } from "@/lib/upload-image";
+
+export type PhotoMediaType = UploadImageType;
 
 // A photo chosen on this device, not yet uploaded.
 export type PickedPhoto = {
@@ -14,8 +16,6 @@ export type PickedPhoto = {
 // The API's default limit (PHOTO_MAX_BYTES in the backend). The API checks again.
 const MAX_BYTES = 10 * 1024 * 1024;
 
-const EXTENSIONS: Record<PhotoMediaType, string> = { "image/jpeg": "jpg", "image/png": "png" };
-
 // Photos can reveal a home location (docs/security.md), so the app never asks for their EXIF data.
 const OPTIONS: ImagePicker.ImagePickerOptions = {
   mediaTypes: ["images"],
@@ -23,21 +23,14 @@ const OPTIONS: ImagePicker.ImagePickerOptions = {
   quality: 0.8,
 };
 
-function isPhotoMediaType(type: string | undefined): type is PhotoMediaType {
-  return type === "image/jpeg" || type === "image/png";
-}
-
-function toPickedPhoto(asset: ImagePicker.ImagePickerAsset): PickedPhoto {
-  if (!isPhotoMediaType(asset.mimeType)) throw new Error("Choose a JPEG or PNG photo.");
-  const byteSize = new File(asset.uri).size;
+// The photo as it will be uploaded: shrunk if it's large, and turned into a JPEG if it's another
+// type, such as an iPhone's HEIC (see lib/upload-image.ts). The size limit applies to the result.
+async function toPickedPhoto(asset: ImagePicker.ImagePickerAsset): Promise<PickedPhoto> {
+  const { uri, mediaType } = await prepareForUpload(asset);
+  const byteSize = new File(uri).size;
   if (byteSize === 0) throw new Error("That photo couldn't be read. Try another one.");
   if (byteSize > MAX_BYTES) throw new Error("Choose a photo of 10 MB or less.");
-  return {
-    uri: asset.uri,
-    filename: asset.fileName ?? `photo.${EXTENSIONS[asset.mimeType]}`,
-    mediaType: asset.mimeType,
-    byteSize,
-  };
+  return { uri, filename: filenameFor(asset.fileName, mediaType), mediaType, byteSize };
 }
 
 // undefined if the person changed their mind.
@@ -67,5 +60,8 @@ export async function choosePhotos(limit: number) {
     orderedSelection: true,
   });
   if (result.canceled) return [];
-  return result.assets.slice(0, limit).map(toPickedPhoto);
+  // One at a time, so several large photos aren't all being shrunk in memory at once.
+  const photos: PickedPhoto[] = [];
+  for (const asset of result.assets.slice(0, limit)) photos.push(await toPickedPhoto(asset));
+  return photos;
 }
