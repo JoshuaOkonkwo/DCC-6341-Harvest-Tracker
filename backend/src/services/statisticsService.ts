@@ -12,6 +12,7 @@ import {
   type StatisticsSelection,
 } from "../lib/statistics.js";
 import { httpError } from "../lib/httpError.js";
+import { compareMetricNames } from "../lib/metricOrder.js";
 import { inTransaction, type Executor } from "../repositories/executor.js";
 import * as repository from "../repositories/statisticsRepository.js";
 import { capabilitiesOnGarden } from "./gardenAccess.js";
@@ -105,9 +106,10 @@ export async function getStatistics(
     let preferredUnit: string | undefined;
     if (kind === "growth") {
       const rows = await repository.measurementOptions(tx, userId, query);
+      // In the order the observation form offers them, so both screens list measurements alike.
       chart.metrics = [
         ...new Map(rows.map((row) => [row.metric, { id: row.metric, label: row.label }])).values(),
-      ];
+      ].sort((a, b) => compareMetricNames(a.id, b.id));
       chart.metric =
         query.metric?.toLowerCase() ??
         (chart.metrics.some((m) => m.id === "height") ? "height" : (chart.metrics[0]?.id ?? null));

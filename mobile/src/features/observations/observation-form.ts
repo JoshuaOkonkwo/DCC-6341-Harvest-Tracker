@@ -19,7 +19,7 @@ const COUNT_UNIT = "count";
 // Common measurements, offered as one-tap rows. Anything else is typed into a row from "Other…". Metric
 // names and units are plain text (see docs/data-model.md, Units), so these are only suggestions.
 // A size is measured in a length unit; a count always in "count". The order is the order the
-// backend lists measurements in (growthObservationRepository.ts), so keep the two in step.
+// backend lists measurements in (backend/src/lib/metricOrder.ts), so keep the two in step.
 export type SuggestedMetric = { metricName: string; unit: string; kind: "size" | "count" };
 
 export const SUGGESTED_METRICS: SuggestedMetric[] = [
