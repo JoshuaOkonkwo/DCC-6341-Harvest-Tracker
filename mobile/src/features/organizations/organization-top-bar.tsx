@@ -17,8 +17,11 @@ type TopBarProps = {
   // away (a solid bar with the name). Anything between fades from one to the other.
   progress: SharedValue<number>;
   onBack: () => void;
-  // Left out until there is something to open, such as while the organization loads.
-  onDetails?: () => void;
+  // The gear, for people who manage the organization: opens its options menu.
+  onOptions?: () => void;
+  // The ⓘ, for everyone else: opens About this organization. Both are left out while the
+  // organization loads.
+  onAbout?: () => void;
   // Given to people who can invite (manage_members), for a shortcut to the invites page.
   onInvite?: () => void;
 };
@@ -26,7 +29,14 @@ type TopBarProps = {
 // The organization page's own header, drawn over its banner. It starts see-through so the banner
 // shows, then turns into an ordinary bar with the organization's name as the page scrolls, the way
 // Facebook group pages do. A long name is cut to one line with "…" to fit.
-export function OrganizationTopBar({ title, progress, onBack, onDetails, onInvite }: TopBarProps) {
+export function OrganizationTopBar({
+  title,
+  progress,
+  onBack,
+  onOptions,
+  onAbout,
+  onInvite,
+}: TopBarProps) {
   const insets = useSafeAreaInsets();
   const solid = useAnimatedStyle(() => ({ opacity: progress.value }));
 
@@ -51,13 +61,19 @@ export function OrganizationTopBar({ title, progress, onBack, onDetails, onInvit
           onPress={onInvite}
         />
       ) : null}
-      {/* Members, invites, settings, and leaving: more than details, so "more", not "info". */}
-      {onDetails ? (
+      {onOptions ? (
         <BarButton
-          icon="ellipsis-horizontal"
-          label="Organization details"
+          icon="settings-outline"
+          label="Organization options"
           progress={progress}
-          onPress={onDetails}
+          onPress={onOptions}
+        />
+      ) : onAbout ? (
+        <BarButton
+          icon="information-circle-outline"
+          label="About this organization"
+          progress={progress}
+          onPress={onAbout}
         />
       ) : (
         <View style={styles.button} />

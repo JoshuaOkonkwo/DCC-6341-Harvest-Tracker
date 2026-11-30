@@ -20,6 +20,7 @@ export type OrganizationChanges = {
   isPublic?: boolean;
   memberLimit?: number | null;
   organizationType?: "standard" | "educational";
+  color?: string | null;
 };
 
 // Creates the organization atomically with the creator as its owner, holding the top role, Manager.
@@ -83,6 +84,7 @@ const organizationWithRole = {
   description: organization.description,
   isPublic: organization.isPublic,
   memberLimit: organization.memberLimit,
+  color: organization.color,
   ownerUserId: organization.ownerUserId,
   createdByUserId: organization.createdByUserId,
   createdAt: organization.createdAt,

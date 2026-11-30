@@ -121,6 +121,17 @@ describe("updateOrganization settings", () => {
     expect(updated.description).toBeNull();
   });
 
+  it("starts with no colour, keeps the one a manager picks, and clears it back with null", async () => {
+    const { managerId, org } = await createOrganization();
+
+    const picked = await updateOrganization(managerId, org.id, { color: "plum" });
+    const cleared = await updateOrganization(managerId, org.id, { color: null });
+
+    expect(org.color).toBeNull();
+    expect(picked.color).toBe("plum");
+    expect(cleared.color).toBeNull();
+  });
+
   it("rejects a non-manager and a stranger without changing anything", async () => {
     const { org } = await createOrganization({ description: "Original" });
     const memberId = await createUser();

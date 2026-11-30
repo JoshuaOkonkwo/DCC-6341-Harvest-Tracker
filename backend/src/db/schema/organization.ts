@@ -25,6 +25,9 @@ export const organization = pgTable(
     description: text(),
     isPublic: boolean().notNull().default(false),
     memberLimit: integer(),
+    // A card colour key (lib/fieldRules.ts), or null until a manager picks one: the app then works one
+    // out from the id. It fills the organization's banner and logo square until pictures are uploaded.
+    color: text(),
     // The person with every permission, who can't leave or be removed until they hand it to someone
     // else. It starts as the creator.
     ownerUserId: uuid()

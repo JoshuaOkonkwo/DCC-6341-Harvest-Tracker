@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
+import { organizationColorField } from "../lib/fieldRules.js";
 import { pageOf, parseId, parsePage } from "../lib/requestInput.js";
 import { requireSomeField, validationError } from "../lib/validation.js";
 import {
@@ -36,6 +37,7 @@ const updateOrganizationBody = requireSomeField(
     isPublic: z.boolean().optional(),
     memberLimit: z.number().int().positive().max(MAX_MEMBER_LIMIT).nullable().optional(),
     organizationType: z.enum(["standard", "educational"]).optional(),
+    color: organizationColorField.nullable().optional(),
   }),
 );
 

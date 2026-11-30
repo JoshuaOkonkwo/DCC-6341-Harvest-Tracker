@@ -104,6 +104,7 @@ name
 description                  optional
 is_public
 member_limit                 optional, null = no limit
+color                        optional, one of the class card colours; null = worked out from the id
 
 owner_user_id                -> PROFILE
 created_by_user_id           -> PROFILE

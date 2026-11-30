@@ -12,6 +12,9 @@ export type Organization = {
   organizationType: OrganizationType;
   isPublic: boolean;
   memberLimit: number | null;
+  // A card colour key (constants/card-colors.ts), or null until a manager picks one: the app then
+  // works one out from the id (organizationColor).
+  color: string | null;
   // Has every permission, can't leave or be removed, and can hand the organization to someone else.
   ownerUserId: string;
   createdByUserId: string;

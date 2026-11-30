@@ -33,6 +33,7 @@ function organization(overrides: Partial<Organization> = {}): Organization {
     organizationType: "standard",
     isPublic: false,
     memberLimit: null,
+    color: null,
     ownerUserId: "u-1",
     createdByUserId: "u-1",
     createdAt: "2026-10-01T00:00:00.000Z",
@@ -193,12 +194,20 @@ describe("OrganizationsScreen", () => {
 
     expect(await screen.findByText("Garden Club")).toBeTruthy();
     expect(screen.getByText("3 members")).toBeTruthy();
-    expect(screen.getByText("12 of 40 members")).toBeTruthy();
+    expect(screen.getByText("Educational, 12 of 40 members")).toBeTruthy();
+    expect(screen.getByText("Manager")).toBeTruthy();
     expect(screen.getByText("Member")).toBeTruthy();
-    expect(screen.getByText("Educational")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "Open Maple School" }));
     expect(mockPush).toHaveBeenCalledWith("/organizations/o-2");
+  });
+
+  it("says Owner instead of the role for the organization's owner", async () => {
+    listOrganizations.mockResolvedValue({ items: [view({ isOwner: true })], nextCursor: null });
+    await render(<OrganizationsScreen />);
+
+    expect(await screen.findByText("Owner")).toBeTruthy();
+    expect(screen.queryByText("Manager")).toBeNull();
   });
 
   it("offers creating one from the header once there are organizations", async () => {
@@ -281,6 +290,18 @@ describe("OrganizationSettingsScreen", () => {
       memberLimit: null,
     });
     expect(await screen.findByText("Settings saved.")).toBeTruthy();
+  });
+
+  it("lets a manager pick the organization's colour, sending only that", async () => {
+    getOrganization.mockResolvedValue(view({ color: "teal" }));
+    updateOrganization.mockResolvedValue(organization({ color: "plum" }));
+    await render(<OrganizationSettingsScreen organizationId="o-1" />);
+
+    expect(await screen.findByRole("radio", { name: "Teal" })).toBeSelected();
+    await fireEvent.press(screen.getByRole("radio", { name: "Plum" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(updateOrganization).toHaveBeenCalledWith("o-1", { color: "plum" });
   });
 
   it("takes the saved message away once something changes again", async () => {

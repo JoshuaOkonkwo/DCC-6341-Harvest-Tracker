@@ -163,6 +163,7 @@ describe("PATCH /api/v1/organizations/:organizationId", () => {
     ["an empty name", ORG_ID, { name: "   " }],
     ["a name of 76 characters", ORG_ID, { name: "a".repeat(76) }],
     ["an invalid type", ORG_ID, { organizationType: "school" }],
+    ["a colour that isn't a card colour", ORG_ID, { color: "#ff0000" }],
     ["unknown fields", ORG_ID, { memberLimit: 10, createdByUserId: "u2" }],
   ])("returns 400 for %s", async (_case, id, body) => {
     const res = await request(makeApp("u1")).patch(`/api/v1/organizations/${id}`).send(body);

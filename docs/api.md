@@ -296,7 +296,8 @@ Changes an organization's settings. Only an `active` member whose role has the `
   "description": "Optional",
   "isPublic": true,
   "memberLimit": 25,
-  "organizationType": "educational"
+  "organizationType": "educational",
+  "color": "plum"
 }
 ```
 
@@ -307,6 +308,7 @@ Changes an organization's settings. Only an `active` member whose role has the `
 | `isPublic` | `true` or `false` |
 | `memberLimit` | Whole number, from 1 to 2147483647. `null` removes the limit. Can't be lower than the number of `invited` and `active` members |
 | `organizationType` | `standard` or `educational`. A standard organization can be changed to educational, but an educational one can't be changed back |
+| `color` | The organization's accent colour: one of the class card colours (`green`, `teal`, `blue`, `indigo`, `plum`, `rose`, `amber`, `slate`). `null` goes back to the automatic colour |
 
 Responses:
 
@@ -343,6 +345,7 @@ Returns one organization the caller is an `active` member of. Requires authentic
   "organizationType": "standard",
   "isPublic": false,
   "memberLimit": 25,
+  "color": null,
   "createdByUserId": "8ed216a7-27bb-4afe-a3eb-5b57b8fc3a32",
   "createdAt": "2026-10-25T14:03:00.000Z",
   "updatedAt": "2026-10-25T14:03:00.000Z",

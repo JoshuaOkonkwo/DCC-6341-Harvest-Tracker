@@ -7,7 +7,6 @@ import { Card } from "@/components/ui/card";
 import { ConfirmPanel } from "@/components/ui/confirm-panel";
 import { ErrorNote } from "@/components/ui/error-note";
 import { Fact, FactList } from "@/components/ui/fact-list";
-import { LinkGroup, LinkRow } from "@/components/ui/link-row";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
@@ -22,10 +21,9 @@ import { formatDate } from "./format";
 import { OrganizationThumbnail } from "./organization-art";
 import { membersLabel, typeLabel } from "./organization-form";
 
-// Everything about an organization that isn't its gardens. Everyone sees what it is and their own
-// role in it. Roles with manage_members also get its members, invites, and settings; the API refuses
-// those to everyone else anyway. Anyone can leave, at the bottom, unless they're the last manager,
-// which the API refuses with an explanation.
+// About this organization: what it is, the person's own role in it, and leaving it. Managers reach
+// its members, invites, and settings from the gear on the organization's page instead. Anyone can
+// leave, at the bottom, except the owner, who has to hand the organization on first.
 export function OrganizationDetailsScreen({ organizationId }: { organizationId: string }) {
   const router = useRouter();
   const load = useCallback(() => getOrganization(organizationId), [organizationId]);
@@ -53,8 +51,6 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
   const org = organization.data;
   const canManageMembers = org.capabilities.includes("manage_members");
   const canChangeSettings = org.capabilities.includes("manage_organization");
-  const open = (page: "members" | "invites" | "settings") =>
-    router.push(`/organizations/${organizationId}/${page}`);
 
   async function leave() {
     if (await leaving.run(() => leaveOrganization(organizationId))) {
@@ -70,7 +66,7 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
     <Screen refresh={[organization]}>
       <Card>
         <View style={styles.identity}>
-          <OrganizationThumbnail name={org.name} size={52} />
+          <OrganizationThumbnail organization={org} size={52} />
           <View style={styles.identityText}>
             <Text accessibilityRole="header" style={styles.name}>
               {org.name}
@@ -91,26 +87,7 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
         </View>
       </Card>
 
-      {canManageMembers || canChangeSettings ? (
-        <>
-          <Text accessibilityRole="header" style={styles.heading}>
-            Manage
-          </Text>
-          <LinkGroup>
-            {canManageMembers ? (
-              <LinkRow
-                label="Members"
-                value={String(org.memberCount)}
-                onPress={() => open("members")}
-              />
-            ) : null}
-            {canManageMembers ? <LinkRow label="Invites" onPress={() => open("invites")} /> : null}
-            {canChangeSettings ? (
-              <LinkRow label="Organization settings" onPress={() => open("settings")} />
-            ) : null}
-          </LinkGroup>
-        </>
-      ) : (
+      {canManageMembers || canChangeSettings ? null : (
         <Text style={styles.note}>
           {"Managers look after this organization's members and settings."}
         </Text>
@@ -158,7 +135,6 @@ const styles = StyleSheet.create({
     borderTopColor: Palette.border,
     paddingTop: 12,
   },
-  heading: { color: Palette.forest, fontSize: 16, fontWeight: "700", marginTop: 8 },
   note: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
   ownerLeave: { gap: 8 },
   ownerNote: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19, textAlign: "center" },

@@ -1,7 +1,5 @@
 import { useRouter } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-
-import { Ionicons } from "@react-native-vector-icons/ionicons";
+import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -16,7 +14,7 @@ import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 
 import { listGardens } from "./api";
-import { GardenSquare } from "./garden-square";
+import { GardenRows } from "./garden-rows";
 import type { GardenListItem } from "./types";
 
 const loadPage = (cursor?: string) => listGardens({ cursor });
@@ -86,33 +84,10 @@ export function GardensScreen() {
       {groupByOwner(gardens.items).map((group) => (
         <View key={group.key}>
           <SectionHeader title={group.title} />
-          <View style={styles.list}>
-            {group.gardens.map((garden, index) => (
-              <Pressable
-                key={garden.id}
-                testID={`garden-${garden.id}`}
-                accessibilityRole="button"
-                accessibilityLabel={`Open ${garden.name}`}
-                onPress={() => router.push(`/gardens/${garden.id}`)}
-                style={({ pressed }) => [
-                  styles.row,
-                  index > 0 && styles.divided,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <GardenSquare garden={garden} />
-                <View style={styles.text}>
-                  <Text style={styles.name} numberOfLines={1}>
-                    {garden.name}
-                  </Text>
-                  <Text style={styles.facts} numberOfLines={1}>
-                    {factsOf(garden)}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={Palette.subtleIcon} />
-              </Pressable>
-            ))}
-          </View>
+          <GardenRows
+            gardens={group.gardens}
+            onOpen={(gardenId) => router.push(`/gardens/${gardenId}`)}
+          />
         </View>
       ))}
       {gardens.moreError ? <ErrorNote message={gardens.moreError} /> : null}
@@ -147,37 +122,7 @@ function groupByOwner(items: GardenListItem[]) {
   return groups;
 }
 
-// "2 beds, 5 active plantings", or "No beds yet".
-function factsOf(garden: GardenListItem) {
-  if (garden.bedCount === 0) return "No beds yet";
-  const beds = `${garden.bedCount} ${garden.bedCount === 1 ? "bed" : "beds"}`;
-  const plantings = `${garden.currentPlantingCount} active ${
-    garden.currentPlantingCount === 1 ? "planting" : "plantings"
-  }`;
-  return `${beds}, ${plantings}`;
-}
-
 const styles = StyleSheet.create({
-  list: {
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Palette.border,
-    backgroundColor: Palette.white,
-    overflow: "hidden",
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: 68,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Palette.supportingBorder },
-  pressed: { backgroundColor: Palette.paleGreen },
-  text: { flex: 1, gap: 3 },
-  name: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
-  facts: { color: Palette.secondaryText, fontSize: 13 },
   emptyTitle: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
   emptyText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
 });
