@@ -378,7 +378,11 @@ describe("leaving an organization", () => {
     await render(<OrganizationDetailsScreen organizationId="o-1" />);
 
     expect(await screen.findByRole("button", { name: "Leave organization" })).toBeDisabled();
-    expect(screen.getByText(/You're the owner\. To leave, first make another member/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /always needs an owner\. To leave, first open Members and choose Make owner/,
+      ),
+    ).toBeTruthy();
   });
 
   it("explains why a last manager can't leave, and stays on the page", async () => {

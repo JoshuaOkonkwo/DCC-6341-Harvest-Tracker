@@ -98,7 +98,9 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
         <View style={styles.ownerLeave}>
           <Button label="Leave organization" variant="destructive" disabled onPress={() => {}} />
           <Text style={styles.ownerNote}>
-            {"You're the owner. To leave, first make another member the owner from Members."}
+            {
+              "An organization always needs an owner. To leave, first open Members and choose Make owner on someone else's row."
+            }
           </Text>
         </View>
       ) : confirmingLeave ? (
