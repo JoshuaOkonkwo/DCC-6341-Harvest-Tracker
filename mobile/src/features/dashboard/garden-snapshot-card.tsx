@@ -3,24 +3,27 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Palette } from "@/constants/palette";
 
-import type { RecentGarden } from "./types";
-
-type Props = {
-  gardens: RecentGarden[];
-  onOpen: (gardenId: string) => void;
+// A row of Recent activity: what it opens, the line under it, and what a screen reader hears.
+export type ActivityRow = {
+  id: string;
+  title: string;
+  detail: string;
+  accessibilityLabel: string;
+  onPress: () => void;
 };
 
-// Recent activity: the gardens the person last recorded in, as rows in one card (a leaf icon, the
-// name, how many current (unfinished) plantings it has, and Open with a chevron), each opening its garden.
-export function RecentGardens({ gardens, onOpen }: Props) {
+// Recent activity as rows in one card (a leaf icon, the name, a line under it, and Open with a
+// chevron): the latest planting in each recently active garden, or the newest garden before
+// anything's been recorded.
+export function RecentActivity({ rows }: { rows: ActivityRow[] }) {
   return (
     <View style={styles.list}>
-      {gardens.map((garden, index) => (
+      {rows.map((row, index) => (
         <Pressable
-          key={garden.id}
+          key={row.id}
           accessibilityRole="button"
-          accessibilityLabel={`Open ${garden.name}`}
-          onPress={() => onOpen(garden.id)}
+          accessibilityLabel={row.accessibilityLabel}
+          onPress={row.onPress}
           style={({ pressed }) => [
             styles.row,
             index > 0 && styles.divided,
@@ -32,11 +35,10 @@ export function RecentGardens({ gardens, onOpen }: Props) {
           </View>
           <View style={styles.content}>
             <Text style={styles.name} numberOfLines={1}>
-              {garden.name}
+              {row.title}
             </Text>
-            <Text style={styles.description}>
-              {garden.activePlantingCount}{" "}
-              {garden.activePlantingCount === 1 ? "current planting" : "current plantings"}
+            <Text style={styles.description} numberOfLines={1}>
+              {row.detail}
             </Text>
           </View>
           <Text style={styles.open}>Open</Text>

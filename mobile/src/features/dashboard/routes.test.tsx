@@ -24,7 +24,7 @@ beforeEach(() => {
       },
       weeklyYield: [{ quantity: 1, unit: "kg" }],
       dailyYield: [],
-      recentGardens: [],
+      recentPlantings: [],
       organizationCount: 2,
       community: {
         id: "org-17",
@@ -78,7 +78,7 @@ it("navigates the first-garden action to creation", async () => {
       latestHarvest: null,
       weeklyYield: [],
       dailyYield: [],
-      recentGardens: [],
+      recentPlantings: [],
       organizationCount: 0,
       community: null,
     },

@@ -4,6 +4,6 @@ export type {
   DashboardSummary,
   LatestHarvest,
   OrganizationActivity,
-  RecentGarden,
+  RecentPlanting,
   YieldTotal,
 } from "../../../../shared/dashboard";

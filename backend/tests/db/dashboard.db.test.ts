@@ -437,38 +437,60 @@ it("lists every day of the week with 0 kg for someone without a personal garden"
   ]);
 });
 
-it("lists the three gardens the caller most recently recorded in, with their unfinished plantings", async () => {
+it("offers the latest planting in each of the three gardens the caller was most recently active in", async () => {
   const caller = await fixtures.user(),
     other = await fixtures.user();
   const first = await personal(caller, "First");
   const second = await personal(caller, "Second");
   const third = await personal(caller, "Third");
   const fourth = await personal(caller, "Fourth");
-  await personal(caller, "Untouched");
   const inFirst = await harvestPlanting(caller, first.id, "Basil", false, {
     createdAt: new Date("2026-01-01T09:00:00Z"),
   });
+  // Newer than the plantings in Third and Fourth, but First already has one in the list.
+  await harvestPlanting(caller, first.id, "Chard", false, {
+    createdAt: new Date("2026-01-05T09:00:00Z"),
+  });
+  // Finished plantings aren't offered, however recent.
   await harvestPlanting(caller, first.id, "Pea", true, {
-    createdAt: new Date("2026-01-01T09:00:00Z"),
+    createdAt: new Date("2026-01-07T09:00:00Z"),
   });
   await harvestPlanting(caller, second.id, "Kale", false, {
     createdAt: new Date("2026-01-02T09:00:00Z"),
   });
-  await harvestPlanting(caller, third.id, "Leek", false, {
+  const inThird = await harvestPlanting(caller, third.id, "Leek", false, {
     createdAt: new Date("2026-01-03T09:00:00Z"),
   });
   const inFourth = await harvestPlanting(caller, fourth.id, "Okra", false, {
     createdAt: new Date("2026-01-04T09:00:00Z"),
   });
-  // Recording in the oldest brings it to the front; someone else's record doesn't count.
+  // Recording on the oldest brings it to the front; someone else's record doesn't count.
   await recordHarvest(inFirst, caller, "2026-01-06", "1", "kg", new Date("2026-01-06T09:00:00Z"));
-  await recordHarvest(inFourth, other, "2026-01-07", "1", "kg", new Date("2026-01-07T09:00:00Z"));
+  await recordHarvest(inThird, other, "2026-01-07", "1", "kg", new Date("2026-01-07T09:00:00Z"));
 
-  const { recentGardens } = await getDashboardSummary(caller, "UTC");
-  expect(recentGardens).toEqual([
-    { id: first.id, name: "First", activePlantingCount: 1 },
-    { id: fourth.id, name: "Fourth", activePlantingCount: 1 },
-    { id: third.id, name: "Third", activePlantingCount: 1 },
+  const { recentPlantings } = await getDashboardSummary(caller, "UTC");
+  expect(recentPlantings.map((p) => p.id)).toEqual([inFirst, inFourth, inThird]);
+  expect(recentPlantings[0]).toEqual({
+    id: inFirst,
+    cropName: "Basil",
+    variety: null,
+    bedName: "Harvest bed",
+    gardenId: first.id,
+    gardenName: "First",
+  });
+});
+
+it("gives one row when all the recent activity is in one garden", async () => {
+  const caller = await fixtures.user();
+  const own = await personal(caller);
+  await harvestPlanting(caller, own.id, "Basil", false, {
+    createdAt: new Date("2026-01-01T09:00:00Z"),
+  });
+  const latest = await harvestPlanting(caller, own.id, "Kale", false, {
+    createdAt: new Date("2026-01-02T09:00:00Z"),
+  });
+  expect((await getDashboardSummary(caller, "UTC")).recentPlantings.map((p) => p.id)).toEqual([
+    latest,
   ]);
 });
 
@@ -480,13 +502,13 @@ it("leaves out gardens the caller can no longer see, such as after leaving the o
   const shared = await fixtures.organizationGarden(organization.id, owner);
   const planted = await harvestPlanting(caller, shared.id, "Basil", false, { bedBy: owner });
   await recordHarvest(planted, caller, "2026-01-06", "1");
-  expect((await getDashboardSummary(caller, "UTC")).recentGardens.map((g) => g.id)).toEqual([
-    shared.id,
+  expect((await getDashboardSummary(caller, "UTC")).recentPlantings.map((p) => p.id)).toEqual([
+    planted,
   ]);
 
   await db
     .update(organizationMembership)
     .set({ status: "removed" })
     .where(eq(organizationMembership.id, membership.id));
-  expect((await getDashboardSummary(caller, "UTC")).recentGardens).toEqual([]);
+  expect((await getDashboardSummary(caller, "UTC")).recentPlantings).toEqual([]);
 });

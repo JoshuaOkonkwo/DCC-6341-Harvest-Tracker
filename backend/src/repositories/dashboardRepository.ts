@@ -1,4 +1,4 @@
-import { and, asc, between, count, desc, eq, inArray, sql, sum } from "drizzle-orm";
+import { and, asc, between, count, desc, eq, inArray, ne, sql, sum } from "drizzle-orm";
 
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
@@ -268,10 +268,10 @@ export async function findDailyYield(
   return rows.map((row) => ({ day: row.day, kg: Number(row.kg) }));
 }
 
-// The gardens the caller most recently recorded something in: a planting, an observation, a
-// harvest, or a growth stage. Newest first, at most `limit`, each with its unfinished plantings.
+// The unfinished plantings the caller most recently recorded something on (planted, or added an
+// observation, harvest, or growth stage to), newest first, at most `limit`, with their gardens.
 // Whether they can still see each garden is checked by the caller of this.
-export async function findRecentGardens(tx: Executor, userId: string, limit: number) {
+export async function findRecentPlantings(tx: Executor, userId: string, limit: number) {
   const created = tx
     .select({
       plantingId: sql<string>`${planting.id}`.as("planting_id"),
@@ -299,22 +299,22 @@ export async function findRecentGardens(tx: Executor, userId: string, limit: num
   const latest = sql<Date>`max(${activity.at})`;
   return tx
     .select({
-      id: garden.id,
-      name: garden.name,
+      id: planting.id,
+      cropName: planting.cropName,
+      variety: planting.variety,
+      bedName: gardenBed.name,
+      gardenId: garden.id,
+      gardenName: garden.name,
       ownerUserId: garden.ownerUserId,
       organizationId: garden.organizationId,
       isPublic: garden.isPublic,
-      activePlantingCount: sql<number>`(
-        select count(*)::int from ${planting} p
-        join ${gardenBed} b on b.id = p.garden_bed_id
-        where b.garden_id = ${garden.id} and p.status <> 'completed'
-      )`,
     })
     .from(activity)
     .innerJoin(planting, eq(planting.id, activity.plantingId))
     .innerJoin(gardenBed, eq(gardenBed.id, planting.gardenBedId))
     .innerJoin(garden, eq(garden.id, gardenBed.gardenId))
-    .groupBy(garden.id)
-    .orderBy(desc(latest), desc(garden.id))
+    .where(ne(planting.status, "completed"))
+    .groupBy(planting.id, gardenBed.name, garden.id)
+    .orderBy(desc(latest), desc(planting.id))
     .limit(limit);
 }

@@ -11,13 +11,16 @@ export type DailyYield = {
   kg: number;
 };
 
-// A garden the caller recently recorded something in (a planting, an observation, a harvest, or a
-// growth stage), personal or an organization's, that they can still see.
-export type RecentGarden = {
+// The planting the caller most recently recorded something on (planted it, or added an observation,
+// harvest, or growth stage) in one of the gardens they were most recently active in. Unfinished, in
+// a garden they can still see.
+export type RecentPlanting = {
   id: string;
-  name: string;
-  // Its unfinished plantings, by anyone.
-  activePlantingCount: number;
+  cropName: string;
+  variety: string | null;
+  bedName: string;
+  gardenId: string;
+  gardenName: string;
 };
 
 // The most recent harvest in the caller's personal gardens.
@@ -70,8 +73,8 @@ export type DashboardSummary = {
   latestHarvest: LatestHarvest | null;
   weeklyYield: YieldTotal[];
   dailyYield: DailyYield[];
-  // Up to three, most recent first.
-  recentGardens: RecentGarden[];
+  // One for each of up to three gardens, the most recently active first.
+  recentPlantings: RecentPlanting[];
   organizationCount: number;
   community: DashboardOrganization | null;
 };

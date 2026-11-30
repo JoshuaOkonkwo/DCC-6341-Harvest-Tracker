@@ -184,11 +184,14 @@ Example response for a caller with a personal garden and active organization mem
     { "day": "2026-01-05", "kg": 0.5 },
     { "day": "2026-01-06", "kg": 0.3 }
   ],
-  "recentGardens": [
+  "recentPlantings": [
     {
-      "id": "b619b6b2-1285-4c55-b4b3-418564e01b88",
-      "name": "Back yard",
-      "activePlantingCount": 2
+      "id": "5b6c1d2e-3f40-4a5b-8c7d-9e0f1a2b3c4d",
+      "cropName": "Basil",
+      "variety": "Genovese",
+      "bedName": "Bed A",
+      "gardenId": "b619b6b2-1285-4c55-b4b3-418564e01b88",
+      "gardenName": "Back yard"
     }
   ],
   "organizationCount": 2,
@@ -218,7 +221,7 @@ Example response for a caller with a personal garden and active organization mem
 | `latestHarvest` | The most recent harvest in the caller's personal gardens: the latest `harvestedOn` day, then the latest recorded. `harvestedOn` is the calendar day (`YYYY-MM-DD`), and `quantity` and `unit` are as recorded. `null` when there is none |
 | `weeklyYield` | Recorded harvest quantities from Sunday through today inclusive, grouped by compatible unit; e.g. `{ "quantity": 3.8, "unit": "kg" }`. Empty when none were recorded in that range |
 | `dailyYield` | Every day from Sunday through today, Sunday first, each with that day's harvests by weight in the caller's personal gardens, converted to kg (`0` on a day without one). Count and custom units are left out, since they can't be added to weights |
-| `recentGardens` | Up to three gardens, personal or an organization's, that the caller most recently recorded something in (a planting, an observation, a harvest, or a growth stage), newest first. Only gardens they can still see. `activePlantingCount` is the garden's unfinished plantings, by anyone |
+| `recentPlantings` | One planting for each of up to three gardens, personal or an organization's, that the caller was most recently active in, newest first: the unfinished planting there they most recently recorded something on (planted it, or added an observation, harvest, or growth stage). Only gardens they can still see. All activity in one garden gives one |
 | `organizationCount` | Number of organizations where the caller has an `active` membership |
 | `community` | The organization the caller was most recently active in, as it is for them. `null` without an `active` membership |
 | `community.roleName`, `community.isOwner` | The caller's role there, and whether they own it |

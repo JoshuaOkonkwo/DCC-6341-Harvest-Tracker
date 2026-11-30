@@ -6,7 +6,7 @@ import {
   findDashboardGardens,
   findLatestActivity,
   findLatestHarvest,
-  findRecentGardens,
+  findRecentPlantings,
   findWeeklyYield,
 } from "../repositories/dashboardRepository.js";
 import { inTransaction, type Executor } from "../repositories/executor.js";
@@ -16,12 +16,15 @@ import type {
   DailyYield,
   DashboardOrganization,
   DashboardSummary,
-  RecentGarden,
+  RecentPlanting,
 } from "../types/dashboard.js";
 import { capabilitiesOnGarden } from "./gardenAccess.js";
 
-// How many recently active gardens Home lists.
+// How many recently active gardens Home lists a planting from.
 const RECENT_GARDENS = 3;
+// How many recent plantings are read to find them. Several may share a garden, and some may be in
+// gardens the caller can no longer see.
+const RECENT_PLANTINGS_READ = 30;
 
 export async function getDashboardSummary(
   userId: string,
@@ -40,7 +43,7 @@ export async function getDashboardSummary(
         latestHarvest: hasGardens ? await findLatestHarvest(tx, userId) : null,
         weeklyYield: hasGardens ? await findWeeklyYield(tx, userId, period) : [],
         dailyYield: everyDay(period, hasGardens ? await findDailyYield(tx, userId, period) : []),
-        recentGardens: await findVisibleRecentGardens(tx, userId),
+        recentPlantings: await findLatestPlantingPerGarden(tx, userId),
         organizationCount: memberships.length,
         community,
       };
@@ -67,17 +70,24 @@ function everyDay(period: { today: string; weekStart: string }, days: DailyYield
   return all;
 }
 
-// The gardens the caller most recently recorded in, keeping only those they can still see, such as
-// not after leaving the organization. A few extra are read, since some may be left out.
-async function findVisibleRecentGardens(tx: Executor, userId: string): Promise<RecentGarden[]> {
-  const recent = await findRecentGardens(tx, userId, RECENT_GARDENS * 3);
-  const visible: RecentGarden[] = [];
+// The planting the caller most recently recorded on in each of the gardens they were most recently
+// active in, one per garden, so a busy garden doesn't fill the list. Only gardens they can still
+// see, such as not after leaving the organization.
+async function findLatestPlantingPerGarden(
+  tx: Executor,
+  userId: string,
+): Promise<RecentPlanting[]> {
+  const recent = await findRecentPlantings(tx, userId, RECENT_PLANTINGS_READ);
+  const chosen: RecentPlanting[] = [];
+  const checked = new Set<string>();
   for (const { ownerUserId, organizationId, isPublic, ...shown } of recent) {
-    if (visible.length === RECENT_GARDENS) break;
-    const target = { id: shown.id, ownerUserId, organizationId, isPublic };
-    if ((await capabilitiesOnGarden(tx, target, userId)).includes("view")) visible.push(shown);
+    if (chosen.length === RECENT_GARDENS) break;
+    if (checked.has(shown.gardenId)) continue;
+    checked.add(shown.gardenId);
+    const target = { id: shown.gardenId, ownerUserId, organizationId, isPublic };
+    if ((await capabilitiesOnGarden(tx, target, userId)).includes("view")) chosen.push(shown);
   }
-  return visible;
+  return chosen;
 }
 
 // The organization the caller was most recently active in: the one holding the newest record they

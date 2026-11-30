@@ -37,7 +37,7 @@ const summary: DashboardSummary = {
     { day: "2026-01-14", kg: 0.3 },
     { day: "2026-01-15", kg: 0 },
   ],
-  recentGardens: [],
+  recentPlantings: [],
   organizationCount: 1,
   community,
 };
@@ -215,20 +215,37 @@ it("draws a bar for each day so far, the heaviest tallest, with the rest of the 
   expect(height(0)).toBe(2);
   expect(screen.queryByTestId("day-bar-5", { includeHiddenElements: true })).toBeNull();
 });
-it("lists the gardens recorded in most recently, each opening its garden", async () => {
+it("lists the latest planting in each recently active garden, each opening the planting", async () => {
   const { actions } = setup({
     ...summary,
-    recentGardens: [
-      { id: "g-1", name: "School garden", activePlantingCount: 12 },
-      { id: "g-2", name: "Back yard", activePlantingCount: 1 },
+    recentPlantings: [
+      {
+        id: "p-1",
+        cropName: "Kale",
+        variety: "Lacinato",
+        bedName: "Bed B",
+        gardenId: "g-1",
+        gardenName: "School garden",
+      },
+      {
+        id: "p-2",
+        cropName: "Basil",
+        variety: null,
+        bedName: "Bed A",
+        gardenId: "g-2",
+        gardenName: "Back yard",
+      },
     ],
   });
   await render(<DashboardScreen {...actions} />);
   expect(screen.getByText("Recent activity")).toBeTruthy();
-  expect(screen.getByText("12 current plantings")).toBeTruthy();
-  expect(screen.getByText("1 current planting")).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: "Open School garden" }));
-  expect(actions.onOpenGarden).toHaveBeenCalledWith("g-1");
+  expect(screen.getByText("Kale (Lacinato)")).toBeTruthy();
+  expect(screen.getByText("Bed B, School garden")).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Open Kale (Lacinato) in Bed B, School garden" }),
+  );
+  expect(actions.onOpenPlanting).toHaveBeenCalledWith("p-1");
+  expect(actions.onOpenGarden).not.toHaveBeenCalled();
 });
 it("shows the newest garden until something is recorded", async () => {
   const { actions } = setup();

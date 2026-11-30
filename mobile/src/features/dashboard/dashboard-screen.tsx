@@ -12,7 +12,7 @@ import { Palette } from "@/constants/palette";
 import { useDashboard } from "./useDashboard";
 import { LatestHarvestCard } from "./latest-harvest-card";
 import { WeeklyYieldCard } from "./weekly-yield-card";
-import { RecentGardens } from "./garden-snapshot-card";
+import { RecentActivity, type ActivityRow } from "./garden-snapshot-card";
 import { CommunityCard } from "./community-card";
 import { thisWeek } from "./format";
 
@@ -27,8 +27,8 @@ type Props = {
   onOpenYield: (range: { from: string; to: string }) => void;
 };
 
-// Home: the latest harvest beside this week's yield (with a bar for each day), the gardens recorded
-// in most recently, then an organization. Built from the shared kit, like every other tab.
+// Home: the latest harvest beside this week's yield (with a bar for each day), the latest planting
+// in each recently active garden, then an organization. Built from the shared kit, like every other tab.
 export default function DashboardScreen({
   onCreateGarden,
   onOpenGarden,
@@ -57,14 +57,31 @@ export default function DashboardScreen({
   const hasNothing = !hasGarden && !data.community;
   const latestHarvest = data.latestHarvest;
   const community = data.community;
-  const recentGardens = data.recentGardens.length
-    ? data.recentGardens
+  // The latest planting in each recently active garden, each opening the planting. Before anything's
+  // been recorded, the newest garden instead.
+  const activity: ActivityRow[] = data.recentPlantings.length
+    ? data.recentPlantings.map((planting) => {
+        const name = planting.variety
+          ? `${planting.cropName} (${planting.variety})`
+          : planting.cropName;
+        return {
+          id: planting.id,
+          title: name,
+          detail: `${planting.bedName}, ${planting.gardenName}`,
+          accessibilityLabel: `Open ${name} in ${planting.bedName}, ${planting.gardenName}`,
+          onPress: () => onOpenPlanting(planting.id),
+        };
+      })
     : data.gardenSnapshot
       ? [
           {
             id: data.gardenSnapshot.id,
-            name: data.gardenSnapshot.name,
-            activePlantingCount: data.gardenSnapshot.plantCount,
+            title: data.gardenSnapshot.name,
+            detail: `${data.gardenSnapshot.plantCount} current ${
+              data.gardenSnapshot.plantCount === 1 ? "planting" : "plantings"
+            }`,
+            accessibilityLabel: `Open ${data.gardenSnapshot.name}`,
+            onPress: () => onOpenGarden(data.gardenSnapshot!.id),
           },
         ]
       : [];
@@ -102,13 +119,12 @@ export default function DashboardScreen({
             </View>
           ) : null}
 
-          {/* The gardens recorded in most recently; before anything's recorded, the newest one. */}
-          {recentGardens.length ? (
+          {activity.length ? (
             <View>
               <SectionHeader
-                title={data.recentGardens.length ? "Recent activity" : "Your newest garden"}
+                title={data.recentPlantings.length ? "Recent activity" : "Your newest garden"}
               />
-              <RecentGardens gardens={recentGardens} onOpen={onOpenGarden} />
+              <RecentActivity rows={activity} />
             </View>
           ) : null}
 
