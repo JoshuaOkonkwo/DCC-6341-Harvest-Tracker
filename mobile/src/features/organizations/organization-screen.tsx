@@ -184,7 +184,7 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
                 onPress={invite}
                 style={({ pressed }) => [styles.nudgeLink, pressed && styles.pressed]}
               >
-                <Ionicons name="person-add-outline" size={18} color={Palette.deepGreen} />
+                <Ionicons name="person-add-outline" size={17} color={Palette.deepGreen} />
                 <Text style={styles.nudgeLinkText}>Invite people</Text>
               </Pressable>
             </View>
@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
   },
   nudgeText: { color: Palette.secondaryText, fontSize: 14 },
   nudgeLink: { flexDirection: "row", alignItems: "center", gap: 6 },
-  nudgeLinkText: { color: Palette.deepGreen, fontSize: 15, fontWeight: "700" },
+  nudgeLinkText: { color: Palette.deepGreen, fontSize: 14, fontWeight: "600" },
   pressed: { opacity: 0.6 },
   tabs: { marginTop: 4 },
   empty: { gap: 12 },
