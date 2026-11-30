@@ -224,39 +224,21 @@ describe("OrganizationScreen", () => {
     expect(screen.queryByRole("button", { name: "Organization options" })).toBeNull();
   });
 
-  it("gives managers a gear with members, invites, settings, and About", async () => {
+  it("gives managers a gear that opens the organization's own page", async () => {
     getOrganization.mockResolvedValue(view());
-    await render(<OrganizationScreen organizationId="o-1" />);
-    const openMenu = async () =>
-      fireEvent.press(await screen.findByRole("button", { name: "Organization options" }));
-
-    for (const option of [
-      "Members",
-      "Invites",
-      "Organization settings",
-      "About this organization",
-    ]) {
-      await openMenu();
-      await fireEvent.press(screen.getByRole("button", { name: option }));
-    }
-
-    expect(mockPush.mock.calls).toEqual([
-      ["/organizations/o-1/members"],
-      ["/organizations/o-1/invites"],
-      ["/organizations/o-1/settings"],
-      ["/organizations/o-1/details"],
-    ]);
-  });
-
-  it("leaves out of the gear what the person can't manage", async () => {
-    getOrganization.mockResolvedValue(view({ capabilities: ["view", "manage_organization"] }));
     await render(<OrganizationScreen organizationId="o-1" />);
 
     await fireEvent.press(await screen.findByRole("button", { name: "Organization options" }));
 
-    expect(screen.getByRole("button", { name: "Organization settings" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Members" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Invites" })).toBeNull();
+    expect(mockPush).toHaveBeenCalledWith("/organizations/o-1/details");
+    expect(screen.queryByRole("button", { name: "About this organization" })).toBeNull();
+  });
+
+  it("gives the gear to someone who can only change the settings", async () => {
+    getOrganization.mockResolvedValue(view({ capabilities: ["view", "manage_organization"] }));
+    await render(<OrganizationScreen organizationId="o-1" />);
+
+    expect(await screen.findByRole("button", { name: "Organization options" })).toBeTruthy();
   });
 
   it("goes back, or to the Organizations tab when there's nothing to go back to", async () => {
@@ -305,7 +287,7 @@ describe("OrganizationScreen", () => {
 });
 
 describe("OrganizationDetailsScreen", () => {
-  it("shows what the organization is and the person's role, leaving managing to the gear", async () => {
+  it("shows what the organization is, and the ways to manage it to managers", async () => {
     getOrganization.mockResolvedValue(view());
     await render(<OrganizationDetailsScreen organizationId="o-1" />);
 
@@ -313,8 +295,31 @@ describe("OrganizationDetailsScreen", () => {
     expect(screen.getByText("Standard")).toBeTruthy();
     expect(screen.getByText("Manager")).toBeTruthy();
     expect(screen.getByText("25")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Members, 3" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Invites" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Organization settings" }));
+    expect(mockPush.mock.calls).toEqual([
+      ["/organizations/o-1/members"],
+      ["/organizations/o-1/invites"],
+      ["/organizations/o-1/settings"],
+    ]);
+  });
+
+  it("shows only the settings to someone who can change them but not manage members", async () => {
+    getOrganization.mockResolvedValue(view({ capabilities: ["view", "manage_organization"] }));
+    await render(<OrganizationDetailsScreen organizationId="o-1" />);
+
+    expect(await screen.findByRole("button", { name: "Organization settings" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Members/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Organization settings" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Invites" })).toBeNull();
+  });
+
+  it("calls the owner the owner, with their role", async () => {
+    getOrganization.mockResolvedValue(view({ isOwner: true }));
+    await render(<OrganizationDetailsScreen organizationId="o-1" />);
+
+    expect(await screen.findByText("Owner, Manager")).toBeTruthy();
   });
 
   it("shows members the organization without the ways to manage it", async () => {

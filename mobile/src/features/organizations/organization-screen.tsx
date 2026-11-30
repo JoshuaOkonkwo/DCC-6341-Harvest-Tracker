@@ -1,3 +1,4 @@
+import { Ionicons } from "@react-native-vector-icons/ionicons";
 import { StatusBar } from "expo-status-bar";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
@@ -18,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
-import { OptionsMenu, type MenuOption } from "@/components/ui/options-menu";
 import { PullProvider, usePullToRefresh } from "@/components/ui/pull-to-refresh";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -45,9 +45,9 @@ const MAX_CONTENT_WIDTH = 800;
 const THUMBNAIL = 76;
 
 // One organization, laid out like a Facebook group: its banner and name at the top, then its
-// gardens, which are what the page is for. Managers get a gear in the top bar for members, invites,
-// settings, and About; everyone else gets an ⓘ for About (what it is, their role, and Leave). Either
-// stays in reach however long the list of gardens gets.
+// gardens, which are what the page is for. The top bar opens the organization's own page (members,
+// invites, settings, what it is, and leaving): a gear for people who manage it, an ⓘ for everyone
+// else. Either stays in reach however long the list of gardens gets.
 export function OrganizationScreen({ organizationId }: { organizationId: string }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -63,7 +63,6 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
   const flash = useFlash(organizationFlashKey(organizationId));
   // An educational organization's page has its gardens and its classes, one at a time.
   const [tab, setTab] = useState<"gardens" | "classes">("gardens");
-  const [menuOpen, setMenuOpen] = useState(false);
 
   const { reload: reloadOrganization } = organization;
   const { reload: reloadGardens } = gardens;
@@ -131,25 +130,10 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
   const canManage = org.capabilities.includes("manage_members");
   const canChangeSettings = org.capabilities.includes("manage_organization");
   const canCreateGardens = org.capabilities.includes("create_garden");
-  const open = (page: "details" | "members" | "invites" | "settings") => {
-    setMenuOpen(false);
-    router.push(`/organizations/${organizationId}/${page}`);
-  };
-  const invite = () => open("invites");
+  const invite = () => router.push(`/organizations/${organizationId}/invites`);
+  const showDetails = () => router.push(`/organizations/${organizationId}/details`);
   const createGarden = () => router.push(`/gardens/new?organizationId=${organizationId}`);
-
-  // What the gear holds. Only people who manage something get it; for everyone else the ⓘ opens
-  // About directly.
-  const options: MenuOption[] = [];
-  if (canManage) {
-    options.push({ label: "Members", onPress: () => open("members") });
-    options.push({ label: "Invites", onPress: invite });
-  }
-  if (canChangeSettings) {
-    options.push({ label: "Organization settings", onPress: () => open("settings") });
-  }
-  const managesSomething = options.length > 0;
-  options.push({ label: "About this organization", onPress: () => open("details") });
+  const managesSomething = canManage || canChangeSettings;
 
   return (
     <View style={styles.page}>
@@ -195,11 +179,13 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
               <Text style={styles.nudgeText}>{"You're the only member."}</Text>
               <Pressable
                 accessibilityRole="link"
+                accessibilityLabel="Invite people"
                 hitSlop={8}
                 onPress={invite}
-                style={({ pressed }) => pressed && styles.pressed}
+                style={({ pressed }) => [styles.nudgeLink, pressed && styles.pressed]}
               >
-                <Text style={styles.nudgeLink}>Invite people</Text>
+                <Ionicons name="person-add-outline" size={18} color={Palette.deepGreen} />
+                <Text style={styles.nudgeLinkText}>Invite people</Text>
               </Pressable>
             </View>
           ) : null}
@@ -247,15 +233,9 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
         title={org.name}
         progress={progress}
         onBack={back}
-        onOptions={managesSomething ? () => setMenuOpen(true) : undefined}
-        onAbout={managesSomething ? undefined : () => open("details")}
+        onOptions={managesSomething ? showDetails : undefined}
+        onAbout={managesSomething ? undefined : showDetails}
         onInvite={canManage ? invite : undefined}
-      />
-      <OptionsMenu
-        visible={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        title={org.name}
-        options={options}
       />
     </View>
   );
@@ -327,9 +307,16 @@ const styles = StyleSheet.create({
   context: { color: Palette.secondaryText, fontSize: 13 },
   description: { gap: 2, marginTop: 4 },
   descriptionText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
-  nudge: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6 },
+  nudge: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
   nudgeText: { color: Palette.secondaryText, fontSize: 14 },
-  nudgeLink: { color: Palette.actionGreen, fontSize: 14, fontWeight: "600" },
+  nudgeLink: { flexDirection: "row", alignItems: "center", gap: 6 },
+  nudgeLinkText: { color: Palette.deepGreen, fontSize: 15, fontWeight: "700" },
   pressed: { opacity: 0.6 },
   tabs: { marginTop: 4 },
   empty: { gap: 12 },

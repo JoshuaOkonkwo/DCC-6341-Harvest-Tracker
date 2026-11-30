@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { ConfirmPanel } from "@/components/ui/confirm-panel";
 import { ErrorNote } from "@/components/ui/error-note";
 import { Fact, FactList } from "@/components/ui/fact-list";
+import { LinkGroup, LinkRow } from "@/components/ui/link-row";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
@@ -21,9 +22,10 @@ import { formatDate } from "./format";
 import { OrganizationThumbnail } from "./organization-art";
 import { membersLabel, typeLabel } from "./organization-form";
 
-// About this organization: what it is, the person's own role in it, and leaving it. Managers reach
-// its members, invites, and settings from the gear on the organization's page instead. Anyone can
-// leave, at the bottom, except the owner, who has to hand the organization on first.
+// The organization's own settings page, opened from the gear (for managers) or the ⓘ (for everyone
+// else) on its page: who it is, a Manage list of its members, invites, and settings for the roles
+// that can use them, what it is and the person's role in it, and leaving it at the bottom. Anyone can
+// leave, after confirming, except the owner, who has to hand the organization on first.
 export function OrganizationDetailsScreen({ organizationId }: { organizationId: string }) {
   const router = useRouter();
   const load = useCallback(() => getOrganization(organizationId), [organizationId]);
@@ -51,6 +53,8 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
   const org = organization.data;
   const canManageMembers = org.capabilities.includes("manage_members");
   const canChangeSettings = org.capabilities.includes("manage_organization");
+  const open = (page: "members" | "invites" | "settings") =>
+    router.push(`/organizations/${organizationId}/${page}`);
 
   async function leave() {
     if (await leaving.run(() => leaveOrganization(organizationId))) {
@@ -64,34 +68,56 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
 
   return (
     <Screen refresh={[organization]}>
-      <Card>
-        <View style={styles.identity}>
-          <OrganizationThumbnail organization={org} size={52} />
-          <View style={styles.identityText}>
-            <Text accessibilityRole="header" style={styles.name}>
-              {org.name}
-            </Text>
-            <Text style={styles.context}>{membersLabel(org)}</Text>
-          </View>
+      <View style={styles.identity}>
+        <OrganizationThumbnail organization={org} size={56} />
+        <View style={styles.identityText}>
+          <Text accessibilityRole="header" style={styles.name}>
+            {org.name}
+          </Text>
+          <Text style={styles.context}>{membersLabel(org)}</Text>
         </View>
-        <View style={styles.factsDivider}>
-          <FactList>
-            <Fact label="Type" value={typeLabel(org.organizationType)} />
-            <Fact label="Your role" value={org.role.name} />
-            <Fact
-              label="Member limit"
-              value={org.memberLimit === null ? "No limit" : String(org.memberLimit)}
-            />
-            <Fact label="Created" value={formatDate(org.createdAt)} />
-          </FactList>
-        </View>
-      </Card>
+      </View>
 
-      {canManageMembers || canChangeSettings ? null : (
-        <Text style={styles.note}>
-          {"Managers look after this organization's members and settings."}
-        </Text>
-      )}
+      {canManageMembers || canChangeSettings ? (
+        <>
+          <Text accessibilityRole="header" style={styles.heading}>
+            Manage
+          </Text>
+          <LinkGroup>
+            {canManageMembers ? (
+              <LinkRow
+                label="Members"
+                value={String(org.memberCount)}
+                onPress={() => open("members")}
+              />
+            ) : null}
+            {canManageMembers ? <LinkRow label="Invites" onPress={() => open("invites")} /> : null}
+            {canChangeSettings ? (
+              <LinkRow label="Organization settings" onPress={() => open("settings")} />
+            ) : null}
+          </LinkGroup>
+        </>
+      ) : null}
+
+      <Text accessibilityRole="header" style={styles.heading}>
+        About
+      </Text>
+      <Card>
+        <FactList>
+          <Fact label="Type" value={typeLabel(org.organizationType)} />
+          <Fact label="Your role" value={org.isOwner ? `Owner, ${org.role.name}` : org.role.name} />
+          <Fact
+            label="Member limit"
+            value={org.memberLimit === null ? "No limit" : String(org.memberLimit)}
+          />
+          <Fact label="Created" value={formatDate(org.createdAt)} />
+        </FactList>
+        {canManageMembers || canChangeSettings ? null : (
+          <Text style={styles.note}>
+            {"Managers look after this organization's members and settings."}
+          </Text>
+        )}
+      </Card>
 
       {leaving.error ? <ErrorNote message={leaving.error} /> : null}
       {org.isOwner ? (
@@ -128,16 +154,12 @@ export function OrganizationDetailsScreen({ organizationId }: { organizationId: 
 }
 
 const styles = StyleSheet.create({
-  identity: { flexDirection: "row", alignItems: "center", gap: 12 },
+  identity: { flexDirection: "row", alignItems: "center", gap: 14, paddingTop: 4 },
   identityText: { flex: 1, gap: 2 },
-  name: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
-  context: { color: Palette.secondaryText, fontSize: 12 },
-  factsDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Palette.border,
-    paddingTop: 12,
-  },
-  note: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
+  name: { color: Palette.forest, fontSize: 20, fontWeight: "600" },
+  context: { color: Palette.secondaryText, fontSize: 14 },
+  heading: { color: Palette.forest, fontSize: 16, fontWeight: "700", marginTop: 8 },
+  note: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19 },
   ownerLeave: { gap: 8 },
   ownerNote: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19, textAlign: "center" },
 });

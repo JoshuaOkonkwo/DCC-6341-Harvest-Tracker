@@ -7,7 +7,7 @@ export default function OrganizationDetailsRoute() {
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: true, title: "About this organization" }} />
+      <Stack.Screen options={{ headerShown: true, title: "Organization" }} />
       <OrganizationDetailsScreen organizationId={organizationId} />
     </>
   );

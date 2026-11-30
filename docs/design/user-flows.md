@@ -173,7 +173,7 @@ Organizations
 - Invalid or expired invites, and full organizations, show a clear error.
 - Opening an invite never joins by itself: the person sees the organization and their role, then chooses Join or Not now. A class code shows the class, its organization and educators, and that they'll join as a student.
 - Someone already in the organization goes straight to it, with "You're already a member of …".
-- The organization page's top bar has a gear for people who manage it (members, invites, and settings, as their role allows, and About this organization), and an ⓘ for everyone else, which opens About this organization: what it is, their role, and leaving. People who can invite also get an invite button next to it. While they're the only member, the page also shows a line inviting them to invite people.
+- The organization page's top bar opens the organization's own page: a gear for people who manage it, an ⓘ for everyone else. That page lists Members, Invites, and Organization settings for the roles that can use them, then what the organization is and the person's role, then Leave at the bottom (after a confirmation). People who can invite also get an invite button in the top bar. While they're the only member, the organization page also shows a line with an Invite people link.
 - The owner sees Leave greyed out, with the reason: they must make someone else the owner first.
 - Anyone can leave from the organization's details page, after a confirmation, and can come back with an invite.
 
