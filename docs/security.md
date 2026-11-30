@@ -65,5 +65,6 @@ The backend reaches PostgreSQL through Drizzle with database credentials that by
 ## 5. Abuse prevention
 
 - **Invite tokens** are random and unguessable, never derived from names or ids. An invite stops working once it expires, is revoked, or reaches its maximum number of uses.
+- **Before joining**, a working code shows its organization's name, type, and logo (and for a class code, the class and its educators' names), so the person can tell it's the right one. Nothing else about the organization, such as its banner, members, or gardens, is shown until they join.
 - **Rate limiting:** Supabase Auth rate-limits sign-in and sign-up. API endpoints that are open to guessing need their own rate limiting in the backend. Looking up and redeeming invites share a limit of 10 wrong codes a minute per account, kept in the database (see [api.md](api.md#joining-with-an-invite)). It's per account, so someone with many accounts gets more tries; Supabase's sign-up limits and the codes' length make that an accepted risk for now.
 - **Invite links** use a custom URL scheme, which any app could also claim, so another app could receive a link and its code. An invite's expiry, use limit, and revocation limit the damage. Verified `https` links would close this, once there's a hosted domain.

@@ -3,6 +3,7 @@ import { and, asc, between, count, desc, eq, inArray, ne, sql, sum } from "drizz
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import type { Executor } from "./executor.js";
+import { pictureKey } from "./organizationRepository.js";
 import {
   garden,
   gardenBed,
@@ -83,6 +84,7 @@ export async function findActiveMemberships(tx: Executor, userId: string) {
     .select({
       organizationId: organization.id,
       name: organization.name,
+      logoObjectKey: pictureKey(organization.logoStoredFileId),
       roleName: resourceRole.name,
       isOwner: sql<boolean>`${organization.ownerUserId} = ${userId}`,
     })

@@ -6,6 +6,7 @@ jest.mock("./useDashboard", () => ({ useDashboard: jest.fn() }));
 const community: NonNullable<DashboardSummary["community"]> = {
   id: "org-17",
   name: "Garden Club",
+  logoUrl: null,
   roleName: "Contributor",
   isOwner: false,
   memberCount: 4,
@@ -157,6 +158,17 @@ it("shows the organization as it is for the person: role, gardens, and last acti
   expect(screen.getByText("3 gardens you can work in, 1 view only")).toBeTruthy();
   expect(screen.getByText("You harvested Kale 2 days ago.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /See all/ })).toBeNull();
+});
+it("shows the organization's logo on its card when it has one", async () => {
+  const { actions } = setup(summary);
+  const view = await render(<DashboardScreen {...actions} />);
+  expect(screen.queryByTestId("community-logo", { includeHiddenElements: true })).toBeNull();
+
+  setup({ ...summary, community: { ...community, logoUrl: "https://example.test/logo.jpg" } });
+  await view.rerender(<DashboardScreen {...actions} />);
+  expect(
+    screen.getByTestId("community-logo", { includeHiddenElements: true }).props.source,
+  ).toEqual([{ uri: "https://example.test/logo.jpg" }]);
 });
 it("describes view-only access and the owner plainly", async () => {
   const { actions } = setup({

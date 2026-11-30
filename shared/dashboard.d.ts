@@ -49,6 +49,8 @@ export type OrganizationActivity = {
 export type DashboardOrganization = {
   id: string;
   name: string;
+  // A link to view the organization's logo, or null when it has none.
+  logoUrl: string | null;
   roleName: string;
   isOwner: boolean;
   memberCount: number;

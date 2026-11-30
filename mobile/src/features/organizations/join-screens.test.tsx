@@ -27,6 +27,7 @@ function lookup(overrides: Partial<OrganizationInviteLookup> = {}): Organization
     organizationId: "o-1",
     organizationName: "Garden Club",
     organizationType: "standard",
+    logoUrl: null,
     roleName: "Contributor",
     roleCanViewGardens: true,
     alreadyMember: false,
@@ -43,6 +44,7 @@ function classLookup(overrides: Partial<ClassroomInviteLookup> = {}): ClassroomI
     classroomName: "Biology",
     sectionLabel: "Period 2",
     color: "green",
+    logoUrl: null,
     educators: [
       { firstName: "Maya", lastName: "Lopez" },
       { firstName: "Tess", lastName: "Reyes" },
@@ -158,6 +160,25 @@ describe("InviteScreen", () => {
     expect(screen.getByText("Contributor")).toBeTruthy();
     expect(lookUp).toHaveBeenCalledWith("ABC");
     expect(redeem).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("invite-logo", { includeHiddenElements: true })).toBeNull();
+  });
+
+  it("shows the organization's logo for an organization's code", async () => {
+    lookUp.mockResolvedValue(lookup({ logoUrl: "https://example.test/logo.jpg" }));
+
+    await render(<InviteScreen token="ABC" />);
+
+    expect(await screen.findByText("Join Garden Club?")).toBeTruthy();
+    expect(screen.getByTestId("invite-logo", { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it("shows the organization's logo for a class's code", async () => {
+    lookUp.mockResolvedValue(classLookup({ logoUrl: "https://example.test/logo.jpg" }));
+
+    await render(<InviteScreen token="DEF" />);
+
+    expect(await screen.findByText("Join Biology (Period 2)?")).toBeTruthy();
+    expect(screen.getByTestId("invite-logo", { includeHiddenElements: true })).toBeTruthy();
   });
 
   it("joins, leaves a message for the organization's page, and opens it", async () => {

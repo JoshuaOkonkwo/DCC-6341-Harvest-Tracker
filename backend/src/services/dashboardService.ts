@@ -1,4 +1,5 @@
 import { dashboardPeriod } from "../lib/dashboardPeriod.js";
+import { createPhotoViewUrl } from "../lib/photoStorage.js";
 import {
   countActiveMembers,
   findActiveMemberships,
@@ -20,6 +21,9 @@ import type {
 } from "../types/dashboard.js";
 import { capabilitiesOnGarden } from "./gardenAccess.js";
 
+// The community card as read from the database: where its logo is, not yet a link to view it.
+type CommunityRow = Omit<DashboardOrganization, "logoUrl"> & { logoObjectKey: string | null };
+
 // How many recently active gardens Home lists a planting from.
 const RECENT_GARDENS = 3;
 // How many recent plantings are read to find them. Several may share a garden, and some may be in
@@ -31,7 +35,7 @@ export async function getDashboardSummary(
   timeZone: string,
 ): Promise<DashboardSummary> {
   const period = dashboardPeriod(timeZone);
-  return inTransaction(
+  const { community, ...summary } = await inTransaction(
     async (tx) => {
       const gardens = await findDashboardGardens(tx, userId);
       const memberships = await findActiveMemberships(tx, userId);
@@ -53,6 +57,10 @@ export async function getDashboardSummary(
       accessMode: "read only",
     },
   );
+  // The logo's link comes from Storage, so it's made after the transaction.
+  if (!community) return { ...summary, community: null };
+  const { logoObjectKey, ...rest } = community;
+  return { ...summary, community: { ...rest, logoUrl: await createPhotoViewUrl(logoObjectKey) } };
 }
 
 // Each day from Sunday to today, with that day's kg, or 0 on a day without a harvest by weight.
@@ -98,7 +106,7 @@ async function findCommunity(
   tx: Executor,
   userId: string,
   memberships: Awaited<ReturnType<typeof findActiveMemberships>>,
-): Promise<DashboardOrganization | null> {
+): Promise<CommunityRow | null> {
   if (memberships.length === 0) return null;
 
   const gardenRoles = await listOrganizationGardenRoles(tx, userId);
@@ -128,6 +136,7 @@ async function findCommunity(
   return {
     id: chosen.organizationId,
     name: chosen.name,
+    logoObjectKey: chosen.logoObjectKey,
     roleName: chosen.roleName,
     isOwner: chosen.isOwner,
     memberCount: await countActiveMembers(tx, chosen.organizationId),

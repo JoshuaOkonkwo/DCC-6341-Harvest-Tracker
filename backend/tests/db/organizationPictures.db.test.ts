@@ -3,12 +3,18 @@ import { afterEach, describe, expect, it } from "vitest";
 import { db } from "../../src/db/index.js";
 import { organization, storedFile } from "../../src/db/schema/index.js";
 import { PHOTO_BUCKET } from "../../src/lib/photoStorage.js";
+import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.js";
 import { supabaseAdmin } from "../../src/lib/supabase.js";
 import {
   removePicture,
   setPicture,
   startPictureUpload,
 } from "../../src/services/organizationPictureService.js";
+import { getDashboardSummary } from "../../src/services/dashboardService.js";
+import {
+  createOrganizationInvite,
+  lookUpOrganizationInvite,
+} from "../../src/services/organizationInviteService.js";
 import { getOrganization, listOrganizations } from "../../src/services/organizationService.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
@@ -209,5 +215,28 @@ describe("organization pictures", () => {
     const [row] = await db.select().from(organization).where(eq(organization.id, organizationId));
 
     expect(row?.bannerStoredFileId).toBeNull();
+  });
+});
+
+describe("the logo outside the organization's page", () => {
+  it("is shown on an invite before joining, and on Home's community card", async () => {
+    const { managerId, organizationId } = await setup();
+    const viewer = await findBuiltInRole(db, "Viewer");
+    const invite = await createOrganizationInvite(managerId, organizationId, {
+      resourceRoleId: viewer!.id,
+    });
+    const joiner = await fixtures.user("Sam", "Chen");
+    const before = await lookUpOrganizationInvite(joiner, invite.token);
+
+    await setPicture(managerId, organizationId, "logo", await upload(managerId, organizationId));
+    const after = await lookUpOrganizationInvite(joiner, invite.token);
+    const home = await getDashboardSummary(managerId, "UTC");
+
+    expect(before).toMatchObject({ kind: "organization", logoUrl: null });
+    expect(after).toMatchObject({ kind: "organization", logoUrl: expect.stringMatching(/^http/) });
+    expect(home.community).toMatchObject({
+      id: organizationId,
+      logoUrl: expect.stringMatching(/^http/),
+    });
   });
 });

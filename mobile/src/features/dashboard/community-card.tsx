@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@react-native-vector-icons/ionicons";
 
@@ -19,8 +20,23 @@ export function CommunityCard({ community, now, onPress }: Props) {
   return (
     <LinkCard label={`Open ${community.name}`} onPress={onPress}>
       <View style={styles.row}>
-        <View style={styles.icon}>
-          <Ionicons name="people-outline" size={23} color="#FFFFFF" />
+        {/* The organization's logo when it has one; the name is written beside it. */}
+        <View
+          style={styles.icon}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {community.logoUrl ? (
+            <Image
+              testID="community-logo"
+              source={{ uri: community.logoUrl }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              transition={150}
+            />
+          ) : (
+            <Ionicons name="people-outline" size={23} color="#FFFFFF" />
+          )}
         </View>
 
         <View style={styles.content}>
@@ -75,9 +91,13 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   icon: {
+    width: 43,
+    height: 43,
     backgroundColor: "#397658",
     borderRadius: 13,
-    padding: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
   },
   content: {
     flex: 1,

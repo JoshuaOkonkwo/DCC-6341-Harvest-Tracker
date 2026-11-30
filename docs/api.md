@@ -224,6 +224,7 @@ Example response for a caller with a personal garden and active organization mem
 | `recentPlantings` | One planting for each of up to three gardens, personal or an organization's, that the caller was most recently active in, newest first: the unfinished planting there they most recently recorded something on (planted it, or added an observation, harvest, or growth stage). Only gardens they can still see. All activity in one garden gives one |
 | `organizationCount` | Number of organizations where the caller has an `active` membership |
 | `community` | The organization the caller was most recently active in, as it is for them. `null` without an `active` membership |
+| `community.logoUrl` | A short-lived link to view the organization's logo, or `null` when it has none |
 | `community.roleName`, `community.isOwner` | The caller's role there, and whether they own it |
 | `community.memberCount` | Active members only. Invited and removed memberships are excluded |
 | `community.workGardenCount` | Its gardens where the role the caller acts as has `add_observation`: where they can record. The owner can work in all of them |
@@ -388,6 +389,7 @@ Rules these endpoints enforce:
 - Only the person who started an upload can use it, only for the organization it was started for, and only once (a file can't be both the banner and the logo). Anything else gets `404` "Picture upload not found.".
 - A file that hasn't arrived in Storage yet gets `409`. One that isn't what was promised (size or type) gets `400`, and is deleted.
 - The app crops and shrinks pictures before uploading them; the API doesn't resize anything.
+- Only members get the banner. The logo also goes to anyone looking up a working invite code, and to Home's community card (see [Joining with an invite](#joining-with-an-invite) and [Get your dashboard](#get-your-dashboard)).
 
 ### Gardens and garden beds
 
@@ -808,6 +810,7 @@ Both kinds of code go to the same two endpoints, so the app needs only one place
   "organizationId": "…",
   "organizationName": "Garden Club",
   "organizationType": "standard",
+  "logoUrl": null,
   "roleName": "Contributor",
   "roleCanViewGardens": true,
   "alreadyMember": false
@@ -825,6 +828,7 @@ A class's invite answers like this instead. `alreadyMember` means already in the
   "classroomName": "Biology",
   "sectionLabel": "Period 2",
   "color": "green",
+  "logoUrl": null,
   "educators": [{ "firstName": "Maya", "lastName": "Lopez" }],
   "alreadyMember": false
 }
@@ -841,6 +845,7 @@ Rules these endpoints enforce:
 - Joins lock the organization, so two people can't take the last seat or an invite's last use.
 - **Rate limit:** an account gets 10 wrong codes a minute, shared between both endpoints, and then `429` until the minute is over. Only a `404` uses up a try, so someone joining normally isn't limited. A try counts from when a request starts until it's answered, so more than 10 requests sent at the same moment can get `429` even with a good code. That's far beyond a double tap, and it's what stops guesses sent all at once from getting past the limit. The count is kept in the database, so it holds however many copies of the API are running.
 - The owner can't leave: `409`. They have to transfer ownership first. An owner who is the only member can't leave at all, because organizations can't be deleted yet.
+- `logoUrl` is a short-lived link to view the organization's logo, or `null` when it has none, for both kinds of code. It's shown before joining, so anyone holding a working code sees the logo (but not the banner).
 - `roleCanViewGardens` says whether the invite's role can view gardens. Every built-in role can, so it's true today.
 - **Class codes** make the person a `student` of the class. They only work for an `active` member of the class's organization, and never join anyone to it: anyone else, including someone only `invited` or removed, gets `403` "Join *organization name* before joining this class." An archived class gets `409` "This class is archived." Neither uses up a try, because the code is right. Someone already in the class stays as they are, as a student or an educator, and the code isn't used up.
 

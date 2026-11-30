@@ -67,6 +67,8 @@ export type OrganizationInviteLookup = {
   organizationId: string;
   organizationName: string;
   organizationType: OrganizationType;
+  // A link to view the organization's logo, or null when it has none.
+  logoUrl: string | null;
   roleName: string;
   // Every built-in role can see gardens today; the app still doesn't promise gardens when one can't.
   roleCanViewGardens: boolean;
@@ -82,6 +84,8 @@ export type ClassroomInviteLookup = {
   classroomName: string;
   sectionLabel: string | null;
   color: string;
+  // The organization's logo, as for an organization's code.
+  logoUrl: string | null;
   educators: { firstName: string; lastName: string }[];
   // In the class already, as a student or an educator.
   alreadyMember: boolean;

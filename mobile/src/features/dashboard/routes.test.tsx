@@ -29,6 +29,7 @@ beforeEach(() => {
       community: {
         id: "org-17",
         name: "Garden Club",
+        logoUrl: null,
         roleName: "Viewer",
         isOwner: false,
         memberCount: 2,

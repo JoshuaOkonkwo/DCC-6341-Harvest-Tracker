@@ -2,6 +2,7 @@ import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { classroom, organization, organizationInvite, resourceRole } from "../db/schema/index.js";
 import { generateInviteToken } from "../lib/inviteToken.js";
 import type { Executor } from "./executor.js";
+import { pictureKey } from "./organizationRepository.js";
 import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
 
 // An organization invite joins people with a role; a classroom invite joins a class as a student and
@@ -171,6 +172,8 @@ export async function findInviteByToken(executor: Executor, token: string) {
       organizationId: organizationInvite.organizationId,
       organizationName: organization.name,
       organizationType: organization.organizationType,
+      // Shown before joining, so someone can tell it's the right organization.
+      logoObjectKey: pictureKey(organization.logoStoredFileId),
       roleId: resourceRole.id,
       roleName: resourceRole.name,
       classroomId: classroom.id,

@@ -50,6 +50,12 @@ export async function createPhotoViewUrls(objectKeys: string[]) {
   return urls;
 }
 
+// One file's link, or null when there's no file.
+export async function createPhotoViewUrl(objectKey: string | null) {
+  if (objectKey === null) return null;
+  return (await createPhotoViewUrls([objectKey])).get(objectKey) ?? null;
+}
+
 // Removing a file that is already gone isn't an error.
 export async function removePhotoFiles(objectKeys: string[]) {
   if (objectKeys.length === 0) return;

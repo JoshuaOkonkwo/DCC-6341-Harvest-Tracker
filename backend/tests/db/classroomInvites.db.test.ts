@@ -270,6 +270,7 @@ describe("looking up a class code", () => {
       classroomName: "Biology",
       sectionLabel: "Period 2",
       color: "green",
+      logoUrl: null,
       educators: [
         { firstName: "Maya", lastName: "Lopez" },
         { firstName: "Tess", lastName: "Test" },

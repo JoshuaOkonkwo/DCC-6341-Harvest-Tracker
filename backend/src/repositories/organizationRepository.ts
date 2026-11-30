@@ -82,7 +82,7 @@ export async function patchOrganization(
 }
 
 // Where in Storage an organization's banner or logo is, or null when it has none.
-function pictureKey(
+export function pictureKey(
   column: typeof organization.bannerStoredFileId | typeof organization.logoStoredFileId,
 ) {
   return sql<

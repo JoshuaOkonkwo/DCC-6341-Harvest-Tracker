@@ -82,6 +82,7 @@ describe("lookUpOrganizationInvite", () => {
       organizationId: organization.id,
       organizationName: organization.name,
       organizationType: "standard",
+      logoUrl: null,
       roleName: "Viewer",
       roleCanViewGardens: true,
       alreadyMember: false,

@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { useRouter, type Href } from "expo-router";
 import { useCallback, useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -119,6 +120,7 @@ export function InviteScreen({ token }: { token: string }) {
   return (
     <Screen>
       <Card>
+        <InviteLogo url={invite.logoUrl} />
         {invite.kind === "organization" ? (
           <OrganizationInvite invite={invite} />
         ) : (
@@ -129,6 +131,27 @@ export function InviteScreen({ token }: { token: string }) {
         <Button label="Not now" variant="secondary" disabled={joining.busy} onPress={notNow} />
       </Card>
     </Screen>
+  );
+}
+
+// The organization's logo, so someone can tell it's the right one before joining. Decorative: the
+// organization's name is written below it. Nothing is shown when it has no logo.
+function InviteLogo({ url }: { url: string | null }) {
+  if (!url) return null;
+  return (
+    <View
+      style={styles.logo}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Image
+        testID="invite-logo"
+        source={{ uri: url }}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        transition={150}
+      />
+    </View>
   );
 }
 
@@ -177,6 +200,13 @@ function ClassroomInvite({ invite }: { invite: ClassroomInviteLookup }) {
 }
 
 const styles = StyleSheet.create({
+  logo: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: Palette.softGreen,
+  },
   title: { color: Palette.forest, fontSize: 18, fontWeight: "700" },
   facts: { paddingVertical: 4 },
   text: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
