@@ -12,6 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { profile } from "./profile.js";
+import { storedFile } from "./storedFile.js";
 
 export const organizationType = pgEnum("organization_type", ["standard", "educational"]);
 export const membershipStatus = pgEnum("membership_status", ["invited", "active", "removed"]);
@@ -28,6 +29,10 @@ export const organization = pgTable(
     // A card colour key (lib/fieldRules.ts), or null until a manager picks one: the app then works one
     // out from the id. It fills the organization's banner and logo square until pictures are uploaded.
     color: text(),
+    // Pictures a manager uploaded: a wide banner for the top of its page, and a square logo for lists.
+    // Null shows the drawn pattern instead (the logo falls back to the middle of the banner first).
+    bannerStoredFileId: uuid().references(() => storedFile.id, { onDelete: "set null" }),
+    logoStoredFileId: uuid().references(() => storedFile.id, { onDelete: "set null" }),
     // The person with every permission, who can't leave or be removed until they hand it to someone
     // else. It starts as the creator.
     ownerUserId: uuid()

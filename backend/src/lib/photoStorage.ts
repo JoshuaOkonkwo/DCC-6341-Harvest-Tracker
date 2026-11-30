@@ -10,6 +10,11 @@ export function plantingFolder(plantingId: string) {
   return `plantings/${plantingId}/`;
 }
 
+// An organization's banner and logo live under the organization, the same way.
+export function organizationFolder(organizationId: string) {
+  return `organizations/${organizationId}/`;
+}
+
 // How long a link to view a photo keeps working, in seconds.
 const VIEW_URL_SECONDS = 15 * 60;
 

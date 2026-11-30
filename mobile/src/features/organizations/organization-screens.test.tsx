@@ -46,6 +46,8 @@ function view(overrides: Partial<OrganizationView> = {}): OrganizationView {
   return {
     ...organization(),
     memberCount: 3,
+    bannerUrl: null,
+    logoUrl: null,
     isOwner: false,
     role: { id: "r-manager", name: "Manager" },
     capabilities: [

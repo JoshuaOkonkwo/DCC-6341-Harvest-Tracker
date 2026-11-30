@@ -1,0 +1,4 @@
+ALTER TABLE "organization" ADD COLUMN "banner_stored_file_id" uuid;--> statement-breakpoint
+ALTER TABLE "organization" ADD COLUMN "logo_stored_file_id" uuid;--> statement-breakpoint
+ALTER TABLE "organization" ADD CONSTRAINT "organization_banner_stored_file_id_stored_file_id_fk" FOREIGN KEY ("banner_stored_file_id") REFERENCES "public"."stored_file"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "organization" ADD CONSTRAINT "organization_logo_stored_file_id_stored_file_id_fk" FOREIGN KEY ("logo_stored_file_id") REFERENCES "public"."stored_file"("id") ON DELETE set null ON UPDATE no action;

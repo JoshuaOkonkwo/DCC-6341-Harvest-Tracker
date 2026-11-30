@@ -9,6 +9,7 @@ import { useResource } from "@/hooks/use-resource";
 
 import { getOrganization, updateOrganization } from "./api";
 import { OrganizationForm } from "./organization-form-view";
+import { PicturesSection } from "./pictures-section";
 import { changesFrom, fieldsFrom, type OrganizationValues } from "./organization-form";
 import type { OrganizationView } from "./types";
 
@@ -63,6 +64,10 @@ export function OrganizationSettingsScreen({ organizationId }: { organizationId:
 
   return (
     <Screen>
+      <PicturesSection
+        organization={organization}
+        onChanged={(updated) => setSaved({ ...organization, ...updated })}
+      />
       <OrganizationForm
         initial={fieldsFrom(organization)}
         typeLocked={organization.organizationType === "educational"}

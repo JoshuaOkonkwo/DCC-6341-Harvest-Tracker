@@ -105,6 +105,8 @@ description                  optional
 is_public
 member_limit                 optional, null = no limit
 color                        optional, one of the class card colours; null = worked out from the id
+banner_stored_file_id        -> STORED_FILE, optional, null on its deletion
+logo_stored_file_id          -> STORED_FILE, optional, null on its deletion
 
 owner_user_id                -> PROFILE
 created_by_user_id           -> PROFILE

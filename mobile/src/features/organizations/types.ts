@@ -29,6 +29,9 @@ export type OrganizationView = Organization & {
   isOwner: boolean;
   role: { id: string; name: string };
   capabilities: string[];
+  // Short-lived links to the pictures a manager uploaded, or null for none. See organization-art.tsx.
+  bannerUrl: string | null;
+  logoUrl: string | null;
 };
 
 export type MembershipStatus = "invited" | "active" | "removed";

@@ -346,6 +346,8 @@ Returns one organization the caller is an `active` member of. Requires authentic
   "isPublic": false,
   "memberLimit": 25,
   "color": null,
+  "bannerUrl": null,
+  "logoUrl": "https://…/organizations/7c9e…/4f1a….jpg?token=…",
   "createdByUserId": "8ed216a7-27bb-4afe-a3eb-5b57b8fc3a32",
   "createdAt": "2026-10-25T14:03:00.000Z",
   "updatedAt": "2026-10-25T14:03:00.000Z",
@@ -356,6 +358,7 @@ Returns one organization the caller is an `active` member of. Requires authentic
 ```
 
 - `memberCount` is the number of `invited` and `active` members, which is what `memberLimit` counts.
+- `bannerUrl` and `logoUrl` are short-lived links to view the organization's [pictures](#organization-pictures), or `null` when it has none. The list of organizations has them too. They aren't stored: ask again once one expires.
 - `role` is the caller's own membership role, and `capabilities` lists every capability the caller has (garden, organization, and classroom), sorted. The owner has every capability. A client can use them to hide actions the caller can't take, such as editing settings without `manage_organization`. The API still enforces them.
 - `ownerUserId` is the owner, and `isOwner` says whether that's the caller.
 - Becoming educational turns classes on. Nobody's role changes: every kind of organization uses Manager, Contributor, and Viewer.
@@ -367,6 +370,24 @@ Responses:
 - `400`: an invalid id
 - `401`: missing or invalid access token
 - `404`: the organization doesn't exist, or the caller isn't an active member of it
+
+### Organization pictures
+
+An organization can have a **banner** (a wide picture across the top of its page) and a **logo** (a square that stands for it in lists). Changing either takes `manage_organization`. Without them the app draws a pattern in the organization's `color`; without a logo it shows the middle of the banner. They upload the same way as planting photos (see [File interface](#file-interface)):
+
+| Endpoint | What it does |
+| --- | --- |
+| `POST /api/v1/organizations/:organizationId/picture-uploads` | Body `{ "filename", "mediaType", "byteSize" }`, as for a planting photo (JPEG or PNG, up to the photo size limit). Records a pending file under the organization and returns `201` with `{ "storedFileId", "uploadUrl" }` |
+| `PUT /api/v1/organizations/:organizationId/banner` | Body `{ "storedFileId" }`. Once the file is uploaded, makes it the banner. The banner it replaces is deleted, file and all. Returns the organization, as `GET` does |
+| `DELETE /api/v1/organizations/:organizationId/banner` | Removes the banner and deletes its file. Returns the organization. Removing one that isn't there isn't an error |
+| `PUT` and `DELETE /api/v1/organizations/:organizationId/logo` | The same, for the logo |
+
+Rules these endpoints enforce:
+
+- A caller who isn't an `active` member gets `404`; one without `manage_organization` gets `403`.
+- Only the person who started an upload can use it, only for the organization it was started for, and only once (a file can't be both the banner and the logo). Anything else gets `404` "Picture upload not found.".
+- A file that hasn't arrived in Storage yet gets `409`. One that isn't what was promised (size or type) gets `400`, and is deleted.
+- The app crops and shrinks pictures before uploading them; the API doesn't resize anything.
 
 ### Gardens and garden beds
 

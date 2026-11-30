@@ -46,6 +46,8 @@ function view(overrides: Partial<OrganizationView> = {}): OrganizationView {
     isPublic: false,
     memberLimit: 25,
     color: null,
+    bannerUrl: null,
+    logoUrl: null,
     ownerUserId: "u-1",
     createdByUserId: "u-1",
     createdAt: "2026-10-01T00:00:00.000Z",

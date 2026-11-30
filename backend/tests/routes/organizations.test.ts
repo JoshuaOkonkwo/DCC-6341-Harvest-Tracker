@@ -19,6 +19,18 @@ vi.mock("../../src/services/organizationService.js", () => ({
   updateOrganization,
 }));
 
+const { removePicture, setPicture, startPictureUpload } = vi.hoisted(() => ({
+  removePicture: vi.fn(),
+  setPicture: vi.fn(),
+  startPictureUpload: vi.fn(),
+}));
+
+vi.mock("../../src/services/organizationPictureService.js", () => ({
+  removePicture,
+  setPicture,
+  startPictureUpload,
+}));
+
 import organizationsRouter from "../../src/routes/organizations.js";
 
 const ORG_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
@@ -312,5 +324,71 @@ describe("GET /api/v1/organizations/:organizationId", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Organization not found." });
+  });
+});
+
+describe("organization pictures", () => {
+  const FILE_ID = "8ed216a7-27bb-4afe-a3eb-5b57b8fc3a32";
+  const details = { filename: "banner.jpg", mediaType: "image/jpeg", byteSize: 2048 };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    startPictureUpload.mockResolvedValue({ storedFileId: FILE_ID, uploadUrl: "https://upload" });
+    setPicture.mockResolvedValue({ id: ORG_ID });
+    removePicture.mockResolvedValue({ id: ORG_ID });
+  });
+
+  it("starts an upload with the file's details", async () => {
+    const res = await request(makeApp("u1"))
+      .post(`/api/v1/organizations/${ORG_ID}/picture-uploads`)
+      .send(details);
+
+    expect(res.status).toBe(201);
+    expect(startPictureUpload).toHaveBeenCalledWith("u1", ORG_ID, details);
+  });
+
+  it.each([
+    ["a type that isn't a JPEG or PNG", { ...details, mediaType: "image/heic" }],
+    ["an empty file", { ...details, byteSize: 0 }],
+    ["unknown fields", { ...details, picture: "banner" }],
+  ])("refuses an upload with %s", async (_case, body) => {
+    const res = await request(makeApp("u1"))
+      .post(`/api/v1/organizations/${ORG_ID}/picture-uploads`)
+      .send(body);
+
+    expect(res.status).toBe(400);
+    expect(startPictureUpload).not.toHaveBeenCalled();
+  });
+
+  it.each(["banner", "logo"])("sets and removes the %s", async (picture) => {
+    const set = await request(makeApp("u1"))
+      .put(`/api/v1/organizations/${ORG_ID}/${picture}`)
+      .send({ storedFileId: FILE_ID });
+    const removed = await request(makeApp("u1")).delete(
+      `/api/v1/organizations/${ORG_ID}/${picture}`,
+    );
+
+    expect([set.status, removed.status]).toEqual([200, 200]);
+    expect(setPicture).toHaveBeenCalledWith("u1", ORG_ID, picture, FILE_ID);
+    expect(removePicture).toHaveBeenCalledWith("u1", ORG_ID, picture);
+  });
+
+  it("refuses a picture that isn't a file id, and anything but a banner or logo", async () => {
+    const badFile = await request(makeApp("u1"))
+      .put(`/api/v1/organizations/${ORG_ID}/banner`)
+      .send({ storedFileId: "nope" });
+    const otherPicture = await request(makeApp("u1"))
+      .put(`/api/v1/organizations/${ORG_ID}/avatar`)
+      .send({ storedFileId: FILE_ID });
+
+    expect(badFile.status).toBe(400);
+    expect(otherPicture.status).toBe(404);
+    expect(setPicture).not.toHaveBeenCalled();
+  });
+
+  it("needs a signed-in user", async () => {
+    const res = await request(makeApp()).delete(`/api/v1/organizations/${ORG_ID}/logo`);
+
+    expect(res.status).toBe(401);
   });
 });

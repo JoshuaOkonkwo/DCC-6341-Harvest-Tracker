@@ -1,6 +1,5 @@
-import { File } from "expo-file-system";
-
-import { apiRequest, ApiError, type Page } from "@/lib/api";
+import { apiRequest, type Page } from "@/lib/api";
+import { sendToStorage } from "@/lib/storage-upload";
 
 import type { PlantingChanges, PlantingValues } from "./planting-form";
 import type { PickedPhoto } from "./photo-picker";
@@ -97,21 +96,6 @@ export async function sendPhotoFile(plantingId: string, photo: PickedPhoto) {
       body: { filename: photo.filename, mediaType: photo.mediaType, byteSize: photo.byteSize },
     },
   );
-  await sendFile(uploadUrl, photo);
+  await sendToStorage(uploadUrl, photo);
   return storedFileId;
-}
-
-async function sendFile(uploadUrl: string, photo: PickedPhoto) {
-  const failed = new ApiError(0, "The photo couldn't be uploaded. Check your connection.");
-  let status: number;
-  try {
-    const result = await new File(photo.uri).upload(uploadUrl, {
-      httpMethod: "PUT",
-      headers: { "Content-Type": photo.mediaType },
-    });
-    status = result.status;
-  } catch {
-    throw failed;
-  }
-  if (status < 200 || status >= 300) throw failed;
 }
