@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as ImagePicker from "expo-image-picker";
 
 import * as api from "./api";
@@ -73,32 +73,43 @@ beforeEach(() => {
 });
 
 describe("PicturesSection", () => {
-  it("offers choosing a banner and a logo when there are none, and nothing to remove", async () => {
+  // Opens a picture's menu from its pencil, and picks one of its options.
+  async function choose(picture: "banner" | "logo", option: string) {
+    await fireEvent.press(screen.getByRole("button", { name: `Edit ${picture}` }));
+    await fireEvent.press(screen.getByRole("button", { name: option }));
+  }
+
+  it("opens a menu from each picture, with nothing to remove when there's no picture", async () => {
     await render(<PicturesSection organization={view()} onChanged={jest.fn()} />);
 
-    expect(screen.getByRole("button", { name: "Choose banner" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Choose logo" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Edit banner" }));
+
+    expect(screen.getByRole("header", { name: "Banner" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Choose a photo" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
   });
 
   it("opens the cropper with the chosen photo, without asking for its EXIF data", async () => {
     await render(<PicturesSection organization={view()} onChanged={jest.fn()} />);
 
-    await fireEvent.press(screen.getByRole("button", { name: "Choose banner" }));
+    await choose("banner", "Choose a photo");
 
+    await waitFor(() =>
+      expect(cropperProps()).toMatchObject({
+        picture: "banner",
+        image: { uri: "file:///photo.heic", width: 4000, height: 3000 },
+      }),
+    );
     expect(library).toHaveBeenCalledWith(expect.objectContaining({ exif: false }));
-    expect(cropperProps()).toMatchObject({
-      picture: "banner",
-      image: { uri: "file:///photo.heic", width: 4000, height: 3000 },
-    });
   });
 
   it("doesn't open the cropper when the person changes their mind", async () => {
     library.mockResolvedValue({ canceled: true, assets: null });
     await render(<PicturesSection organization={view()} onChanged={jest.fn()} />);
 
-    await fireEvent.press(screen.getByRole("button", { name: "Choose logo" }));
+    await choose("logo", "Choose a photo");
 
+    await waitFor(() => expect(library).toHaveBeenCalled());
     expect(cropperProps().image).toBeUndefined();
   });
 
@@ -106,7 +117,8 @@ describe("PicturesSection", () => {
     const onChanged = jest.fn();
     upload.mockResolvedValue(view({ logoUrl: "https://logo" }));
     await render(<PicturesSection organization={view()} onChanged={onChanged} />);
-    await fireEvent.press(screen.getByRole("button", { name: "Choose logo" }));
+    await choose("logo", "Choose a photo");
+    await waitFor(() => expect(cropperProps().image).toBeDefined());
 
     await act(async () => {
       await cropperProps().onDone(file);
@@ -127,7 +139,8 @@ describe("PicturesSection", () => {
       />,
     );
 
-    await fireEvent.press(screen.getByRole("button", { name: "Remove banner" }));
+    await choose("banner", "Remove banner");
+    expect(screen.getByText("Remove the banner? The pattern is shown instead.")).toBeTruthy();
     expect(remove).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Yes, remove the banner" }));
 
@@ -139,6 +152,7 @@ describe("PicturesSection", () => {
     const { rerender } = await render(
       <PicturesSection organization={view()} onChanged={jest.fn()} />,
     );
+    await fireEvent.press(screen.getByRole("button", { name: "Edit logo" }));
     expect(screen.queryByRole("button", { name: "Crop from banner" })).toBeNull();
 
     await rerender(
@@ -149,11 +163,13 @@ describe("PicturesSection", () => {
     );
     await fireEvent.press(screen.getByRole("button", { name: "Crop from banner" }));
 
+    await waitFor(() =>
+      expect(cropperProps()).toMatchObject({
+        picture: "logo",
+        image: { uri: "file:///saved/14", width: 1600, height: 842 },
+      }),
+    );
     expect(library).not.toHaveBeenCalled();
-    expect(cropperProps()).toMatchObject({
-      picture: "logo",
-      image: { uri: "file:///saved/14", width: 1600, height: 842 },
-    });
   });
 
   it("says a logo falls back to the middle of the banner", async () => {
