@@ -46,7 +46,7 @@ Gardens
 ├── Scan a bed's QR code → camera → bed detail
 └── Garden → garden detail (list of beds)
     ├── Edit garden → name, description, public (anyone whose role on it has edit_garden)
-    ├── Delete garden → confirm (the same people)
+    │   └── Delete garden, at the bottom of editing → confirm in place
     ├── Add bed → name, description, grid size → bed detail
     └── Bed → bed detail (plantings on the bed's grid, or as a list)
         ├── Edit bed → arrange plantings (anyone with edit_planting)
@@ -55,6 +55,7 @@ Gardens
         │   ├── Save changes → every move saved at once → "Plantings moved."
         │   ├── Cancel → every move undone
         │   └── Edit details → name, description, grid size (anyone with edit_bed)
+        │       └── Delete bed, at the bottom → confirm in place
         ├── Empty cell (+) → add planting in that cell (the only way to add a planting)
         └── Planting → planting detail → mark as finished (frees its cell) or reopen
 ```
@@ -88,6 +89,8 @@ Gardens
 ```text
 Planting detail
 ├── Edit planting      → details and photos → back to the planting, "Changes saved." toast
+│   └── Delete planting, at the bottom → confirm in place → back to the bed, "Planting deleted."
+├── Photos (+N)        → every photo, three across → full size, delete there if allowed
 ├── Record harvest     → date, quantity and unit, destination?, notes?, photo? → harvest added
 ├── Add observation    → date/time, measurements?, notes?, photos?           → observation added
 ├── Growth stages      → see the stages reached and to come, mark or unmark one
@@ -101,16 +104,16 @@ Fields marked `?` are optional. A planting can be harvested any number of times;
 | Field           | Required                                                                                         |
 | --------------- | ------------------------------------------------------------------------------------------------ |
 | Date harvested  | Yes, and it starts at today                                                                      |
-| Amount and unit | Yes. Units are weight (g, kg, oz, lb) or count (items, bunches, heads) chips, or any other typed |
+| Amount and unit | Yes. One field: the amount, then the unit. Units are weight (g, kg, oz, lb) or count (items, bunches, heads), or any other typed. The unit starts as the planting's latest harvest's, and is empty on its first |
 | Where it went   | No. Free text, with one-tap suggestions: Cafeteria, Taken home, Donated, Sold, Composted         |
 | Notes           | No                                                                                               |
 | Photos          | No, up to 10, and only for those with `upload_photo`                                             |
 
 - The date can't be in the future or before the planting's day. The amount is a number greater than 0.
 - Mistakes show next to their field and keep everything entered. Photos are sent first and the harvest is saved with them in one request, so it's saved whole or not at all. Trying again doesn't send the photos again.
-- Success goes back to the planting, which says "Harvest recorded." and lists its harvests, most recently harvested first, with their amount, where they went, notes, and photos.
-- Each harvest in the list has **Edit** and **Delete** for anyone with `edit_planting`, and for whoever recorded it while they still have `add_harvest`. Edit opens the same form filled in, with Save changes; only what changed is sent, and it says "Changes saved." Its photos are listed below the form, each deletable after a confirmation (by `edit_planting`, or whoever added it). Photos can't be added to a harvest once it's recorded.
-- Delete asks for confirmation inside the harvest's card, then removes it and its photos and says "Harvest deleted."
+- Success goes back to the planting, which says "Harvest recorded." and lists its harvests, most recently harvested first, with their amount, where they went, notes (cut to three lines, with More), and photos on one line.
+- Each harvest card has a quiet **Edit** at the end of its heading for anyone with `edit_planting`, and for whoever recorded it while they still have `add_harvest`. Cards carry no Delete. Edit opens the same form filled in, with Save changes; only what changed is sent, and it says "Changes saved." Its photos are listed below the form, each deletable in the full-size view (by `edit_planting`, or whoever added it). Photos can't be added to a harvest once it's recorded.
+- **Delete harvest** is a red text button at the very bottom of the edit screen. It asks to confirm in place, then removes the harvest and its photos, goes back to the planting, and says "Harvest deleted."
 
 **Add observation** form, opened from Add observation beside the planting's Observations (anyone with `add_observation`):
 
@@ -122,11 +125,12 @@ Fields marked `?` are optional. A planting can be harvested any number of times;
 | Photos       | No, up to 10, and only for those with `upload_photo` |
 
 - An observation needs notes, a measurement, or a photo. A blank measurement row is ignored.
-- Common metrics (height, width, leaf count, stem width, flower count, fruit count) are one-tap rows with their unit filled in. Any other metric is typed.
+- Each measurement is one line: its name, the value and unit in one field, and a remove button. Common metrics are one-tap chips ("+ Height", "+ Width", "+ Stem width", "+ Leaf count", "+ Flower count", "+ Fruit count"), each adding a row with its unit filled in. The last chip, "+ Other…", adds a row whose name is typed. A size (height, width, stem width) takes only a length unit (mm, cm, m, in, ft); a count is always in count, with nothing to choose; a typed one takes any unit from the unit sheet. A saved observation lists its measurements in that same order, then any others by name.
 - The date and time can't be in the future or before the planting's day. Values are 0 or more, a `count` is a whole number, and a metric appears once.
 - A planting can't be dated after today, but one saved before that rule might be. It can't have observations until its day comes, so the form says so as it opens, rather than refusing each date.
 - Mistakes show next to their field and keep everything entered. Photos are sent first and the observation is saved with them in one request, so it's saved whole or not at all. Trying again doesn't send the photos again.
-- Success goes back to the planting, which says "Observation added." and lists its observations, most recently observed first, with their measurements, notes, and photos.
+- Success goes back to the planting, which says "Observation added." and lists its observations, most recently observed first. Each shows its measurements as rows divided by thin lines, the name on the left and the value on the right with its unit quieter ("Height   **18** cm"). Up to three show whole; with more, the first three show with "Show all N measurements". Opened, the list grows to about six rows and then scrolls inside, with a thin line above and below to mark its edges. Then its notes cut to three lines with More, and its photos on one line.
+- Each observation card has a quiet **Edit** at the end of its heading for anyone with `edit_planting`, and for whoever recorded it while they still have `add_observation`. Edit opens the same form, filled in, and saves only what changed, saying "Changes saved."; its photos can be deleted there (in the full-size view) but not added. **Delete observation** sits at the very bottom of that screen, asks to confirm in place, then removes it with its measurements and photos, goes back to the planting, and says "Observation deleted."
 - Growth stages aren't part of the observation form. They are marked on their own (below).
 
 **Growth stages** (milestones), shown on the planting as a timeline from Planted to Crop completed:
@@ -249,7 +253,7 @@ Organization → Classes
 | Leave organization  | The owner                 | Leave greyed out, with why             |
 | Leave organization  | Left                      | Success banner                         |
 | Open link           | Signed out                | Says what signing in is for            |
-| Delete garden/bed   | Requested                 | Destructive confirmation               |
+| Delete garden/bed   | Requested                 | Destructive confirmation, at the bottom of editing |
 | Join class          | Not in the organization   | Clear error naming the organization    |
 | Join class          | Class archived            | Clear error                            |
 | Join class          | Joined                    | Success banner on the class page       |

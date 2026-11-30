@@ -14,8 +14,10 @@ import { NewPlantingScreen } from "./new-planting-screen";
 import { choosePhoto, takePhoto, type PickedPhoto } from "./photo-picker";
 import { BedPlantings } from "./bed-plantings";
 import type { PlantingDetail, PlantingPhoto } from "./types";
+import * as unitsApi from "./units-api";
 
 jest.mock("./api");
+jest.mock("./units-api");
 jest.mock("@/components/ui/toast", () => ({ showToast: jest.fn() }));
 jest.mock("@react-native-async-storage/async-storage", () =>
   jest.requireActual("@react-native-async-storage/async-storage/jest/async-storage-mock"),
@@ -28,12 +30,14 @@ jest.mock("expo-image", () => {
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
 const mockPush = jest.fn();
+const mockDismissTo = jest.fn();
 let mockCanGoBack = true;
 jest.mock("expo-router", () => ({
   useRouter: () => ({
     replace: mockReplace,
     back: mockBack,
     push: mockPush,
+    dismissTo: mockDismissTo,
     canGoBack: () => mockCanGoBack,
   }),
   useFocusEffect: jest.fn(),
@@ -49,6 +53,7 @@ const deletePlanting = jest.mocked(api.deletePlanting);
 const listPlantingPhotos = jest.mocked(api.listPlantingPhotos);
 const deletePlantingPhoto = jest.mocked(api.deletePlantingPhoto);
 const choose = jest.mocked(choosePhoto);
+jest.mocked(unitsApi.listUsedUnits).mockResolvedValue({ thisGarden: [], elsewhere: [] });
 const take = jest.mocked(takePhoto);
 
 const PHOTO: PickedPhoto = {
@@ -101,7 +106,8 @@ async function fillRequired() {
   await fireEvent.press(screen.getByRole("radio", { name: "Seed" }));
   await fireEvent.changeText(screen.getByLabelText("Date planted"), "2026-03-15");
   await fireEvent.changeText(screen.getByLabelText("Quantity"), "6");
-  await fireEvent.press(screen.getByRole("radio", { name: "plants" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Unit, not chosen" }));
+  await fireEvent.press(screen.getByRole("button", { name: "plants" }));
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
@@ -121,7 +127,7 @@ describe("NewPlantingScreen", () => {
     await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
     await fillRequired();
 
-    await fireEvent.press(button("Add planting"));
+    await fireEvent.press(button("Add planting to B3"));
 
     expect(takeFlash(bedFlashKey("b-1"))).toBe("Planting added.");
   });
@@ -132,7 +138,7 @@ describe("NewPlantingScreen", () => {
     await fillRequired();
     await fireEvent.changeText(screen.getByLabelText("Variety"), "Roma");
     await fireEvent.changeText(screen.getByLabelText("Notes"), "South end");
-    await fireEvent.press(button("Add planting"));
+    await fireEvent.press(button("Add planting to B3"));
 
     expect(createPlanting).toHaveBeenCalledWith("b-1", {
       cropName: "Tomato",
@@ -155,7 +161,7 @@ describe("NewPlantingScreen", () => {
     await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
 
     await fillRequired();
-    await fireEvent.press(button("Add planting"));
+    await fireEvent.press(button("Add planting to B3"));
 
     expect(mockReplace).toHaveBeenCalledWith("/garden-beds/b-1");
   });
@@ -163,7 +169,7 @@ describe("NewPlantingScreen", () => {
   it("explains missing fields instead of calling the server", async () => {
     await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
 
-    await fireEvent.press(button("Add planting"));
+    await fireEvent.press(button("Add planting to B3"));
 
     expect(screen.getByText("Enter the crop.")).toBeTruthy();
     expect(screen.getByText("Enter the date it was planted.")).toBeTruthy();
@@ -177,7 +183,7 @@ describe("NewPlantingScreen", () => {
     await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
 
     await fillRequired();
-    await fireEvent.press(button("Add planting"));
+    await fireEvent.press(button("Add planting to B3"));
 
     expect(await screen.findByText("You do not have permission.")).toBeTruthy();
     expect(screen.getByLabelText("Crop").props.value).toBe(" Tomato ");
@@ -191,7 +197,7 @@ describe("NewPlantingScreen", () => {
     await fillRequired();
     await fireEvent.press(button("Choose photo"));
     expect(await screen.findByLabelText("Chosen photo")).toBeTruthy();
-    await fireEvent.press(button("Add planting"));
+    await fireEvent.press(button("Add planting to B3"));
 
     expect(uploadPlantingPhoto).toHaveBeenCalledWith("p-1", PHOTO);
     expect(mockBack).toHaveBeenCalledTimes(1);
@@ -205,7 +211,7 @@ describe("NewPlantingScreen", () => {
     await fillRequired();
     await fireEvent.press(button("Choose photo"));
     await screen.findByLabelText("Chosen photo");
-    await fireEvent.press(button("Add planting"));
+    await fireEvent.press(button("Add planting to B3"));
 
     expect(mockReplace).toHaveBeenCalledWith("/plantings/p-1/edit?photoFailed=1");
     expect(mockBack).not.toHaveBeenCalled();
@@ -219,7 +225,7 @@ describe("NewPlantingScreen", () => {
     await fireEvent.press(button("Take photo"));
     await screen.findByLabelText("Chosen photo");
     await fireEvent.press(button("Remove photo"));
-    await fireEvent.press(button("Add planting"));
+    await fireEvent.press(button("Add planting to B3"));
 
     expect(uploadPlantingPhoto).not.toHaveBeenCalled();
   });
@@ -250,6 +256,41 @@ describe("EditPlantingScreen", () => {
     await screen.findByLabelText("Crop");
     await screen.findByText("No photos yet.");
   }
+
+  describe("deleting the planting", () => {
+    it("deletes it after confirming, then goes back past it to the bed with a message", async () => {
+      deletePlanting.mockResolvedValue(undefined);
+      await showScreen();
+
+      await fireEvent.press(button("Delete planting"));
+      expect(deletePlanting).not.toHaveBeenCalled();
+      await fireEvent.press(button("Yes, delete planting"));
+      await act(async () => {});
+
+      expect(deletePlanting).toHaveBeenCalledWith("p-1");
+      expect(takeFlash(bedFlashKey("b-1"))).toBe("Planting deleted.");
+      expect(mockDismissTo).toHaveBeenCalledWith("/garden-beds/b-1");
+    });
+
+    it("keeps it, with the reason, when deleting fails", async () => {
+      deletePlanting.mockRejectedValue(new ApiError(403, "You can't delete this planting."));
+      await showScreen();
+
+      await fireEvent.press(button("Delete planting"));
+      await fireEvent.press(button("Yes, delete planting"));
+
+      expect(await screen.findByText("You can't delete this planting.")).toBeTruthy();
+      expect(mockDismissTo).not.toHaveBeenCalled();
+      expect(takeFlash(bedFlashKey("b-1"))).toBeUndefined();
+    });
+
+    it("isn't offered to someone who can't edit the planting", async () => {
+      getPlanting.mockResolvedValue(planting({ capabilities: ["view", "upload_photo"] }));
+      await showScreen();
+
+      expect(screen.queryByRole("button", { name: "Delete planting" })).toBeNull();
+    });
+  });
 
   it("shows what is saved", async () => {
     await showScreen();
@@ -375,16 +416,16 @@ describe("EditPlantingScreen", () => {
     expect(await screen.findByText("Planting not found.")).toBeTruthy();
   });
 
-  it("deletes a photo only after confirming", async () => {
+  it("deletes a photo from its full-size view, only after confirming", async () => {
     listPlantingPhotos.mockResolvedValue({ items: [savedPhoto()], nextCursor: null });
     deletePlantingPhoto.mockResolvedValue(undefined);
     await render(<EditPlantingScreen plantingId="p-1" />);
-    await screen.findByLabelText("Photo 1");
+    await fireEvent.press(await screen.findByRole("button", { name: "Open Photo 1" }));
 
-    await fireEvent.press(button("Delete photo 1"));
+    await fireEvent.press(button("Delete Photo 1"));
     expect(deletePlantingPhoto).not.toHaveBeenCalled();
     listPlantingPhotos.mockResolvedValue({ items: [], nextCursor: null });
-    await fireEvent.press(button("Yes, delete photo 1"));
+    await fireEvent.press(button("Yes, delete Photo 1"));
 
     expect(deletePlantingPhoto).toHaveBeenCalledWith("ph-1");
     expect(await screen.findByText("No photos yet.")).toBeTruthy();
@@ -394,20 +435,22 @@ describe("EditPlantingScreen", () => {
     listPlantingPhotos.mockResolvedValue({ items: [savedPhoto()], nextCursor: null });
     deletePlantingPhoto.mockRejectedValue(new Error("You do not have permission."));
     await render(<EditPlantingScreen plantingId="p-1" />);
-    await screen.findByLabelText("Photo 1");
+    await fireEvent.press(await screen.findByRole("button", { name: "Open Photo 1" }));
 
-    await fireEvent.press(button("Delete photo 1"));
-    await fireEvent.press(button("Yes, delete photo 1"));
+    await fireEvent.press(button("Delete Photo 1"));
+    await fireEvent.press(button("Yes, delete Photo 1"));
 
     expect(await screen.findByText("You do not have permission.")).toBeTruthy();
-    expect(screen.getByLabelText("Photo 1")).toBeTruthy();
+    expect(button("Open Photo 1")).toBeTruthy();
   });
 
   it("says so when a photo's file can't be found", async () => {
     listPlantingPhotos.mockResolvedValue({ items: [savedPhoto({ url: null })], nextCursor: null });
     await render(<EditPlantingScreen plantingId="p-1" />);
 
-    expect(await screen.findByText("This photo isn't available right now.")).toBeTruthy();
+    expect(await screen.findByText("Not available")).toBeTruthy();
+    await fireEvent.press(button("Open Photo 1"));
+    expect(screen.getByText("This photo isn't available right now.")).toBeTruthy();
   });
 });
 
@@ -421,10 +464,10 @@ describe("NewPlantingScreen without a cell", () => {
     expect(mockReplace).toHaveBeenCalledWith("/garden-beds/b-1");
   });
 
-  it("says which cell the planting will go in", async () => {
+  it("names the cell the planting will go in on its button", async () => {
     await render(<NewPlantingScreen gardenBedId="b-1" row={2} column={3} />);
 
-    expect(screen.getByText("This planting will go in row 2, column 3.")).toBeTruthy();
+    expect(button("Add planting to B3")).toBeTruthy();
   });
 });
 
@@ -447,7 +490,7 @@ describe("BedPlantings", () => {
     });
     await showPlantings(["view"]);
 
-    await fireEvent.press(button("Open Tomato (Roma), row 2, column 3"));
+    await fireEvent.press(button("Open Tomato (Roma), B3"));
 
     expect(mockPush).toHaveBeenLastCalledWith("/plantings/p-1");
   });
@@ -456,8 +499,8 @@ describe("BedPlantings", () => {
     listPlantings.mockResolvedValue({ items: [planting()], nextCursor: null });
     await showPlantings(["view", "create_planting"]);
 
-    expect(screen.getAllByRole("button", { name: /^Add planting at row/ })).toHaveLength(5);
-    await fireEvent.press(button("Add planting at row 2, column 1"));
+    expect(screen.getAllByRole("button", { name: /^Add planting at / })).toHaveLength(5);
+    await fireEvent.press(button("Add planting at B1"));
 
     expect(mockPush).toHaveBeenLastCalledWith("/garden-beds/b-1/plantings/new?row=2&column=1");
     expect(listPlantings).toHaveBeenCalledWith("b-1", { cursor: undefined, limit: 100 });
@@ -478,11 +521,11 @@ describe("BedPlantings", () => {
     });
     await showPlantings(["view", "create_planting"]);
 
-    expect(screen.getAllByRole("button", { name: /^Add planting at row/ })).toHaveLength(6);
+    expect(screen.getAllByRole("button", { name: /^Add planting at / })).toHaveLength(6);
     await fireEvent.press(screen.getByRole("radio", { name: "List" }));
 
     expect(screen.getByText("Finished")).toBeTruthy();
-    expect(screen.getByText("Row 1, column 1")).toBeTruthy();
+    expect(screen.getByText("A1")).toBeTruthy();
   });
 
   it("remembers the list view on this device", async () => {
@@ -555,8 +598,8 @@ describe("BedPlantings while editing", () => {
     await fireEvent.press(button("Edit details"));
     expect(onEditDetails).toHaveBeenCalled();
 
-    await fireEvent.press(button("Tomato, row 1, column 1"));
-    await fireEvent.press(button("Move Tomato to row 2, column 3"));
+    await fireEvent.press(button("Tomato, A1"));
+    await fireEvent.press(button("Move Tomato to B3"));
     expect(screen.queryByRole("button", { name: "Edit details" })).toBeNull();
   });
 
@@ -568,7 +611,7 @@ describe("BedPlantings while editing", () => {
     listPlantings.mockResolvedValue({ items: [tomato, basil], nextCursor: null });
     await fireEvent.press(button("Try again"));
 
-    expect(await screen.findByRole("button", { name: "Tomato, row 1, column 1" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Tomato, A1" })).toBeTruthy();
   });
 
   it("waits for every page of plantings before any can move", async () => {
@@ -577,7 +620,7 @@ describe("BedPlantings while editing", () => {
       .mockReturnValueOnce(new Promise(() => {}));
     await arrange(undefined, false);
 
-    expect(screen.queryByRole("button", { name: "Tomato, row 1, column 1" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tomato, A1" })).toBeNull();
     expect(screen.getByText("Loading plantings…")).toBeTruthy();
   });
 
@@ -591,8 +634,8 @@ describe("BedPlantings while editing", () => {
     movePlantings.mockResolvedValue({ items: [], nextCursor: null });
     await arrange();
 
-    await fireEvent.press(button("Tomato, row 1, column 1"));
-    await fireEvent.press(button("Move Tomato to row 2, column 3"));
+    await fireEvent.press(button("Tomato, A1"));
+    await fireEvent.press(button("Move Tomato to B3"));
     expect(movePlantings).not.toHaveBeenCalled();
     await fireEvent.press(button("Save changes"));
 
@@ -611,9 +654,9 @@ describe("BedPlantings while editing", () => {
     movePlantings.mockResolvedValue({ items: [], nextCursor: null });
     await arrange();
 
-    await fireEvent.press(button("Tomato, row 1, column 1"));
-    await fireEvent.press(button("Basil, row 1, column 2"));
-    expect(button("Basil, row 1, column 1")).toBeTruthy();
+    await fireEvent.press(button("Tomato, A1"));
+    await fireEvent.press(button("Basil, A2"));
+    expect(button("Basil, A1")).toBeTruthy();
     await fireEvent.press(button("Save changes"));
 
     expect(movePlantings).toHaveBeenCalledWith(
@@ -633,17 +676,17 @@ describe("BedPlantings while editing", () => {
   it("can put a chosen planting back down by tapping it again", async () => {
     await arrange();
 
-    await fireEvent.press(button("Tomato, row 1, column 1"));
-    await fireEvent.press(button("Tomato, row 1, column 1, chosen"));
+    await fireEvent.press(button("Tomato, A1"));
+    await fireEvent.press(button("Tomato, A1, chosen"));
 
-    expect(screen.getByLabelText("Row 2, column 1, empty")).toBeTruthy();
+    expect(screen.getByLabelText("B1, empty")).toBeTruthy();
   });
 
   it("undoes every move on Cancel, without asking the server", async () => {
     await arrange();
 
-    await fireEvent.press(button("Tomato, row 1, column 1"));
-    await fireEvent.press(button("Move Tomato to row 2, column 3"));
+    await fireEvent.press(button("Tomato, A1"));
+    await fireEvent.press(button("Move Tomato to B3"));
     await fireEvent.press(button("Cancel"));
 
     expect(movePlantings).not.toHaveBeenCalled();
@@ -663,8 +706,8 @@ describe("BedPlantings while editing", () => {
     movePlantings.mockRejectedValue(new ApiError(409, "Two plantings would share a spot."));
     await arrange();
 
-    await fireEvent.press(button("Tomato, row 1, column 1"));
-    await fireEvent.press(button("Move Tomato to row 2, column 3"));
+    await fireEvent.press(button("Tomato, A1"));
+    await fireEvent.press(button("Move Tomato to B3"));
     await fireEvent.press(button("Save changes"));
 
     expect(
@@ -701,6 +744,6 @@ describe("BedPlantings while editing", () => {
     await arrange(["view"]);
 
     expect(screen.queryByText("Arrange plantings")).toBeNull();
-    expect(button("Open Tomato, row 1, column 1")).toBeTruthy();
+    expect(button("Open Tomato, A1")).toBeTruthy();
   });
 });

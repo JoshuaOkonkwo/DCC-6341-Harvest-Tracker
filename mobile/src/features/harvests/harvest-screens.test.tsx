@@ -28,6 +28,7 @@ jest.mock("expo-router", () => ({
 const getPlanting = jest.mocked(plantingsApi.getPlanting);
 const sendPhotoFile = jest.mocked(plantingsApi.sendPhotoFile);
 const createHarvest = jest.mocked(api.createHarvest);
+const listHarvests = jest.mocked(api.listHarvests);
 const choose = jest.mocked(choosePhotos);
 
 const RECORDER = ["view", "add_harvest", "upload_photo"];
@@ -71,7 +72,8 @@ async function open(detail = planting()) {
 
 async function fillRequired(amount = "3", unit = "lb") {
   await fireEvent.changeText(screen.getByLabelText("Amount"), amount);
-  await fireEvent.press(screen.getByRole("radio", { name: unit }));
+  await fireEvent.press(screen.getByRole("button", { name: /^Unit,/ }));
+  await fireEvent.press(button(unit));
 }
 
 async function save() {
@@ -84,6 +86,7 @@ beforeEach(() => {
   mockCanGoBack = true;
   takeFlash(plantingFlashKey("p-1"));
   createHarvest.mockResolvedValue({} as never);
+  listHarvests.mockResolvedValue({ items: [], nextCursor: null });
   let sent = 0;
   sendPhotoFile.mockImplementation(async () => `f${++sent}`);
 });
@@ -100,10 +103,36 @@ describe("NewHarvestScreen", () => {
   it("offers weight and count units for the yield", async () => {
     await open();
 
+    await fireEvent.press(button("Unit, not chosen"));
+
     for (const unit of ["g", "kg", "oz", "lb", "items", "bunches", "heads"]) {
-      expect(screen.getByRole("radio", { name: unit })).toBeTruthy();
+      expect(button(unit)).toBeTruthy();
     }
-    expect(screen.queryByRole("radio", { name: "seeds" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "seeds" })).toBeNull();
+  });
+
+  it("starts on the unit of the planting's latest harvest", async () => {
+    listHarvests.mockResolvedValue({
+      items: [{ yieldUnit: "bunches" }, { yieldUnit: "lb" }] as never,
+      nextCursor: null,
+    });
+    await open();
+
+    expect(listHarvests).toHaveBeenCalledWith("p-1");
+    expect(button("Unit, bunches")).toBeTruthy();
+  });
+
+  it("starts with no unit on a planting's first harvest", async () => {
+    await open();
+
+    expect(button("Unit, not chosen")).toBeTruthy();
+  });
+
+  it("still opens, with no unit, when earlier harvests can't be loaded", async () => {
+    listHarvests.mockRejectedValue(new ApiError(0, "Can't reach the server."));
+    await open();
+
+    expect(button("Unit, not chosen")).toBeTruthy();
   });
 
   it("saves the harvest, then goes back saying it was recorded", async () => {

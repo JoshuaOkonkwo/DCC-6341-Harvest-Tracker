@@ -8,6 +8,8 @@ const services = vi.hoisted(() => ({
   createObservation: vi.fn(),
   listObservations: vi.fn(),
   getObservation: vi.fn(),
+  updateObservationDetails: vi.fn(),
+  deleteObservation: vi.fn(),
 }));
 
 vi.mock("../../src/services/growthObservationService.js", () => services);
@@ -47,6 +49,8 @@ describe("authentication", () => {
     ["get", `/api/v1/plantings/${PLANTING}/observations`],
     ["post", `/api/v1/plantings/${PLANTING}/observations`],
     ["get", `/api/v1/observations/${OBSERVATION}`],
+    ["patch", `/api/v1/observations/${OBSERVATION}`],
+    ["delete", `/api/v1/observations/${OBSERVATION}`],
   ] as const)("%s %s needs a signed-in user", async (method, path) => {
     const res = await request(makeApp())[method](path).send(VALID);
 
@@ -60,6 +64,8 @@ describe("invalid ids", () => {
     ["get", "/api/v1/plantings/nope/observations", "Invalid planting id"],
     ["post", "/api/v1/plantings/nope/observations", "Invalid planting id"],
     ["get", "/api/v1/observations/nope", "Invalid observation id"],
+    ["patch", "/api/v1/observations/nope", "Invalid observation id"],
+    ["delete", "/api/v1/observations/nope", "Invalid observation id"],
   ] as const)("%s %s is a 400", async (method, path, message) => {
     const res = await request(makeApp("u1"))[method](path).send(VALID);
 
@@ -350,5 +356,109 @@ describe("POST /plantings/:plantingId/observations", () => {
 
     expect(res.status).toBe(403);
     expect(res.body).toEqual({ error: "You do not have permission." });
+  });
+});
+
+function patch(body: object) {
+  return request(makeApp("u1")).patch(`/api/v1/observations/${OBSERVATION}`).send(body);
+}
+
+describe("PATCH /observations/:observationId", () => {
+  it("changes only the fields sent, trimmed", async () => {
+    services.updateObservationDetails.mockResolvedValue({ id: OBSERVATION });
+
+    const res = await patch({ notes: " Fixed ", observedAt: OBSERVED_AT });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: OBSERVATION });
+    expect(services.updateObservationDetails).toHaveBeenCalledWith("u1", OBSERVATION, {
+      notes: "Fixed",
+      observedAt: OBSERVED_AT,
+    });
+  });
+
+  it("replaces the measurements, or removes them with an empty list", async () => {
+    services.updateObservationDetails.mockResolvedValue({});
+
+    await patch({ measurements: [{ metricName: " width ", value: "4", unit: " cm " }] });
+    await patch({ measurements: [] });
+
+    expect(services.updateObservationDetails).toHaveBeenNthCalledWith(1, "u1", OBSERVATION, {
+      measurements: [{ metricName: "width", value: "4", unit: "cm" }],
+    });
+    expect(services.updateObservationDetails).toHaveBeenNthCalledWith(2, "u1", OBSERVATION, {
+      measurements: [],
+    });
+  });
+
+  it.each([
+    ["null", null],
+    ["empty text", "  "],
+  ])("clears the notes with %s", async (_label, value) => {
+    services.updateObservationDetails.mockResolvedValue({});
+
+    const res = await patch({ notes: value });
+
+    expect(res.status).toBe(200);
+    expect(services.updateObservationDetails).toHaveBeenCalledWith("u1", OBSERVATION, {
+      notes: null,
+    });
+  });
+
+  it.each([
+    ["an empty body", {}, "Provide at least one field to change"],
+    ["a time without an offset", { observedAt: "2026-04-14T09:30:00" }, "observedAt"],
+    ["a null time", { observedAt: null }, "observedAt"],
+    ["notes over 2000 characters", { notes: "a".repeat(2001) }, "notes"],
+    ["a negative value", { measurements: [{ ...HEIGHT, value: "-1" }] }, "value"],
+    [
+      "a count with decimals",
+      { measurements: [{ ...HEIGHT, unit: "count", value: "2.5" }] },
+      "value",
+    ],
+    [
+      "the same metric twice",
+      { measurements: [HEIGHT, { ...HEIGHT, metricName: "Height" }] },
+      "Each metric",
+    ],
+    [
+      "more than 20 measurements",
+      { measurements: Array.from({ length: 21 }, (_, i) => ({ ...HEIGHT, metricName: `m${i}` })) },
+      "measurements",
+    ],
+    ["photos, which are deleted one by one", { photos: [] }, "photos"],
+    ["a new recorder", { recordedByUserId: "someone-else" }, "recordedByUserId"],
+  ])("rejects %s", async (_label, body, expected) => {
+    const res = await patch(body);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain("Invalid observation details");
+    expect(res.body.error).toContain(expected);
+    expect(services.updateObservationDetails).not.toHaveBeenCalled();
+  });
+
+  it("passes on the service's refusal", async () => {
+    services.updateObservationDetails.mockRejectedValue(
+      Object.assign(new Error("You do not have permission to change this observation."), {
+        status: 403,
+      }),
+    );
+
+    const res = await patch({ notes: "Fixed" });
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "You do not have permission to change this observation." });
+  });
+});
+
+describe("DELETE /observations/:observationId", () => {
+  it("deletes the observation and answers with no content", async () => {
+    services.deleteObservation.mockResolvedValue(undefined);
+
+    const res = await request(makeApp("u1")).delete(`/api/v1/observations/${OBSERVATION}`);
+
+    expect(res.status).toBe(204);
+    expect(res.body).toEqual({});
+    expect(services.deleteObservation).toHaveBeenCalledWith("u1", OBSERVATION);
   });
 });

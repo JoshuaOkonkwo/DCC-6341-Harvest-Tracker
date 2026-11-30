@@ -17,8 +17,8 @@ export async function getRecentUnits(): Promise<string[]> {
   }
 }
 
-// Puts a custom unit at the front of the recents. Standard units already have their own chips, so
-// they aren't remembered.
+// Puts a custom unit at the front of the recents. Standard units are always listed first in the
+// unit picker, so they aren't remembered.
 export async function rememberUnit(unit: string) {
   const trimmed = unit.trim();
   if (trimmed === "" || isStandardUnit(trimmed)) return;

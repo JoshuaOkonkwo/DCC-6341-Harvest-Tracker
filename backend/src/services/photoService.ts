@@ -11,11 +11,13 @@ import {
 import { inTransaction, type Executor } from "../repositories/executor.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
 import {
+  countPhotosOfPlanting,
   findPhotoDetails,
   insertPhoto,
   listPhotosOfPlanting,
   removePhoto,
 } from "../repositories/photoRepository.js";
+import { lockPlanting } from "../repositories/plantingRepository.js";
 import {
   findStoredFile,
   insertStoredFile,
@@ -65,6 +67,11 @@ export async function startPhotoUpload(
 }
 
 export const PHOTO_ALREADY_ADDED = "This photo has already been added.";
+
+// The most photos a planting can have of its own. Its observations' and harvests' photos don't
+// count; each of those has its own limit of 10.
+export const MAX_PLANTING_PHOTOS = 50;
+export const PLANTING_PHOTOS_FULL = `This planting already has ${MAX_PLANTING_PHOTOS} photos, the most it can have. Delete one to add another.`;
 
 type PendingFile = NonNullable<Awaited<ReturnType<typeof findStoredFile>>>;
 
@@ -134,7 +141,14 @@ export async function attachPhoto(
 
   await requireUploadedAsPromised(file);
 
+  // The planting is locked while its photos are counted, so two photos attached at once can't both
+  // take the last place. The count is only checked here: starting an upload doesn't say whether the
+  // file is for the planting or one of its observations or harvests.
   return inTransaction(async (tx) => {
+    await lockPlanting(tx, plantingId);
+    if ((await countPhotosOfPlanting(tx, plantingId)) >= MAX_PLANTING_PHOTOS) {
+      throw httpError(409, PLANTING_PHOTOS_FULL);
+    }
     const created = await insertPhoto(tx, {
       storedFileId: file.id,
       plantingId,

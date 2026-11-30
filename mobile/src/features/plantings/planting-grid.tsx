@@ -2,7 +2,7 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 
 import { Palette } from "@/constants/palette";
 
-import { plantingTitle } from "./format";
+import { cellName, plantingTitle, rowLetter } from "./format";
 import type { Planting } from "./types";
 
 // The smallest a cell gets, so it can still be tapped. ui-spec.md uses 44 px for touch targets.
@@ -12,6 +12,8 @@ export const GRID_GAP = 4;
 // components/ui/screen.tsx.
 const SCREEN_PADDING = 16;
 const SCREEN_MAX_WIDTH = 800;
+// Width of the row letters down the grid's left side.
+const ROW_LABEL_WIDTH = 14;
 
 // How wide each cell is when `columns` of them, with a gap between, share `width`. Never below
 // MIN_CELL: a grid with too many columns for that scrolls sideways instead.
@@ -20,9 +22,10 @@ export function cellSize(width: number, columns: number) {
   return Math.max(MIN_CELL, shared);
 }
 
-// The width a grid has on a screen `windowWidth` wide.
+// The width a grid's cells share on a screen `windowWidth` wide: the content width, less the row
+// letters at the side.
 function gridWidth(windowWidth: number) {
-  return Math.min(windowWidth, SCREEN_MAX_WIDTH) - SCREEN_PADDING * 2;
+  return Math.min(windowWidth, SCREEN_MAX_WIDTH) - SCREEN_PADDING * 2 - ROW_LABEL_WIDTH - GRID_GAP;
 }
 
 // How wide each cell of a bed's grid is on a screen `windowWidth` wide.
@@ -80,8 +83,10 @@ export function PlantingGrid({
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator>
       <View style={styles.grid}>
+        <ColumnLabels columns={columns} size={size} />
         {Array.from({ length: rows }, (_, rowIndex) => (
           <View key={rowIndex} style={styles.row}>
+            <RowLabel row={rowIndex + 1} size={size} />
             {Array.from({ length: columns }, (_, columnIndex) => {
               const row = rowIndex + 1;
               const column = columnIndex + 1;
@@ -94,7 +99,7 @@ export function PlantingGrid({
                   <Pressable
                     key={column}
                     accessibilityRole="button"
-                    accessibilityLabel={`Open ${title}, row ${row}, column ${column}`}
+                    accessibilityLabel={`Open ${title}, ${cellName(row, column)}`}
                     onPress={() => onOpen(placed)}
                     style={({ pressed }) => [
                       styles.cell,
@@ -115,7 +120,7 @@ export function PlantingGrid({
                   <Pressable
                     key={column}
                     accessibilityRole="button"
-                    accessibilityLabel={`Add planting at row ${row}, column ${column}`}
+                    accessibilityLabel={`Add planting at ${cellName(row, column)}`}
                     onPress={() => onAddAt(row, column)}
                     style={({ pressed }) => [
                       styles.cell,
@@ -133,7 +138,7 @@ export function PlantingGrid({
                 <View
                   key={column}
                   accessible
-                  accessibilityLabel={`Row ${row}, column ${column}, empty`}
+                  accessibilityLabel={`${cellName(row, column)}, empty`}
                   style={[styles.cell, styles.empty, styles.emptyQuiet, cell]}
                 />
               );
@@ -142,6 +147,39 @@ export function PlantingGrid({
         ))}
       </View>
     </ScrollView>
+  );
+}
+
+// The column numbers along the top of a grid, each centred over its column. Screen readers skip
+// them, since every cell's label already names its spot.
+export function ColumnLabels({ columns, size }: { columns: number; size: number }) {
+  return (
+    <View
+      style={cellStyles.row}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <View style={{ width: ROW_LABEL_WIDTH }} />
+      {Array.from({ length: columns }, (_, index) => (
+        <Text key={index} style={[cellStyles.axisLabel, { width: size }]}>
+          {index + 1}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+// A row's letter at the left of a grid, centred on the row. Hidden from screen readers, like the
+// column numbers.
+export function RowLabel({ row, size }: { row: number; size: number }) {
+  return (
+    <View
+      style={[cellStyles.rowLabel, { height: size }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text style={cellStyles.axisLabel}>{rowLetter(row)}</Text>
+    </View>
   );
 }
 
@@ -177,6 +215,16 @@ export const cellStyles = StyleSheet.create({
     fontWeight: "700",
     textAlign: "center",
   },
+  // The row letters and column numbers: small and grey-green, so they help find a spot without
+  // competing with the plantings.
+  axisLabel: {
+    color: Palette.subtleIcon,
+    fontSize: 11,
+    fontWeight: "600",
+    textAlign: "center",
+    fontVariant: ["tabular-nums"],
+  },
+  rowLabel: { width: ROW_LABEL_WIDTH, justifyContent: "center" },
 });
 
 const styles = StyleSheet.create({

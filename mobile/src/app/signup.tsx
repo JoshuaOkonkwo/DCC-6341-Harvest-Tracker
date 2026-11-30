@@ -111,7 +111,6 @@ export default function SignupScreen() {
           <TextField
             label="First name"
             size="account"
-            placeholder="Maya"
             value={firstName}
             onChangeText={(value) => {
               setFirstName(value);
@@ -128,7 +127,6 @@ export default function SignupScreen() {
             ref={lastNameInput}
             label="Last name"
             size="account"
-            placeholder="Chen"
             value={lastName}
             onChangeText={(value) => {
               setLastName(value);
@@ -145,7 +143,6 @@ export default function SignupScreen() {
             ref={emailInput}
             label="Email address"
             size="account"
-            placeholder="maya@example.com"
             value={email}
             onChangeText={(value) => {
               setEmail(value);
@@ -165,7 +162,6 @@ export default function SignupScreen() {
             ref={passwordInput}
             label="Password"
             size="account"
-            placeholder="••••••••"
             value={password}
             onChangeText={(value) => {
               setPassword(value);
@@ -185,7 +181,6 @@ export default function SignupScreen() {
             ref={confirmPasswordInput}
             label="Confirm password"
             size="account"
-            placeholder="••••••••"
             value={confirmPassword}
             onChangeText={(value) => {
               setConfirmPassword(value);

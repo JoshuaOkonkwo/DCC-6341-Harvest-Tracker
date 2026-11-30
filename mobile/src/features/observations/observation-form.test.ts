@@ -1,11 +1,87 @@
 import {
+  canChangeObservation,
   emptyObservation,
   MAX_MEASUREMENTS,
   MAX_NOTES_LENGTH,
+  observationChangesFrom,
+  observationFieldsFrom,
   validateObservation,
   type MeasurementFields,
   type ObservationFields,
 } from "./observation-form";
+import type { GrowthObservation } from "./types";
+
+describe("editing an observation", () => {
+  // 9:30:45 in the person's time zone: saved with seconds, shown to the minute.
+  const observedAt = new Date(2026, 3, 14, 9, 30, 45).toISOString();
+  const saved: GrowthObservation = {
+    id: "o-1",
+    plantingId: "p-1",
+    observedAt,
+    notes: "Healthy",
+    recordedByUserId: "u-1",
+    createdAt: observedAt,
+    updatedAt: observedAt,
+    measurements: [
+      { id: "m-a", metricName: "height", value: "18", unit: "cm" },
+      { id: "m-b", metricName: "leaf count", value: "11", unit: "count" },
+    ],
+    photos: [],
+  };
+  const unchanged = {
+    observedAt: new Date(2026, 3, 14, 9, 30).toISOString(),
+    notes: "Healthy",
+    measurements: [
+      { metricName: "leaf count", value: "11", unit: "count" },
+      { metricName: "height", value: "18", unit: "cm" },
+    ],
+  };
+
+  it("fills the form with the observation, its time to the minute", () => {
+    expect(observationFieldsFrom(saved)).toEqual({
+      observedOn: "2026-04-14",
+      observedTime: "09:30",
+      notes: "Healthy",
+      measurements: [
+        { key: "m1", metricName: "height", value: "18", unit: "cm" },
+        { key: "m2", metricName: "leaf count", value: "11", unit: "count" },
+      ],
+    });
+  });
+
+  it("sends nothing when nothing changed, ignoring seconds and the order of measurements", () => {
+    expect(observationChangesFrom(saved, unchanged)).toEqual({});
+  });
+
+  it("sends only what changed, clearing emptied notes", () => {
+    const later = new Date(2026, 3, 14, 10, 0).toISOString();
+
+    expect(observationChangesFrom(saved, { ...unchanged, observedAt: later })).toEqual({
+      observedAt: later,
+    });
+    expect(observationChangesFrom(saved, { ...unchanged, notes: undefined })).toEqual({
+      notes: null,
+    });
+  });
+
+  it("sends every measurement when any of them changed", () => {
+    const measurements = [{ metricName: "height", value: "19", unit: "cm" }];
+
+    expect(observationChangesFrom(saved, { ...unchanged, measurements })).toEqual({
+      measurements,
+    });
+  });
+
+  it("lets editors change any observation, and others only their own while they can add one", () => {
+    const mine = { recordedByUserId: "u-me" };
+    const theirs = { recordedByUserId: "u-other" };
+
+    expect(canChangeObservation(theirs, ["view", "edit_planting"], "u-me")).toBe(true);
+    expect(canChangeObservation(mine, ["view", "add_observation"], "u-me")).toBe(true);
+    expect(canChangeObservation(theirs, ["view", "add_observation"], "u-me")).toBe(false);
+    expect(canChangeObservation(mine, ["view"], "u-me")).toBe(false);
+  });
+});
 
 const NOW = new Date(2026, 3, 20, 12, 0);
 const CONTEXT = { plantedAt: "2026-03-15T12:00:00.000Z", photoCount: 0, now: NOW };

@@ -67,7 +67,7 @@ describe("classroomChangesFrom", () => {
 
 describe("labels", () => {
   it("puts the section after the name", () => {
-    expect(classTitle({ name: "Biology", sectionLabel: "Period 2" })).toBe("Biology · Period 2");
+    expect(classTitle({ name: "Biology", sectionLabel: "Period 2" })).toBe("Biology (Period 2)");
     expect(classTitle({ name: "Biology", sectionLabel: null })).toBe("Biology");
   });
 

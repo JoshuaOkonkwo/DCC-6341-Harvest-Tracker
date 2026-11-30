@@ -51,22 +51,20 @@ describe("PlantingGrid", () => {
   it("shows a planting in its cell, by crop", async () => {
     await showGrid();
 
-    expect(screen.getByRole("button", { name: "Open Tomato, row 2, column 3" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Tomato, B3" })).toBeTruthy();
     expect(screen.getByText("Tomato")).toBeTruthy();
   });
 
   it("names the variety too, for screen readers", async () => {
     await showGrid({ plantings: [planting({ variety: "Roma" })] });
 
-    expect(
-      screen.getByRole("button", { name: "Open Tomato (Roma), row 2, column 3" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Tomato (Roma), B3" })).toBeTruthy();
   });
 
   it("opens a planting when its cell is pressed", async () => {
     await showGrid();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Open Tomato, row 2, column 3" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Open Tomato, B3" }));
 
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: "p-1" }));
     expect(onAddAt).not.toHaveBeenCalled();
@@ -75,8 +73,8 @@ describe("PlantingGrid", () => {
   it("offers every empty cell for adding a planting, and adds at the one pressed", async () => {
     await showGrid();
 
-    expect(screen.getAllByRole("button", { name: /^Add planting at row/ })).toHaveLength(11);
-    await fireEvent.press(screen.getByRole("button", { name: "Add planting at row 3, column 2" }));
+    expect(screen.getAllByRole("button", { name: /^Add planting at / })).toHaveLength(11);
+    await fireEvent.press(screen.getByRole("button", { name: "Add planting at C2" }));
 
     expect(onAddAt).toHaveBeenCalledWith(3, 2);
   });
@@ -85,21 +83,21 @@ describe("PlantingGrid", () => {
     await showGrid({ canAdd: false });
 
     expect(screen.queryByRole("button", { name: /^Add planting/ })).toBeNull();
-    expect(screen.getByLabelText("Row 1, column 1, empty")).toBeTruthy();
+    expect(screen.getByLabelText("A1, empty")).toBeTruthy();
   });
 
   it("doesn't draw a planting whose cell is outside the grid", async () => {
     await showGrid({ plantings: [planting({ cropName: "Far away", gridRow: 9, gridColumn: 9 })] });
 
     expect(screen.queryByText("Far away")).toBeNull();
-    expect(screen.getAllByRole("button", { name: /^Add planting at row/ })).toHaveLength(12);
+    expect(screen.getAllByRole("button", { name: /^Add planting at / })).toHaveLength(12);
   });
 
   it("draws a filled cell differently from an empty one, not only by color", async () => {
     await showGrid();
 
-    const filled = screen.getByRole("button", { name: "Open Tomato, row 2, column 3" });
-    const empty = screen.getByRole("button", { name: "Add planting at row 1, column 1" });
+    const filled = screen.getByRole("button", { name: "Open Tomato, B3" });
+    const empty = screen.getByRole("button", { name: "Add planting at A1" });
     const styleOf = (element: { props: Record<string, unknown> }) =>
       Object.assign({}, ...[element.props.style].flat(3).filter(Boolean));
 

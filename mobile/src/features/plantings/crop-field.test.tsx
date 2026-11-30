@@ -29,12 +29,12 @@ describe("CropField", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("shows its error and counts characters against the limit", async () => {
+  it("shows its error and stops typing at the limit", async () => {
     await render(
       <CropField value="Kale" onChangeText={jest.fn()} maxLength={100} error="Enter the crop." />,
     );
 
     expect(screen.getByText("Enter the crop.")).toBeTruthy();
-    expect(screen.getByText("4/100")).toBeTruthy();
+    expect(screen.getByLabelText("Crop").props.maxLength).toBe(100);
   });
 });

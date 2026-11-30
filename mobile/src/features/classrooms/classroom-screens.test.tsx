@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import * as gardensApi from "@/features/gardens/api";
 import { takeFlash } from "@/hooks/use-flash";
@@ -96,7 +96,7 @@ describe("ClassesSection", () => {
     await render(<ClassesSection organizationId="o-1" capabilities={["view"]} />);
 
     await fireEvent.press(
-      await screen.findByRole("button", { name: "Open Biology · Period 2, you're a student" }),
+      await screen.findByRole("button", { name: "Open Biology (Period 2), you're a student" }),
     );
     expect(mockPush).toHaveBeenCalledWith("/classrooms/c-1");
     expect(screen.queryByText("All classes")).toBeNull();
@@ -459,7 +459,8 @@ describe("ClassroomSettingsScreen", () => {
     await render(<ClassroomSettingsScreen classroomId="c-1" />);
 
     await fireEvent.press(await screen.findByRole("button", { name: "Delete class" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Biology" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete class" }));
+    await act(async () => {});
 
     expect(deleteClassroom).toHaveBeenCalledWith("c-1");
     expect(mockDismissTo).toHaveBeenCalledWith("/organizations/o-1");

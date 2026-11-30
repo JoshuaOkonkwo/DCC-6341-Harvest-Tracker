@@ -4,8 +4,8 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ConfirmPanel } from "@/components/ui/confirm-panel";
-import { ErrorNote } from "@/components/ui/error-note";
+import { DeleteSection } from "@/components/ui/delete-section";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
@@ -13,7 +13,6 @@ import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
 import { Pill } from "@/components/ui/pill";
 import { BedPlantings } from "@/features/plantings/bed-plantings";
-import { useAction } from "@/hooks/use-action";
 import { bedFlashKey, useFlash } from "@/hooks/use-flash";
 import { useResource } from "@/hooks/use-resource";
 
@@ -24,7 +23,7 @@ import { NameDescriptionForm, type FormValues } from "./name-description-form";
 import type { GardenBedDetail } from "./types";
 
 // arranging: plantings can be moved and deleted. editing: the bed's details form is open.
-type Mode = "viewing" | "arranging" | "editing" | "confirming-delete";
+type Mode = "viewing" | "arranging" | "editing";
 
 // One bed: its details, edited in place, and deletable, with a way to its QR code. Edit and Delete
 // are left out when the person's capabilities don't include edit_bed. The API refuses them anyway.
@@ -32,7 +31,6 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
   const router = useRouter();
   const loadBed = useCallback(() => getGardenBed(gardenBedId), [gardenBedId]);
   const loaded = useResource(loadBed);
-  const deleting = useAction();
   const [mode, setMode] = useState<Mode>("viewing");
   // The bed as the server returned it after a save, which is newer than what was first loaded.
   const [saved, setSaved] = useState<GardenBedDetail>();
@@ -92,10 +90,9 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
   // Goes back to the garden the bed was opened from, which refreshes itself. A bed opened without
   // one underneath (a link) opens its garden instead.
   async function remove() {
-    if (await deleting.run(() => deleteGardenBed(id))) {
-      if (router.canGoBack()) router.back();
-      else router.replace(`/gardens/${gardenId}`);
-    }
+    await deleteGardenBed(id);
+    if (router.canGoBack()) router.back();
+    else router.replace(`/gardens/${gardenId}`);
   }
 
   return (
@@ -104,21 +101,32 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
       {flash.message ? <SuccessNote message={flash.message} /> : null}
 
       {mode === "editing" ? (
-        <Card>
-          <NameDescriptionForm
-            noun="bed"
-            initialName={bed.name}
-            initialDescription={bed.description ?? ""}
-            gridSize={{ rows: bed.gridRows, columns: bed.gridColumns }}
-            submitLabel="Save changes"
-            onSubmit={save}
-            onCancel={() => setMode(canMovePlantings ? "arranging" : "viewing")}
-          />
-        </Card>
+        <>
+          <Card>
+            <NameDescriptionForm
+              noun="bed"
+              initialName={bed.name}
+              initialDescription={bed.description ?? ""}
+              gridSize={{ rows: bed.gridRows, columns: bed.gridColumns }}
+              submitLabel="Save changes"
+              onSubmit={save}
+              onCancel={() => setMode(canMovePlantings ? "arranging" : "viewing")}
+            />
+          </Card>
+          {canEdit ? (
+            <DeleteSection
+              label="Delete bed"
+              question={`Delete ${bed.name}? This also deletes everything recorded in it, and it can't be undone.`}
+              onDelete={remove}
+            />
+          ) : null}
+        </>
       ) : (
         <Card>
           <Text style={styles.title}>{bed.name}</Text>
-          {bed.description ? <Text style={styles.description}>{bed.description}</Text> : null}
+          {bed.description ? (
+            <ExpandableText text={bed.description} style={styles.description} />
+          ) : null}
           <View style={styles.pills}>
             <Pill label={`${bed.gridRows} × ${bed.gridColumns} grid`} />
           </View>
@@ -147,32 +155,7 @@ export function GardenBedScreen({ gardenBedId }: { gardenBedId: string }) {
               setMode(canMovePlantings ? "arranging" : "editing");
             }}
           />
-          {canEdit ? (
-            <Button
-              label="Delete bed"
-              variant="destructive"
-              onPress={() => {
-                deleting.clearError();
-                setMode("confirming-delete");
-              }}
-            />
-          ) : null}
         </View>
-      ) : null}
-
-      {mode === "confirming-delete" ? (
-        <Card>
-          <ConfirmPanel
-            question={`Delete ${bed.name}? This also deletes everything recorded in it, and it can't be undone.`}
-            confirmLabel="Yes, delete"
-            confirmAccessibilityLabel={`Yes, delete ${bed.name}`}
-            cancelAccessibilityLabel={`Cancel deleting ${bed.name}`}
-            busy={deleting.busy}
-            onConfirm={remove}
-            onCancel={() => setMode("viewing")}
-          />
-          {deleting.error ? <ErrorNote message={deleting.error} /> : null}
-        </Card>
       ) : null}
 
       {mode === "viewing" || mode === "arranging" ? (

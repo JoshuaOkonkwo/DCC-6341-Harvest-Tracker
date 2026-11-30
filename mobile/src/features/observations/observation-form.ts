@@ -1,6 +1,9 @@
 import { fromDateAndTimeText, toDateText, toTimeText } from "@/lib/date-text";
 import { formatPlantedOn } from "@/features/plantings/format";
 import { plantedOnFrom } from "@/features/plantings/planting-form";
+import type { UnitGroup } from "@/features/plantings/units";
+
+import type { GrowthObservation } from "./types";
 
 // The API's limits (see "Growth observations" in docs/api.md).
 export const MAX_NOTES_LENGTH = 2000;
@@ -13,15 +16,36 @@ export const MAX_UNIT_LENGTH = 50;
 // A count must be a whole number; other units can have decimals.
 const COUNT_UNIT = "count";
 
-// Common measurements, offered as one-tap rows. Anything else is typed into a blank row. Metric
+// Common measurements, offered as one-tap rows. Anything else is typed into a row from "Other…". Metric
 // names and units are plain text (see docs/data-model.md, Units), so these are only suggestions.
-export const SUGGESTED_METRICS: { metricName: string; unit: string }[] = [
-  { metricName: "height", unit: "cm" },
-  { metricName: "width", unit: "cm" },
-  { metricName: "leaf count", unit: COUNT_UNIT },
-  { metricName: "stem width", unit: "mm" },
-  { metricName: "flower count", unit: COUNT_UNIT },
-  { metricName: "fruit count", unit: COUNT_UNIT },
+// A size is measured in a length unit; a count always in "count". The order is the order the
+// backend lists measurements in (growthObservationRepository.ts), so keep the two in step.
+export type SuggestedMetric = { metricName: string; unit: string; kind: "size" | "count" };
+
+export const SUGGESTED_METRICS: SuggestedMetric[] = [
+  { metricName: "height", unit: "cm", kind: "size" },
+  { metricName: "width", unit: "cm", kind: "size" },
+  { metricName: "stem width", unit: "mm", kind: "size" },
+  { metricName: "leaf count", unit: COUNT_UNIT, kind: "count" },
+  { metricName: "flower count", unit: COUNT_UNIT, kind: "count" },
+  { metricName: "fruit count", unit: COUNT_UNIT, kind: "count" },
+];
+
+// The suggestion a metric name is, if any, ignoring case and surrounding spaces.
+export function suggestionFor(metricName: string) {
+  return SUGGESTED_METRICS.find((s) => sameMetric(s.metricName, metricName));
+}
+
+// The standard units for a measurement, listed first in the unit picker. Anything else is typed
+// there.
+export const LENGTH_UNIT_GROUP: UnitGroup = {
+  label: "Length",
+  units: ["mm", "cm", "m", "in", "ft"],
+};
+
+export const OBSERVATION_UNIT_GROUPS: UnitGroup[] = [
+  LENGTH_UNIT_GROUP,
+  { label: "Count", units: [COUNT_UNIT] },
 ];
 
 // One measurement row as typed. key tells rows apart while they are added and removed.
@@ -184,4 +208,66 @@ export function validateObservation(
       })),
     },
   };
+}
+
+// What to send to change an observation (see "Growth observations" in docs/api.md): only what
+// differs. null clears the notes; measurements replaces them all.
+export type ObservationChanges = {
+  observedAt?: string;
+  notes?: string | null;
+  measurements?: MeasurementValues[];
+};
+
+// The form filled in with an observation as it is now, for editing it. Its time is shown to the
+// minute, in the person's time zone, as when it was recorded.
+export function observationFieldsFrom(observation: GrowthObservation): ObservationFields {
+  const observedAt = new Date(observation.observedAt);
+  return {
+    observedOn: toDateText(observedAt),
+    observedTime: toTimeText(observedAt),
+    notes: observation.notes ?? "",
+    measurements: observation.measurements.map((m, index) => ({
+      key: `m${index + 1}`,
+      metricName: m.metricName,
+      value: m.value,
+      unit: m.unit,
+    })),
+  };
+}
+
+function measurementKey(m: MeasurementValues) {
+  return JSON.stringify([m.metricName.trim().toLocaleLowerCase(), m.value, m.unit]);
+}
+
+// What to send to change an observation into what the form now holds. The time counts as changed
+// only if its minute did, since the form shows no seconds. The measurements are sent whole when any
+// differs, ignoring their order. Empty means nothing changed.
+export function observationChangesFrom(current: GrowthObservation, next: ObservationValues) {
+  const changes: ObservationChanges = {};
+  const was = new Date(current.observedAt);
+  const now = new Date(next.observedAt);
+  if (toDateText(was) !== toDateText(now) || toTimeText(was) !== toTimeText(now)) {
+    changes.observedAt = next.observedAt;
+  }
+  if (next.notes !== (current.notes ?? undefined)) changes.notes = next.notes ?? null;
+  const before = JSON.stringify(current.measurements.map(measurementKey).sort());
+  const after = JSON.stringify(next.measurements.map(measurementKey).sort());
+  if (before !== after) changes.measurements = next.measurements;
+  return changes;
+}
+
+// Whether the person may change or delete this observation, by the API's rule: anyone with
+// edit_planting, or whoever recorded it while they can still add observations. The API refuses
+// everyone else anyway.
+export function canChangeObservation(
+  observation: Pick<GrowthObservation, "recordedByUserId">,
+  capabilities: string[],
+  userId: string | undefined,
+) {
+  if (capabilities.includes("edit_planting")) return true;
+  return (
+    userId !== undefined &&
+    observation.recordedByUserId === userId &&
+    capabilities.includes("add_observation")
+  );
 }

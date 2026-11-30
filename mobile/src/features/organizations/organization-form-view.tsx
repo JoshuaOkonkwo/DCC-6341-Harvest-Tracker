@@ -101,7 +101,6 @@ export function OrganizationForm({
       <FormSection title="Details" description="How the organization appears to its members.">
         <TextField
           label="Name"
-          placeholder="e.g. Maple Street Garden Club"
           maxLength={MAX_NAME_LENGTH}
           value={fields.name}
           onChangeText={(value) => set("name", value)}
@@ -113,7 +112,7 @@ export function OrganizationForm({
           label="Description"
           optional
           multiline
-          placeholder="What the organization grows, and who it's for"
+          helper="What the organization grows, and who it's for."
           maxLength={MAX_DESCRIPTION_LENGTH}
           value={fields.description}
           onChangeText={(value) => set("description", value)}

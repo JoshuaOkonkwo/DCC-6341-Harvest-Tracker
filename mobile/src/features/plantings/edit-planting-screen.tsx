@@ -2,15 +2,18 @@ import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 
 import { Card } from "@/components/ui/card";
+import { DeleteSection } from "@/components/ui/delete-section";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
 import { SectionHeader } from "@/components/ui/section-header";
 import { showToast } from "@/components/ui/toast";
+import { bedFlashKey, leaveFlash } from "@/hooks/use-flash";
 import { useResource } from "@/hooks/use-resource";
 
-import { getPlanting, updatePlanting, uploadPlantingPhoto } from "./api";
+import { deletePlanting, getPlanting, updatePlanting, uploadPlantingPhoto } from "./api";
+import { plantingTitle } from "./format";
 import type { PickedPhoto } from "./photo-picker";
 import { PlantingFormView } from "./planting-form-view";
 import { plantedOnFrom, plantingChangesFrom, type PlantingValues } from "./planting-form";
@@ -19,7 +22,7 @@ import type { PlantingDetail } from "./types";
 
 type EditPlantingScreenProps = { plantingId: string; photoFailed?: boolean };
 
-// One planting's details and its photos. Only what changed is sent. Saving goes back to the planting
+// One planting's details and its photos, and, at the bottom, deleting it. Only what changed is sent. Saving goes back to the planting
 // and says the changes are saved in a toast, seen however far down it is scrolled; a failure stays
 // here, with the reason.
 export function EditPlantingScreen({ plantingId, photoFailed }: EditPlantingScreenProps) {
@@ -98,6 +101,20 @@ export function EditPlantingScreen({ plantingId, photoFailed }: EditPlantingScre
 
       <SectionHeader title="Photos" />
       <PlantingPhotos plantingId={plantingId} />
+
+      {planting.capabilities.includes("edit_planting") ? (
+        <DeleteSection
+          label="Delete planting"
+          question={`Delete ${plantingTitle(planting)}? This also deletes its harvests, observations, and photos, and it can't be undone.`}
+          onDelete={async () => {
+            await deletePlanting(plantingId);
+            leaveFlash(bedFlashKey(planting.gardenBedId), "Planting deleted.");
+            // Past the planting's own page, which is gone now, to its bed; opened without the bed
+            // underneath (a link), the bed opens instead.
+            router.dismissTo(`/garden-beds/${planting.gardenBedId}`);
+          }}
+        />
+      ) : null}
     </Screen>
   );
 }

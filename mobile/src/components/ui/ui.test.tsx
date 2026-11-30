@@ -465,22 +465,37 @@ describe("LinkRow", () => {
 });
 
 describe("TextField: character limit", () => {
-  it("counts the characters against the limit and stops typing at it", async () => {
+  it("counts a multiline field's characters against the limit and stops typing at it", async () => {
+    await render(
+      <TextField label="Notes" multiline maxLength={500} value="Sunny" onChangeText={jest.fn()} />,
+    );
+
+    expect(screen.getByText("5/500")).toBeTruthy();
+    expect(screen.getByLabelText("Notes").props.maxLength).toBe(500);
+  });
+
+  it("stops a single-line field at its limit without showing a count", async () => {
     await render(
       <TextField label="Name" maxLength={75} value="Garden Club" onChangeText={jest.fn()} />,
     );
 
-    expect(screen.getByText("11/75")).toBeTruthy();
+    expect(screen.queryByText("11/75")).toBeNull();
     expect(screen.getByLabelText("Name").props.maxLength).toBe(75);
   });
 
   it("marks a value that's already over the limit, without cutting it short", async () => {
     await render(
-      <TextField label="Name" maxLength={75} value={"a".repeat(90)} onChangeText={jest.fn()} />,
+      <TextField
+        label="Notes"
+        multiline
+        maxLength={75}
+        value={"a".repeat(90)}
+        onChangeText={jest.fn()}
+      />,
     );
 
     expect(StyleSheet.flatten(screen.getByText("90/75").props.style).color).toBe(Palette.errorText);
-    expect(screen.getByLabelText("Name").props.maxLength).toBeUndefined();
+    expect(screen.getByLabelText("Notes").props.maxLength).toBeUndefined();
   });
 
   it("has no count without a limit", async () => {

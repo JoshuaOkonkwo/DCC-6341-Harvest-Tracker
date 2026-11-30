@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmPanel } from "@/components/ui/confirm-panel";
+import { DeleteSection } from "@/components/ui/delete-section";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
@@ -44,7 +45,7 @@ export function ClassroomSettingsScreen({ classroomId }: { classroomId: string }
 
 function Settings({ classroom }: { classroom: Classroom }) {
   const router = useRouter();
-  const [confirming, setConfirming] = useState<"archive" | "delete">();
+  const [confirming, setConfirming] = useState<"archive">();
   const acting = useAction();
   const archived = classroom.status === "archived";
 
@@ -72,14 +73,12 @@ function Settings({ classroom }: { classroom: Classroom }) {
     }
   }
 
+  // Deleting shows its own error, if it fails.
   async function remove() {
-    if (await acting.run(() => deleteClassroom(classroom.id))) {
-      leaveFlash(organizationFlashKey(classroom.organizationId), `Deleted ${classroom.name}.`);
-      // Back past this class's own pages, which no longer exist.
-      router.dismissTo(`/organizations/${classroom.organizationId}`);
-    } else {
-      setConfirming(undefined);
-    }
+    await deleteClassroom(classroom.id);
+    leaveFlash(organizationFlashKey(classroom.organizationId), `Deleted ${classroom.name}.`);
+    // Back past this class's own pages, which no longer exist.
+    router.dismissTo(`/organizations/${classroom.organizationId}`);
   }
 
   return (
@@ -127,26 +126,11 @@ function Settings({ classroom }: { classroom: Classroom }) {
         )}
 
         {classroom.actions.includes("delete") ? (
-          confirming === "delete" ? (
-            <ConfirmPanel
-              question={`Delete ${classroom.name}? The class, its list of members and gardens, and its activities are removed for good. Garden records stay.`}
-              confirmLabel="Yes, delete"
-              confirmAccessibilityLabel={`Yes, delete ${classroom.name}`}
-              cancelAccessibilityLabel={`Cancel deleting ${classroom.name}`}
-              busy={acting.busy}
-              onConfirm={remove}
-              onCancel={() => setConfirming(undefined)}
-            />
-          ) : (
-            <Button
-              label="Delete class"
-              variant="destructive"
-              onPress={() => {
-                acting.clearError();
-                setConfirming("delete");
-              }}
-            />
-          )
+          <DeleteSection
+            label="Delete class"
+            question={`Delete ${classroom.name}? The class, its list of members and gardens, and its activities are removed for good. Garden records stay.`}
+            onDelete={remove}
+          />
         ) : null}
       </View>
     </Screen>

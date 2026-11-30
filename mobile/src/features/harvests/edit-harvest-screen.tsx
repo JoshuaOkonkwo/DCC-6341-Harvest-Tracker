@@ -1,12 +1,9 @@
-import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { StyleSheet, Text } from "react-native";
 
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ConfirmPanel } from "@/components/ui/confirm-panel";
-import { ErrorNote } from "@/components/ui/error-note";
+import { DeleteSection } from "@/components/ui/delete-section";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Screen } from "@/components/ui/screen";
@@ -14,12 +11,13 @@ import { SectionHeader } from "@/components/ui/section-header";
 import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
 import { useAuth } from "@/contexts/AuthContext";
-import { useAction } from "@/hooks/use-action";
+import { leaveFlash, plantingFlashKey } from "@/hooks/use-flash";
 import { useResource } from "@/hooks/use-resource";
 import { deletePlantingPhoto, getPlanting } from "@/features/plantings/api";
 import { plantingTitle } from "@/features/plantings/format";
+import { PhotoGrid } from "@/features/photos/photo-grid";
 
-import { getHarvest, updateHarvest } from "./api";
+import { deleteHarvest, getHarvest, updateHarvest } from "./api";
 import {
   canChangeHarvest,
   harvestChangesFrom,
@@ -29,7 +27,9 @@ import {
 import { HarvestFormView } from "./harvest-form-view";
 import type { Harvest } from "./types";
 
-// One harvest's details, edited in place, and its photos, each removable. Only what changed is sent.
+// One harvest's details, edited in place, and its photos, which open full size, where each can be
+// deleted by those allowed. Only what changed is sent. The harvest itself is deleted from the
+// bottom of the screen, after a confirmation, which goes back to the planting.
 // New photos can't be added to a harvest that's already recorded. Changing it takes edit_planting,
 // or having recorded it while still able to record harvests; the planting says which the person has,
 // and the API refuses everyone else anyway.
@@ -47,8 +47,6 @@ export function EditHarvestScreen({ harvestId }: { harvestId: string }) {
   const [justSaved, setJustSaved] = useState(false);
   // Bumped after a save, so the form shows what the server now holds.
   const [formVersion, setFormVersion] = useState(0);
-  const removing = useAction();
-  const [confirmingPhoto, setConfirmingPhoto] = useState<string>();
 
   if (loaded.error && !loaded.data) {
     return (
@@ -91,11 +89,10 @@ export function EditHarvestScreen({ harvestId }: { harvestId: string }) {
     setFormVersion((version) => version + 1);
   }
 
+  // The full-size view shows why, if deleting fails.
   async function removePhoto(photoId: string) {
-    if (await removing.run(() => deletePlantingPhoto(photoId))) {
-      setConfirmingPhoto(undefined);
-      setSaved({ ...harvest, photos: harvest.photos.filter((photo) => photo.id !== photoId) });
-    }
+    await deletePlantingPhoto(photoId);
+    setSaved({ ...harvest, photos: harvest.photos.filter((photo) => photo.id !== photoId) });
   }
 
   // The same rule as a planting's photos: edit_planting, or having added it.
@@ -123,45 +120,21 @@ export function EditHarvestScreen({ harvestId }: { harvestId: string }) {
       </Card>
 
       {harvest.photos.length > 0 ? <SectionHeader title="Photos" /> : null}
-      {harvest.photos.map((photo, index) => (
-        <Card key={photo.id}>
-          {photo.url ? (
-            <Image
-              source={{ uri: photo.url }}
-              style={styles.image}
-              contentFit="cover"
-              accessibilityLabel={photo.caption ?? `Harvest photo ${index + 1}`}
-            />
-          ) : (
-            <Text style={styles.note}>This photo isn&apos;t available right now.</Text>
-          )}
-          {photo.caption ? <Text style={styles.note}>{photo.caption}</Text> : null}
-          {!canDeletePhoto(photo) ? null : confirmingPhoto === photo.id ? (
-            <>
-              <ConfirmPanel
-                question="Delete this photo? This can't be undone."
-                confirmLabel="Yes, delete"
-                confirmAccessibilityLabel={`Yes, delete photo ${index + 1}`}
-                cancelAccessibilityLabel={`Cancel deleting photo ${index + 1}`}
-                busy={removing.busy}
-                onConfirm={() => removePhoto(photo.id)}
-                onCancel={() => setConfirmingPhoto(undefined)}
-              />
-              {removing.error ? <ErrorNote message={removing.error} /> : null}
-            </>
-          ) : (
-            <Button
-              label="Delete photo"
-              accessibilityLabel={`Delete photo ${index + 1}`}
-              variant="destructive"
-              onPress={() => {
-                removing.clearError();
-                setConfirmingPhoto(photo.id);
-              }}
-            />
-          )}
-        </Card>
-      ))}
+      <PhotoGrid
+        photos={harvest.photos}
+        label={(index) => `Harvest photo ${index + 1}`}
+        deleting={{ canDelete: canDeletePhoto, onDelete: (photo) => removePhoto(photo.id) }}
+      />
+
+      <DeleteSection
+        label="Delete harvest"
+        question="Delete this harvest? This also deletes its photos, and it can't be undone."
+        onDelete={async () => {
+          await deleteHarvest(harvestId);
+          leaveFlash(plantingFlashKey(planting.id), "Harvest deleted.");
+          leave();
+        }}
+      />
     </Screen>
   );
 }
@@ -169,5 +142,4 @@ export function EditHarvestScreen({ harvestId }: { harvestId: string }) {
 const styles = StyleSheet.create({
   title: { color: Palette.forest, fontSize: 18, fontWeight: "500" },
   note: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
-  image: { width: "100%", aspectRatio: 4 / 3, borderRadius: 14 },
 });

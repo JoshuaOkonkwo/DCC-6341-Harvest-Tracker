@@ -1,11 +1,11 @@
 import { useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ConfirmPanel } from "@/components/ui/confirm-panel";
 import { ErrorNote } from "@/components/ui/error-note";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { Fact, FactList } from "@/components/ui/fact-list";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
@@ -15,39 +15,33 @@ import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAction } from "@/hooks/use-action";
-import { bedFlashKey, leaveFlash, plantingFlashKey, useFlash } from "@/hooks/use-flash";
+import { plantingFlashKey, useFlash } from "@/hooks/use-flash";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
 import { canChangeHarvest } from "@/features/harvests/harvest-form";
 import { PlantingHarvests } from "@/features/harvests/planting-harvests";
 import { GrowthStages } from "@/features/milestones/growth-stages";
+import { canChangeObservation } from "@/features/observations/observation-form";
 import { PlantingObservations } from "@/features/observations/planting-observations";
 import { isNotFound, NotFoundScreen } from "@/features/gardens/access-notes";
 
-import { AddPhoto } from "./add-photo";
-import { deletePlanting, getPlanting, updatePlanting } from "./api";
+import { getPlanting, updatePlanting } from "./api";
 import { cropCategoryLabel, plantingMethodLabel } from "./crop-types";
-import { formatPlantedOn, plantingTitle, quantityLabel } from "./format";
+import { cellName, formatPlantedOn, plantingTitle, quantityLabel } from "./format";
 import { PlantingPhotos } from "./planting-photos";
 
 // One planting, for everyone who can see it: what was planted, when and how much, its notes, its
-// growth stages, harvests, its observations, and its photos. Editing and deleting it take
-// edit_planting, recording a harvest takes add_harvest (and changing one, edit_planting or having
-// recorded it), marking a growth stage takes add_milestone, adding an observation takes
-// add_observation, and adding a photo takes upload_photo; each is left out for people without it.
-// The API refuses them anyway.
+// growth stages, harvests, its observations, and its photos. Editing it takes edit_planting (it is
+// deleted from its edit screen), recording a harvest takes add_harvest (and changing one,
+// edit_planting or having recorded it), marking a growth stage takes add_milestone, adding an
+// observation takes add_observation, and adding a photo takes upload_photo; each is left out for
+// people without it. The API refuses them anyway.
 export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const router = useRouter();
   const { session } = useAuth();
   const load = useCallback(() => getPlanting(plantingId), [plantingId]);
   const planting = useResource(load);
-  const deleting = useAction();
   const finishing = useAction();
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  // Bumped after a photo is added, so the list shows it.
-  const [photosVersion, setPhotosVersion] = useState(0);
-  // Bumped after a harvest is deleted here, so the growth stages show what it changed.
-  const [harvestsVersion, setHarvestsVersion] = useState(0);
   const flash = useFlash(plantingFlashKey(plantingId));
   useRefreshOnFocus(planting.reload);
 
@@ -76,19 +70,13 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
   const canAddHarvests = shown.capabilities.includes("add_harvest");
   const canMarkStages = shown.capabilities.includes("add_milestone");
   const userId = session?.user.id;
-
-  // Back to the bed, which says the planting is gone. A planting opened without its bed underneath
-  // (a link) opens the bed instead.
-  async function remove() {
-    if (await deleting.run(() => deletePlanting(plantingId))) {
-      leaveFlash(bedFlashKey(shown.gardenBedId), "Planting deleted.");
-      if (router.canGoBack()) router.back();
-      else router.replace(`/garden-beds/${shown.gardenBedId}`);
-    }
-  }
+  // The same rule for every photo here, the planting's own and its observations' and harvests':
+  // edit_planting, or having added it. The API refuses everyone else anyway.
+  const canDeletePhoto = (photo: { uploadedByUserId: string }) =>
+    canEdit || (userId !== undefined && photo.uploadedByUserId === userId);
 
   return (
-    <Screen refresh={confirmingDelete ? undefined : [planting]}>
+    <Screen refresh={[planting]}>
       {/* A refresh that failed. What's shown is from before it. */}
       {planting.error ? (
         <LoadFailed message={planting.error.message} onRetry={planting.reload} />
@@ -104,13 +92,13 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
           <Fact label="Crop type" value={cropCategoryLabel(shown.cropCategory)} />
           <Fact label="Started from" value={plantingMethodLabel(shown.plantingMethod)} />
           <Fact label="Quantity" value={quantityLabel(shown)} />
-          <Fact label="Spot" value={`Row ${shown.gridRow}, column ${shown.gridColumn}`} />
+          <Fact label="Spot" value={cellName(shown.gridRow, shown.gridColumn)} />
           <Fact label="Status" value={shown.status === "completed" ? "Finished" : "Growing"} />
         </FactList>
-        {shown.notes ? <Text style={styles.notes}>{shown.notes}</Text> : null}
+        {shown.notes ? <ExpandableText text={shown.notes} style={styles.notes} /> : null}
       </Card>
 
-      {canEdit && !confirmingDelete ? (
+      {canEdit ? (
         <View style={styles.actions}>
           {shown.status === "completed" ? (
             <Button
@@ -143,37 +131,14 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
             variant="secondary"
             onPress={() => router.push(`/plantings/${plantingId}/edit`)}
           />
-          <Button
-            label="Delete planting"
-            variant="destructive"
-            onPress={() => {
-              deleting.clearError();
-              setConfirmingDelete(true);
-            }}
-          />
         </View>
-      ) : null}
-
-      {confirmingDelete ? (
-        <Card>
-          <ConfirmPanel
-            question={`Delete ${plantingTitle(shown)}? This also deletes its harvests, observations, and photos, and it can't be undone.`}
-            confirmLabel="Yes, delete"
-            confirmAccessibilityLabel={`Yes, delete ${shown.cropName}`}
-            cancelAccessibilityLabel={`Cancel deleting ${shown.cropName}`}
-            busy={deleting.busy}
-            onConfirm={remove}
-            onCancel={() => setConfirmingDelete(false)}
-          />
-          {deleting.error ? <ErrorNote message={deleting.error} /> : null}
-        </Card>
       ) : null}
 
       <SectionHeader title="Growth stages" />
       {/* Its stages follow the planting's date, type, and status, and its harvests, so they reload
           when those change. */}
       <GrowthStages
-        key={`${shown.plantedAt}-${shown.cropCategory}-${shown.plantingMethod}-${shown.status}-${harvestsVersion}`}
+        key={`${shown.plantedAt}-${shown.cropCategory}-${shown.plantingMethod}-${shown.status}`}
         plantingId={plantingId}
         canMark={canMarkStages}
       />
@@ -194,7 +159,7 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
         plantingId={plantingId}
         canChange={(harvest) => canChangeHarvest(harvest, shown.capabilities, userId)}
         onEdit={(harvest) => router.push(`/harvests/${harvest.id}/edit`)}
-        onDeleted={() => setHarvestsVersion((version) => version + 1)}
+        canDeletePhoto={canDeletePhoto}
       />
 
       <SectionHeader
@@ -209,25 +174,22 @@ export function PlantingScreen({ plantingId }: { plantingId: string }) {
             : undefined
         }
       />
-      <PlantingObservations plantingId={plantingId} />
+      <PlantingObservations
+        plantingId={plantingId}
+        canDeletePhoto={canDeletePhoto}
+        canChange={(observation) => canChangeObservation(observation, shown.capabilities, userId)}
+        onEdit={(observation) => router.push(`/observations/${observation.id}/edit`)}
+      />
 
       <SectionHeader title="Photos" />
-      {canAddPhotos ? (
-        <AddPhoto plantingId={plantingId} onAdded={() => setPhotosVersion((v) => v + 1)} />
-      ) : null}
-      <PlantingPhotos
-        key={photosVersion}
-        plantingId={plantingId}
-        canDelete={(photo) =>
-          canEdit || (userId !== undefined && photo.uploadedByUserId === userId)
-        }
-      />
+      <PlantingPhotos plantingId={plantingId} canAdd={canAddPhotos} canDelete={canDeletePhoto} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   title: { color: Palette.forest, fontSize: 22, fontWeight: "500" },
-  notes: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
+  // The planting's own words, so main text, as on its observations and harvests.
+  notes: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
   actions: { gap: 8 },
 });

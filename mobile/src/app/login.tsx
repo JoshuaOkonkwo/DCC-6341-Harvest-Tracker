@@ -84,7 +84,6 @@ export default function LoginPage() {
           <TextField
             label="Email address"
             size="account"
-            placeholder="maya@example.com"
             value={email}
             onChangeText={(value) => {
               setEmail(value);
@@ -106,7 +105,6 @@ export default function LoginPage() {
             ref={passwordInput}
             label="Password"
             size="account"
-            placeholder="••••••••"
             value={password}
             onChangeText={(value) => {
               setPassword(value);

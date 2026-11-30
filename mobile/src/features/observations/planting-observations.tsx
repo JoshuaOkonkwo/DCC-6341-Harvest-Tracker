@@ -1,24 +1,49 @@
-import { Image } from "expo-image";
 import { useCallback } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ErrorNote } from "@/components/ui/error-note";
+import { EditLink } from "@/components/ui/edit-link";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Palette } from "@/constants/palette";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
+import { PhotoRow } from "@/features/photos/photo-row";
+
+import { deletePlantingPhoto } from "@/features/plantings/api";
 
 import { listObservations } from "./api";
-import { formatObservedAt, measurementLabel } from "./format";
+import { formatObservedAt } from "./format";
+import { MeasurementList } from "./measurement-list";
+import type { GrowthObservation, ObservationPhoto } from "./types";
 
-// A planting's observations, most recently observed first, each with its measurements, notes, and
-// photos. Photo links expire, and a new observation is added on another screen, so the list reloads
-// whenever the screen comes back into focus.
-export function PlantingObservations({ plantingId }: { plantingId: string }) {
+// A planting's observations, most recently observed first, each with its measurements as label
+// and value rows divided by thin lines, its notes cut to three lines, and its photos on one
+// line that open them full size. Those allowed get Edit, whose screen also deletes it.
+// Photo links expire, and a new observation is added on another
+// screen, so the list reloads whenever the screen comes back into focus.
+type PlantingObservationsProps = {
+  plantingId: string;
+  // Whether the person may delete this photo: anyone with edit_planting, or whoever added it. The API
+  // refuses everyone else anyway. Without it, no photo can be deleted here.
+  canDeletePhoto?: (photo: ObservationPhoto) => boolean;
+  // Whether the person may change or delete this observation (canChangeObservation). The API
+  // refuses everyone else anyway. Without it, no observation offers Edit.
+  canChange?: (observation: GrowthObservation) => boolean;
+  // Opens the observation to edit it, where it can also be deleted.
+  onEdit?: (observation: GrowthObservation) => void;
+};
+
+export function PlantingObservations({
+  plantingId,
+  canDeletePhoto = () => false,
+  canChange = () => false,
+  onEdit,
+}: PlantingObservationsProps) {
   const loadPage = useCallback(
     (cursor?: string) => listObservations(plantingId, { cursor }),
     [plantingId],
@@ -42,38 +67,33 @@ export function PlantingObservations({ plantingId }: { plantingId: string }) {
       ) : null}
       {observations.items.map((observation) => (
         <Card key={observation.id}>
-          <Text accessibilityRole="header" style={styles.when}>
-            {formatObservedAt(observation.observedAt)}
-          </Text>
-          {observation.measurements.length > 0 ? (
-            <View style={styles.measurements}>
-              {observation.measurements.map((measurement) => (
-                <Text key={measurement.id} style={styles.measurement}>
-                  {measurementLabel(measurement)}
-                </Text>
-              ))}
-            </View>
+          <View style={styles.heading}>
+            <Text accessibilityRole="header" style={styles.when}>
+              {formatObservedAt(observation.observedAt)}
+            </Text>
+            {canChange(observation) ? (
+              <EditLink
+                accessibilityLabel={`Edit the observation from ${formatObservedAt(observation.observedAt)}`}
+                onPress={() => onEdit?.(observation)}
+              />
+            ) : null}
+          </View>
+          <MeasurementList measurements={observation.measurements} />
+          {observation.notes ? (
+            <ExpandableText text={observation.notes} style={styles.notes} />
           ) : null}
-          {observation.notes ? <Text style={styles.notes}>{observation.notes}</Text> : null}
-          {observation.photos.length > 0 ? (
-            <View style={styles.photos}>
-              {observation.photos.map((photo, index) =>
-                photo.url ? (
-                  <Image
-                    key={photo.id}
-                    source={{ uri: photo.url }}
-                    style={styles.photo}
-                    contentFit="cover"
-                    accessibilityLabel={photo.caption ?? `Observation photo ${index + 1}`}
-                  />
-                ) : (
-                  <View key={photo.id} style={[styles.photo, styles.missing]}>
-                    <Text style={styles.missingText}>Not available</Text>
-                  </View>
-                ),
-              )}
-            </View>
-          ) : null}
+          <PhotoRow
+            title="Observation photos"
+            photos={observation.photos}
+            label={(index) => `Observation photo ${index + 1}`}
+            deleting={{
+              canDelete: canDeletePhoto,
+              onDelete: async (photo) => {
+                await deletePlantingPhoto(photo.id);
+                observations.reload();
+              },
+            }}
+          />
         </Card>
       ))}
       {observations.moreError ? <ErrorNote message={observations.moreError} /> : null}
@@ -90,13 +110,9 @@ export function PlantingObservations({ plantingId }: { plantingId: string }) {
 }
 
 const styles = StyleSheet.create({
-  when: { color: Palette.forest, fontSize: 15, fontWeight: "600" },
-  measurements: { gap: 2 },
-  measurement: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
-  notes: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
-  photos: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  photo: { width: 96, height: 96, borderRadius: 12 },
-  missing: { backgroundColor: Palette.paleGreen, alignItems: "center", justifyContent: "center" },
-  missingText: { color: Palette.secondaryText, fontSize: 11, textAlign: "center" },
+  heading: { flexDirection: "row", alignItems: "center", gap: 12 },
+  when: { flex: 1, color: Palette.forest, fontSize: 15, fontWeight: "600" },
+  // Notes are the record's own words, so they read as main text, not as a hint.
+  notes: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
   empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
 });

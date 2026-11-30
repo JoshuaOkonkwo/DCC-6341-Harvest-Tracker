@@ -1,65 +1,53 @@
-import { Image } from "expo-image";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ConfirmPanel } from "@/components/ui/confirm-panel";
+import { EditLink } from "@/components/ui/edit-link";
 import { ErrorNote } from "@/components/ui/error-note";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
-import { SuccessNote } from "@/components/ui/success-note";
 import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Palette } from "@/constants/palette";
-import { useAction } from "@/hooks/use-action";
 import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
+import { PhotoRow } from "@/features/photos/photo-row";
+import { deletePlantingPhoto } from "@/features/plantings/api";
 
-import { deleteHarvest, listHarvests } from "./api";
+import { listHarvests } from "./api";
 import { formatHarvestedOn, yieldLabel } from "./format";
-import type { Harvest } from "./types";
+import type { Harvest, HarvestPhoto } from "./types";
 
 type PlantingHarvestsProps = {
   plantingId: string;
   // Whether the person may change or delete this harvest (canChangeHarvest). The API refuses
-  // everyone else anyway. Without it, no harvest offers either.
+  // everyone else anyway. Without it, no harvest offers Edit.
   canChange?: (harvest: Harvest) => boolean;
-  // Opens the harvest to edit it.
+  // Opens the harvest to edit it, where it can also be deleted.
   onEdit?: (harvest: Harvest) => void;
-  // After a harvest is deleted, since the planting's harvest stages may have changed.
-  onDeleted?: () => void;
+  // Whether the person may delete this photo: anyone with edit_planting, or whoever added it. The API
+  // refuses everyone else anyway. Without it, no photo can be deleted here.
+  canDeletePhoto?: (photo: HarvestPhoto) => boolean;
 };
 
 // A planting's harvests, most recently harvested first, each with its amount, where it went, notes,
-// and photos. Those allowed can edit one, or delete it after a confirmation. Photo links expire, and
+// and photos. Those allowed get Edit, whose screen also deletes it. Photo links expire, and
 // harvests are recorded and edited on other screens, so the list reloads whenever the screen comes
 // back into focus.
 export function PlantingHarvests({
   plantingId,
   canChange = () => false,
   onEdit,
-  onDeleted,
+  canDeletePhoto = () => false,
 }: PlantingHarvestsProps) {
   const loadPage = useCallback(
     (cursor?: string) => listHarvests(plantingId, { cursor }),
     [plantingId],
   );
   const harvests = usePagedResource(loadPage);
-  const removing = useAction();
-  const [confirming, setConfirming] = useState<string>();
-  const [justDeleted, setJustDeleted] = useState(false);
   useRefreshOnFocus(harvests.reload);
   useRefreshOnPull(harvests);
-
-  async function remove(harvestId: string) {
-    setJustDeleted(false);
-    if (await removing.run(() => deleteHarvest(harvestId))) {
-      setConfirming(undefined);
-      setJustDeleted(true);
-      harvests.reload();
-      onDeleted?.();
-    }
-  }
 
   if (harvests.error && !harvests.items) {
     return <LoadFailed message={harvests.error.message} onRetry={harvests.reload} />;
@@ -71,7 +59,6 @@ export function PlantingHarvests({
       {harvests.error ? (
         <LoadFailed message={harvests.error.message} onRetry={harvests.reload} />
       ) : null}
-      {justDeleted ? <SuccessNote message="Harvest deleted." /> : null}
       {harvests.items.length === 0 ? <Text style={styles.empty}>No harvests yet.</Text> : null}
       {harvests.items.map((harvest) => (
         <Card key={harvest.id}>
@@ -79,68 +66,30 @@ export function PlantingHarvests({
             <Text accessibilityRole="header" style={styles.when}>
               {formatHarvestedOn(harvest.harvestedAt)}
             </Text>
-            <Text style={styles.amount}>{yieldLabel(harvest)}</Text>
+            {canChange(harvest) ? (
+              <EditLink
+                accessibilityLabel={`Edit the harvest on ${formatHarvestedOn(harvest.harvestedAt)}`}
+                onPress={() => onEdit?.(harvest)}
+              />
+            ) : null}
           </View>
+          <Text style={styles.amount}>{yieldLabel(harvest)}</Text>
           {harvest.destination ? (
             <Text style={styles.destination}>{`Went to: ${harvest.destination}`}</Text>
           ) : null}
-          {harvest.notes ? <Text style={styles.notes}>{harvest.notes}</Text> : null}
-          {harvest.photos.length > 0 ? (
-            <View style={styles.photos}>
-              {harvest.photos.map((photo, index) =>
-                photo.url ? (
-                  <Image
-                    key={photo.id}
-                    source={{ uri: photo.url }}
-                    style={styles.photo}
-                    contentFit="cover"
-                    accessibilityLabel={photo.caption ?? `Harvest photo ${index + 1}`}
-                  />
-                ) : (
-                  <View key={photo.id} style={[styles.photo, styles.missing]}>
-                    <Text style={styles.missingText}>Not available</Text>
-                  </View>
-                ),
-              )}
-            </View>
-          ) : null}
-          {!canChange(harvest) ? null : confirming === harvest.id ? (
-            <>
-              <ConfirmPanel
-                question={`Delete the harvest of ${yieldLabel(harvest)} on ${formatHarvestedOn(harvest.harvestedAt)}? This also deletes its photos, and it can't be undone.`}
-                confirmLabel="Yes, delete"
-                confirmAccessibilityLabel={`Yes, delete the harvest on ${formatHarvestedOn(harvest.harvestedAt)}`}
-                cancelAccessibilityLabel={`Cancel deleting the harvest on ${formatHarvestedOn(harvest.harvestedAt)}`}
-                busy={removing.busy}
-                onConfirm={() => remove(harvest.id)}
-                onCancel={() => setConfirming(undefined)}
-              />
-              {removing.error ? <ErrorNote message={removing.error} /> : null}
-            </>
-          ) : (
-            <View style={styles.actions}>
-              <View style={styles.action}>
-                <Button
-                  label="Edit"
-                  accessibilityLabel={`Edit the harvest on ${formatHarvestedOn(harvest.harvestedAt)}`}
-                  variant="secondary"
-                  onPress={() => onEdit?.(harvest)}
-                />
-              </View>
-              <View style={styles.action}>
-                <Button
-                  label="Delete"
-                  accessibilityLabel={`Delete the harvest on ${formatHarvestedOn(harvest.harvestedAt)}`}
-                  variant="destructive"
-                  onPress={() => {
-                    removing.clearError();
-                    setJustDeleted(false);
-                    setConfirming(harvest.id);
-                  }}
-                />
-              </View>
-            </View>
-          )}
+          {harvest.notes ? <ExpandableText text={harvest.notes} style={styles.notes} /> : null}
+          <PhotoRow
+            title="Harvest photos"
+            photos={harvest.photos}
+            label={(index) => `Harvest photo ${index + 1}`}
+            deleting={{
+              canDelete: canDeletePhoto,
+              onDelete: async (photo) => {
+                await deletePlantingPhoto(photo.id);
+                harvests.reload();
+              },
+            }}
+          />
         </Card>
       ))}
       {harvests.moreError ? <ErrorNote message={harvests.moreError} /> : null}
@@ -157,16 +106,12 @@ export function PlantingHarvests({
 }
 
 const styles = StyleSheet.create({
-  heading: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
-  when: { color: Palette.forest, fontSize: 15, fontWeight: "600" },
-  amount: { color: Palette.forest, fontSize: 15, fontWeight: "500" },
+  heading: { flexDirection: "row", alignItems: "center", gap: 12 },
+  when: { flex: 1, color: Palette.forest, fontSize: 15, fontWeight: "600" },
+  // The amount is what a harvest records, so it has its own line under the heading.
+  amount: { color: Palette.forest, fontSize: 20, fontWeight: "600" },
   destination: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
-  notes: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
-  photos: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  photo: { width: 96, height: 96, borderRadius: 12 },
-  missing: { backgroundColor: Palette.paleGreen, alignItems: "center", justifyContent: "center" },
-  missingText: { color: Palette.secondaryText, fontSize: 11, textAlign: "center" },
-  actions: { flexDirection: "row", gap: 8 },
-  action: { flex: 1 },
+  // Notes are the record's own words, so they read as main text, not as a hint.
+  notes: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
   empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
 });

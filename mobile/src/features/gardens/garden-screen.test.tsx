@@ -87,6 +87,18 @@ describe("GardenScreen", () => {
     expect(screen.getByText("Personal")).toBeTruthy();
   });
 
+  it("cuts a long description short, with More to read the rest", async () => {
+    const description = "Raised beds along the south fence, watered by the drip line. "
+      .repeat(4)
+      .trim();
+    getGarden.mockResolvedValue(garden({ description }));
+    await render(<GardenScreen gardenId="g-1" />);
+
+    expect((await screen.findByText(description)).props.numberOfLines).toBe(3);
+    await fireEvent.press(screen.getByRole("button", { name: "Show more" }));
+    expect(screen.getByText(description).props.numberOfLines).toBeUndefined();
+  });
+
   it("lists the beds, each opening its own page", async () => {
     await showScreen();
 
@@ -225,9 +237,12 @@ describe("GardenScreen", () => {
 });
 
 describe("editing a garden", () => {
-  it("offers Edit and Delete only to someone who can manage the garden", async () => {
+  it("offers Edit only to someone who can manage the garden, with Delete inside it", async () => {
     await showScreen();
-    expect(screen.getByRole("button", { name: "Edit garden" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete garden" })).toBeNull();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit garden" }));
+
     expect(screen.getByRole("button", { name: "Delete garden" })).toBeTruthy();
   });
 
@@ -290,6 +305,7 @@ describe("editing a garden", () => {
 describe("deleting a garden", () => {
   async function askToDelete() {
     await showScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Edit garden" }));
     await fireEvent.press(screen.getByRole("button", { name: "Delete garden" }));
   }
 
@@ -308,7 +324,7 @@ describe("deleting a garden", () => {
     deleteGarden.mockResolvedValue(undefined);
     await askToDelete();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Back yard" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete garden" }));
 
     expect(deleteGarden).toHaveBeenCalledWith("g-1");
     expect(mockBack).toHaveBeenCalledTimes(1);
@@ -319,7 +335,7 @@ describe("deleting a garden", () => {
     deleteGarden.mockResolvedValue(undefined);
     await askToDelete();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Back yard" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete garden" }));
 
     expect(mockReplace).toHaveBeenCalledWith("/gardens");
     expect(mockBack).not.toHaveBeenCalled();
@@ -328,7 +344,7 @@ describe("deleting a garden", () => {
   it("changes nothing on Cancel", async () => {
     await askToDelete();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Cancel deleting Back yard" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Don't delete garden" }));
 
     expect(deleteGarden).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Delete garden" })).toBeTruthy();
@@ -340,7 +356,7 @@ describe("deleting a garden", () => {
     );
     await askToDelete();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Back yard" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, delete garden" }));
 
     expect(
       await screen.findByText("You do not have permission to delete this garden."),

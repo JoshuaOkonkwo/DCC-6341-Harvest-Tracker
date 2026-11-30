@@ -96,7 +96,7 @@ describe("OrganizationScreen", () => {
     await render(<OrganizationScreen organizationId="o-1" />);
 
     expect(await screen.findByRole("header", { name: "Maple Community Garden Club" })).toBeTruthy();
-    expect(screen.getByText("Standard · 3 of 25 members")).toBeTruthy();
+    expect(screen.getByText("Standard, 3 of 25 members")).toBeTruthy();
     expect(screen.getByText("You: Manager")).toBeTruthy();
     expect(screen.getByText("Saturdays at the lot")).toBeTruthy();
     // The thumbnail's initials are decoration (the name is written beside them), so they're hidden

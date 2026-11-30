@@ -61,7 +61,6 @@ export function ClassroomForm({ initial, submitLabel, onSubmit, onCancel }: Clas
     <View style={styles.form}>
       <TextField
         label="Name"
-        placeholder="Biology"
         maxLength={MAX_NAME_LENGTH}
         value={name}
         onChangeText={setName}
@@ -72,7 +71,7 @@ export function ClassroomForm({ initial, submitLabel, onSubmit, onCancel }: Clas
         ref={sectionInput}
         label="Section"
         optional
-        placeholder="Period 2"
+        placeholder="e.g. Period 2"
         maxLength={MAX_SECTION_LENGTH}
         value={sectionLabel}
         onChangeText={setSectionLabel}

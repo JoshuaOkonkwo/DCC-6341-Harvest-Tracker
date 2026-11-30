@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import * as plantingsApi from "@/features/plantings/api";
 import type { PlantingDetail } from "@/features/plantings/types";
+import { plantingFlashKey, takeFlash } from "@/hooks/use-flash";
 import { ApiError } from "@/lib/api";
 
 import * as api from "./api";
@@ -28,6 +29,7 @@ jest.mock("expo-router", () => ({
 
 const getHarvest = jest.mocked(api.getHarvest);
 const updateHarvest = jest.mocked(api.updateHarvest);
+const deleteHarvest = jest.mocked(api.deleteHarvest);
 const getPlanting = jest.mocked(plantingsApi.getPlanting);
 const deletePhoto = jest.mocked(plantingsApi.deletePlantingPhoto);
 
@@ -111,7 +113,7 @@ describe("EditHarvestScreen", () => {
     expect(screen.getByRole("header", { name: "Tomato (Roma)" })).toBeTruthy();
     expect(screen.getByLabelText("Date harvested").props.value).toBe("2026-06-10");
     expect(screen.getByLabelText("Amount").props.value).toBe("3");
-    expect(screen.getByRole("radio", { name: "lb" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Unit, lb" })).toBeTruthy();
     expect(screen.getByLabelText("Where it went").props.value).toBe("Cafeteria");
     expect(screen.getByLabelText("Notes").props.value).toBe("First pick");
   });
@@ -195,32 +197,36 @@ describe("EditHarvestScreen", () => {
   });
 
   describe("photos", () => {
-    it("deletes a photo after a confirmation", async () => {
+    it("opens a photo full size, and deletes it there after a confirmation", async () => {
       deletePhoto.mockResolvedValue(undefined);
       await open(harvest({ photos: [photo(), photo({ id: "ph-2" })] }));
 
-      await fireEvent.press(button("Delete photo 1"));
+      await fireEvent.press(button("Open Harvest photo 1"));
+      expect(screen.getByText("1 of 2")).toBeTruthy();
+      await fireEvent.press(button("Delete Harvest photo 1"));
       expect(deletePhoto).not.toHaveBeenCalled();
-      await fireEvent.press(button("Yes, delete photo 1"));
+      await fireEvent.press(button("Yes, delete Harvest photo 1"));
       await act(async () => {});
 
       expect(deletePhoto).toHaveBeenCalledWith("ph-1");
-      expect(screen.getAllByRole("button", { name: /^Delete photo/ })).toHaveLength(1);
+      expect(screen.getByText("1 of 1")).toBeTruthy();
+      expect(screen.getAllByRole("button", { name: /^Open Harvest photo/ })).toHaveLength(1);
     });
 
     it("keeps the photo when deleting is cancelled, or fails", async () => {
       deletePhoto.mockRejectedValue(new ApiError(0, "Can't reach the server."));
       await open(harvest({ photos: [photo()] }));
+      await fireEvent.press(button("Open Harvest photo 1"));
 
-      await fireEvent.press(button("Delete photo 1"));
-      await fireEvent.press(button("Cancel deleting photo 1"));
+      await fireEvent.press(button("Delete Harvest photo 1"));
+      await fireEvent.press(button("Cancel deleting Harvest photo 1"));
       expect(deletePhoto).not.toHaveBeenCalled();
 
-      await fireEvent.press(button("Delete photo 1"));
-      await fireEvent.press(button("Yes, delete photo 1"));
+      await fireEvent.press(button("Delete Harvest photo 1"));
+      await fireEvent.press(button("Yes, delete Harvest photo 1"));
       await act(async () => {});
       expect(screen.getByText("Can't reach the server.")).toBeTruthy();
-      expect(screen.getByLabelText("Harvest photo 1")).toBeTruthy();
+      expect(button("Open Harvest photo 1")).toBeTruthy();
     });
 
     it("lets the recorder delete only the photos they added", async () => {
@@ -232,8 +238,13 @@ describe("EditHarvestScreen", () => {
         planting(["view", "add_harvest"]),
       );
 
-      expect(button("Delete photo 1")).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "Delete photo 2" })).toBeNull();
+      await fireEvent.press(button("Open Harvest photo 1"));
+      expect(button("Delete Harvest photo 1")).toBeTruthy();
+      await fireEvent.press(button("Close"));
+
+      await fireEvent.press(button("Open Harvest photo 2"));
+      expect(screen.getByText("2 of 2")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Delete Harvest photo 2" })).toBeNull();
     });
   });
 
@@ -243,5 +254,45 @@ describe("EditHarvestScreen", () => {
     await act(async () => {});
 
     expect(screen.getByText("Harvest not found.")).toBeTruthy();
+  });
+
+  describe("deleting the harvest", () => {
+    it("deletes it after a confirmation, then goes back to the planting saying so", async () => {
+      deleteHarvest.mockResolvedValue(undefined);
+      await open();
+
+      await fireEvent.press(button("Delete harvest"));
+      expect(deleteHarvest).not.toHaveBeenCalled();
+      await fireEvent.press(button("Yes, delete harvest"));
+      await act(async () => {});
+
+      expect(deleteHarvest).toHaveBeenCalledWith("h-1");
+      expect(takeFlash(plantingFlashKey("p-1"))).toBe("Harvest deleted.");
+      expect(mockBack).toHaveBeenCalled();
+    });
+
+    it("keeps it when cancelled", async () => {
+      await open();
+
+      await fireEvent.press(button("Delete harvest"));
+      await fireEvent.press(button("Don't delete harvest"));
+
+      expect(deleteHarvest).not.toHaveBeenCalled();
+      expect(button("Delete harvest")).toBeTruthy();
+    });
+
+    it("says why when deleting fails, and stays", async () => {
+      deleteHarvest.mockRejectedValue(
+        new ApiError(403, "You do not have permission to delete this harvest."),
+      );
+      await open();
+
+      await fireEvent.press(button("Delete harvest"));
+      await fireEvent.press(button("Yes, delete harvest"));
+      await act(async () => {});
+
+      expect(screen.getByText("You do not have permission to delete this harvest.")).toBeTruthy();
+      expect(mockBack).not.toHaveBeenCalled();
+    });
   });
 });

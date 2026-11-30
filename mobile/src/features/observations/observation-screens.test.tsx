@@ -96,7 +96,7 @@ describe("NewObservationScreen", () => {
     await open();
 
     await fireEvent.press(button("Add height"));
-    await fireEvent.changeText(screen.getByLabelText("Value"), "18");
+    await fireEvent.changeText(screen.getByLabelText("Height"), "18");
     await fireEvent.changeText(screen.getByLabelText("Notes"), " Healthy growth ");
     await save();
 
@@ -127,9 +127,10 @@ describe("NewObservationScreen", () => {
     await open();
 
     await fireEvent.press(button("Add another measurement"));
-    await fireEvent.changeText(screen.getByLabelText("Measurement"), "root depth");
-    await fireEvent.changeText(screen.getByLabelText("Value"), "7.5");
-    await fireEvent.changeText(screen.getByLabelText("Unit"), "cm");
+    await fireEvent.changeText(screen.getByLabelText("Measurement 1 name"), "root depth");
+    await fireEvent.changeText(screen.getByLabelText("Root depth"), "7.5");
+    await fireEvent.press(button("Root depth unit, not chosen"));
+    await fireEvent.press(button("cm"));
     await save();
 
     expect(createObservation.mock.calls[0][1].measurements).toEqual([
@@ -143,9 +144,58 @@ describe("NewObservationScreen", () => {
     await fireEvent.press(button("Add height"));
     expect(screen.queryByRole("button", { name: "Add height" })).toBeNull();
 
-    await fireEvent.press(button("Remove measurement 1"));
+    await fireEvent.press(button("Remove height"));
     expect(button("Add height")).toBeTruthy();
-    expect(screen.queryByLabelText("Value")).toBeNull();
+    expect(screen.queryByLabelText("Height")).toBeNull();
+  });
+
+  it("starts a suggested measurement with its unit, and names it on its row", async () => {
+    await open();
+
+    await fireEvent.press(button("Add stem width"));
+
+    expect(screen.getByText("Stem width")).toBeTruthy();
+    expect(button("Stem width unit, mm")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Add stem width" })).toBeNull();
+  });
+
+  it("lets a size be measured only in length units", async () => {
+    await open();
+    await fireEvent.press(button("Add height"));
+
+    await fireEvent.press(button("Height unit, cm"));
+
+    for (const unit of ["mm", "cm", "m", "in", "ft"]) expect(button(unit)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "count" })).toBeNull();
+    expect(screen.queryByLabelText("Search or type a new unit")).toBeNull();
+    await fireEvent.press(button("in"));
+    expect(button("Height unit, in")).toBeTruthy();
+  });
+
+  it("keeps a count in count, with nothing to choose", async () => {
+    await open();
+
+    await fireEvent.press(button("Add fruit count"));
+
+    expect(screen.queryByRole("button", { name: /^Fruit count unit/ })).toBeNull();
+    expect(screen.getByText("count")).toBeTruthy();
+  });
+
+  it("offers each suggestion and Other with a plus", async () => {
+    await open();
+
+    expect(screen.getByText("+ Height")).toBeTruthy();
+    expect(screen.getByText("+ Leaf count")).toBeTruthy();
+    expect(screen.getByText("+ Other…")).toBeTruthy();
+  });
+
+  it("offers length and count units for a measurement", async () => {
+    await open();
+    await fireEvent.press(button("Add another measurement"));
+
+    await fireEvent.press(button("Measurement 1 unit, not chosen"));
+
+    for (const unit of ["mm", "cm", "m", "in", "ft", "count"]) expect(button(unit)).toBeTruthy();
   });
 
   it("asks for something to record, and sends nothing", async () => {
@@ -162,14 +212,14 @@ describe("NewObservationScreen", () => {
 
     await fireEvent.changeText(screen.getByLabelText("Date"), "2026-03-01");
     await fireEvent.press(button("Add leaf count"));
-    await fireEvent.changeText(screen.getByLabelText("Value"), "2.5");
+    await fireEvent.changeText(screen.getByLabelText("Leaf count"), "2.5");
     await save();
 
     expect(
       screen.getByText("Choose a date on or after the planting date, Mar 15, 2026."),
     ).toBeTruthy();
     expect(screen.getByText("A count is a whole number, for example 11.")).toBeTruthy();
-    expect(screen.getByLabelText("Value").props.value).toBe("2.5");
+    expect(screen.getByLabelText("Leaf count").props.value).toBe("2.5");
     expect(createObservation).not.toHaveBeenCalled();
   });
 

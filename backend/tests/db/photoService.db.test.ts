@@ -12,6 +12,8 @@ import {
   attachPhoto,
   deletePhoto,
   listPhotos,
+  MAX_PLANTING_PHOTOS,
+  PLANTING_PHOTOS_FULL,
   startPhotoUpload,
 } from "../../src/services/photoService.js";
 import { addBed, nextCell } from "./support/beds.js";
@@ -181,6 +183,35 @@ describe("adding a photo", () => {
     const status = await errorStatus(attachPhoto(ownerId, plantingRow.id, { storedFileId }));
 
     expect(status).toBe(409);
+  });
+
+  it(`stops at ${MAX_PLANTING_PHOTOS} photos on a planting`, async () => {
+    const { ownerId, plantingRow } = await personalSetup();
+    // All but the last place, filled straight in the database: only the count matters here.
+    const files = await db
+      .insert(storedFile)
+      .values(
+        Array.from({ length: MAX_PLANTING_PHOTOS - 1 }, (_, i) => ({
+          storageBucket: PHOTO_BUCKET,
+          storageObjectKey: `plantings/${plantingRow.id}/filler-${i}.png`,
+          originalFilename: `filler-${i}.png`,
+          mediaType: "image/png",
+          byteSize: IMAGE.length,
+          uploadedByUserId: ownerId,
+        })),
+      )
+      .returning({ id: storedFile.id });
+    await db
+      .insert(photo)
+      .values(files.map((file) => ({ storedFileId: file.id, plantingId: plantingRow.id })));
+
+    await addPhoto(ownerId, plantingRow.id);
+    const refused = addPhoto(ownerId, plantingRow.id);
+
+    expect(await errorStatus(refused)).toBe(409);
+    expect(await errorMessage(addPhoto(ownerId, plantingRow.id))).toBe(PLANTING_PHOTOS_FULL);
+    const rows = await db.select().from(photo).where(eq(photo.plantingId, plantingRow.id));
+    expect(rows).toHaveLength(MAX_PLANTING_PHOTOS);
   });
 
   it("refuses to attach the same file twice", async () => {

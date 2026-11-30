@@ -18,6 +18,9 @@ export const Palette = {
   white: "#FFFFFF",
   // The forest green at 60% opacity, behind dialogs. See ui-spec.md, section 6.
   scrim: "#173B2A99",
+  // Black at 90%, behind a photo shown full size: neutral, so a photo's greens and yellows read
+  // true, with the page faintly behind. See ui-spec.md, section 1.
+  photoBackdrop: "#000000E6",
   errorText: "#8F3F37",
   destructive: "#A24B43",
   errorOutline: "#B85448",

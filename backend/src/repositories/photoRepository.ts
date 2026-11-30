@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import {
   gardenBed,
   growthObservation,
@@ -28,6 +28,15 @@ export async function insertPhoto(
     .onConflictDoNothing({ target: photo.storedFileId })
     .returning();
   return created;
+}
+
+// How many photos a planting has of its own, not counting its observations' and harvests'.
+export async function countPhotosOfPlanting(executor: Executor, plantingId: string) {
+  const [row] = await executor
+    .select({ total: count() })
+    .from(photo)
+    .where(eq(photo.plantingId, plantingId));
+  return row?.total ?? 0;
 }
 
 // A planting's photos, oldest first.
