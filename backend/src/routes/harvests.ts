@@ -11,6 +11,11 @@ import {
   listHarvests,
   updateHarvestDetails,
 } from "../services/harvestService.js";
+import {
+  calculateYieldComparison,
+  getCurrentYield,
+  listPreviousYields,
+} from "../services/yieldComparisonService.js";
 
 // A planting's harvests, recorded and listed through the planting, and read, changed, or deleted by
 // id. Mounted at /api/v1.
@@ -68,7 +73,37 @@ const updateHarvestBody = requireSomeField(
   }),
 );
 
+const currentYieldQuery = z.strictObject({ unit: unitField.optional() });
+const yieldComparisonBody = z.strictObject({
+  unit: unitField,
+  baseline: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("manual"), quantity: positiveAmountField, unit: unitField }),
+    z.strictObject({ kind: z.literal("historical"), plantingId: z.uuid() }),
+  ]),
+});
+
 const router = Router();
+
+router.get("/plantings/:plantingId/yield", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const plantingId = parseId(req.params.plantingId, "planting id");
+  const { unit } = parseBody(currentYieldQuery, req.query, "Invalid yield options");
+  res.json(await getCurrentYield(userId, plantingId, unit));
+});
+
+router.get("/plantings/:plantingId/yield/history", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const plantingId = parseId(req.params.plantingId, "planting id");
+  const page = await listPreviousYields(userId, plantingId, parsePage(req.query));
+  res.json(pageOf(page.items, page.next));
+});
+
+router.post("/plantings/:plantingId/yield/comparison", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const plantingId = parseId(req.params.plantingId, "planting id");
+  const body = parseBody(yieldComparisonBody, req.body, "Invalid yield comparison");
+  res.json(await calculateYieldComparison(userId, plantingId, body));
+});
 
 router.get("/plantings/:plantingId/harvests", async (req, res) => {
   const userId = getAuthenticatedUserId(req);
