@@ -17,7 +17,7 @@ import { useResource } from "@/hooks/use-resource";
 import { fromDateText, toDateText } from "@/lib/date-text";
 
 import { listMilestones, markStage, recordMilestoneViews, unmarkMilestone } from "./api";
-import { formatReachedAt, reachedAtFrom, STAGES } from "./stages";
+import { BIG_CELEBRATIONS, formatReachedAt, reachedAtFrom, STAGES } from "./stages";
 import type { GrowthStage, Milestone } from "./types";
 import { stagesKey, useStageFill } from "./use-stage-fill";
 
@@ -283,6 +283,7 @@ export function GrowthStages({ plantingId, canMark }: GrowthStagesProps) {
         outcome={dialog ? STAGES[dialog.stage].message : ""}
         actionLabel="Keep growing"
         onAction={closeCelebration}
+        confetti={dialog && BIG_CELEBRATIONS.has(dialog.stage) ? "big" : "burst"}
       />
     </>
   );

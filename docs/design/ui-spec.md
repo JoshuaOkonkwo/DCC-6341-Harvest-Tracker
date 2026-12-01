@@ -170,6 +170,7 @@ Confirm the result, explain what it means, and offer one way forward — no comp
 - **Success mark:** 68 × 68 px `#DCEEDB` circle with an action-green check.
 - **Content:** 24 px bold title, 16 px semibold outcome line, supporting context below.
 - **Action:** one 56 px primary button.
+- **Confetti** (optional, for a celebration such as a growth stage): about 50 small pieces in the greens above burst from behind the success mark and fall away over about 2 seconds. For a big moment, such as a harvest, two cannons then fire from the bottom corners of the screen, arcing about halfway up. It's decoration only, never blocks a tap, and isn't shown under Reduce Motion.
 
 Example: **Organization created** — "You're the owner of this organization." — **Continue**
 
