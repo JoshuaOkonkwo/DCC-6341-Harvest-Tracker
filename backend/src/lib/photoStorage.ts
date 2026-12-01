@@ -15,6 +15,16 @@ export function organizationFolder(organizationId: string) {
   return `organizations/${organizationId}/`;
 }
 
+// A class's files live under the class, so deleting the class can find them. Evidence a student
+// attaches to a submission version lives under that version, so it can't be attached to another.
+export function classroomFolder(classroomId: string) {
+  return `classrooms/${classroomId}/`;
+}
+
+export function submissionFolder(classroomId: string, submissionId: string) {
+  return `${classroomFolder(classroomId)}submissions/${submissionId}/`;
+}
+
 // How long a link to view a photo keeps working, in seconds.
 const VIEW_URL_SECONDS = 15 * 60;
 

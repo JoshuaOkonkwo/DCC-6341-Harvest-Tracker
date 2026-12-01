@@ -18,6 +18,10 @@ import {
   type LinkDescriptions,
   type RequirementValues,
 } from "../repositories/classroomActivityRepository.js";
+import {
+  findDraftActivityIds,
+  findLatestSubmissionsOfActivities,
+} from "../repositories/activitySubmissionRepository.js";
 import { listClassroomGardens } from "../repositories/classroomRepository.js";
 import { inTransaction, type Executor } from "../repositories/executor.js";
 import { findGardenBed } from "../repositories/gardenBedRepository.js";
@@ -87,7 +91,7 @@ export type ActivityChangesInput = {
   status?: ActivityStatus;
 };
 
-type ClassroomContext = Awaited<ReturnType<typeof requireClassroom>>;
+export type ClassroomContext = Awaited<ReturnType<typeof requireClassroom>>;
 
 type Requirement = {
   id: string;
@@ -100,13 +104,18 @@ type Requirement = {
 
 // Whether the caller runs the class's activities: its educators who can still teach, and
 // Managers. They are the same people who may change the class itself.
-function managesActivities(context: ClassroomContext) {
+export function managesActivities(context: ClassroomContext) {
   return context.actions.includes("manage_activities");
 }
 
 // The class must be one the caller can see, and the activity one they may see in it. Anyone else
 // is told it doesn't exist, whether or not it does.
-async function requireActivity(tx: Executor, activityId: string, userId: string, lock?: "update") {
+export async function requireActivity(
+  tx: Executor,
+  activityId: string,
+  userId: string,
+  lock?: "update",
+) {
   const activity = await findActivity(tx, activityId, lock);
   if (!activity) throw httpError(404, ACTIVITY_NOT_FOUND);
   const context = await requireClassroom(tx, activity.classroomId, userId).catch(
@@ -357,8 +366,76 @@ export async function listActivitiesOfClassroom(
       limit: page.limit,
       after: page.after,
     });
-    return { items: await describeActivities(tx, items, userId), next };
+    const described = await describeActivities(tx, items, userId);
+    const progress = manages
+      ? await classProgress(tx, classroomId, items)
+      : context.role === "student"
+        ? await studentProgress(tx, userId, items)
+        : undefined;
+    return {
+      items: described.map((activity) => ({ ...activity, ...progress?.get(activity.id) })),
+      next,
+    };
   });
+}
+
+type ParticipationCounts = Record<ParticipationStatus, number> & { students: number };
+
+// For the class's educators and Managers: how many of the class's current students stand at each
+// status on each listed activity. Drafts haven't gone to students, so they have none.
+async function classProgress(tx: Executor, classroomId: string, activities: Activity[]) {
+  const handedOut = activities.filter((activity) => activity.status !== "draft");
+  const students = await listStudentsOfClassroom(tx, classroomId);
+  const latest = await findLatestSubmissionsOfActivities(
+    tx,
+    handedOut.map((activity) => activity.id),
+    students.map((student) => student.userId),
+  );
+  const now = Date.now();
+  const byActivity = new Map<string, { participation: ParticipationCounts | null }>();
+  for (const activity of activities) {
+    if (activity.status === "draft") {
+      byActivity.set(activity.id, { participation: null });
+      continue;
+    }
+    const submitted = latest.get(activity.id);
+    const counts: ParticipationCounts = {
+      students: students.length,
+      submitted: 0,
+      late: 0,
+      missing: 0,
+      pending: 0,
+    };
+    for (const student of students) {
+      const submittedAt = submitted?.get(student.userId)?.submittedAt;
+      counts[participationStatusOf(submittedAt, activity.dueAt, now)] += 1;
+    }
+    byActivity.set(activity.id, { participation: counts });
+  }
+  return byActivity;
+}
+
+// For a student: where they stand on each listed activity, and whether they have a draft of it.
+async function studentProgress(tx: Executor, userId: string, activities: Activity[]) {
+  const ids = activities.map((activity) => activity.id);
+  const [latest, drafts] = await Promise.all([
+    findLatestSubmissionsOfActivities(tx, ids, [userId]),
+    findDraftActivityIds(tx, ids, userId),
+  ]);
+  const now = Date.now();
+  return new Map(
+    activities.map((activity) => [
+      activity.id,
+      {
+        myStatus: participationStatusOf(
+          latest.get(activity.id)?.get(userId)?.submittedAt,
+          activity.dueAt,
+          now,
+        ),
+        hasDraft: drafts.has(activity.id),
+      },
+    ]),
+  );
 }
 
 export async function getActivity(userId: string, activityId: string) {
@@ -443,6 +520,17 @@ export async function deleteActivity(userId: string, activityId: string) {
 
 export type ParticipationStatus = "submitted" | "late" | "missing" | "pending";
 
+// Where a student stands from their latest submitted version: on time, late, missing once the due
+// date has passed, or pending before then. Work handed in exactly at the due date is on time.
+export function participationStatusOf(
+  submittedAt: Date | null | undefined,
+  dueAt: Date,
+  now: number,
+): ParticipationStatus {
+  if (submittedAt) return submittedAt > dueAt ? "late" : "submitted";
+  return dueAt.getTime() < now ? "missing" : "pending";
+}
+
 // Where each student of the class stands on a published activity, from the activity's due date and
 // their latest submitted version: submitted on time, late, missing once the due date has passed,
 // or pending before then. Only the class's current students appear, and only to its educators and
@@ -473,9 +561,7 @@ export async function getActivityParticipation(userId: string, activityId: strin
     const rows = students.map((student) => {
       const submission = latest.get(student.userId);
       const submittedAt = submission?.submittedAt ?? null;
-      let status: ParticipationStatus;
-      if (submittedAt) status = submittedAt > activity.dueAt ? "late" : "submitted";
-      else status = activity.dueAt.getTime() < now ? "missing" : "pending";
+      const status = participationStatusOf(submittedAt, activity.dueAt, now);
       counts[status] += 1;
       return {
         userId: student.userId,
