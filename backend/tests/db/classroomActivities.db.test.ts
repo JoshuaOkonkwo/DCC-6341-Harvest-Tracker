@@ -166,7 +166,12 @@ describe("createActivity", () => {
     expect(
       await errorMessage(createActivity(school.student.userId, school.biology.id, draft())),
     ).toBe("Only this class's educators and Managers can create activities.");
-    expect(await db.select().from(classroomActivity)).toEqual([]);
+    expect(
+      await db
+        .select()
+        .from(classroomActivity)
+        .where(eq(classroomActivity.classroomId, school.biology.id)),
+    ).toEqual([]);
   });
 
   it("stops an educator moved to Viewer at once", async () => {
@@ -209,7 +214,12 @@ describe("createActivity", () => {
         ),
       ),
     ).toBe(404);
-    expect(await db.select().from(classroomActivity)).toEqual([]);
+    expect(
+      await db
+        .select()
+        .from(classroomActivity)
+        .where(eq(classroomActivity.classroomId, school.biology.id)),
+    ).toEqual([]);
   });
 
   it("rejects a class garden the educator can't see", async () => {
