@@ -69,8 +69,10 @@ function RootNavigator() {
         redirectTo={(pendingDestination ?? "/home") as Href}
       >
         <Stack.Screen name="index" />
-        <Stack.Screen name="login" />
-        <Stack.Screen name="signup" />
+        {/* The native back button returns to the landing screen. With nothing behind (opened from a
+            link), the platform shows none. */}
+        <Stack.Screen name="login" options={{ headerShown: true, title: "" }} />
+        <Stack.Screen name="signup" options={{ headerShown: true, title: "" }} />
         <Stack.Screen name="verify-email" />
       </Stack.Protected>
 
