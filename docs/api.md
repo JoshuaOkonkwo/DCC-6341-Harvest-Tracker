@@ -50,7 +50,8 @@ Expected route groups:
 
 - `/me` — the authenticated user's profile
 - `/dashboard` — the authenticated user's dashboard summary
-- `/organizations` — organizations, and their members and invites
+- `/organizations` — organizations, their members and invites, and their discussion board
+- `/discussion-posts` and `/discussion-replies` — one discussion post or reply by id, and a post's replies
 - `/organization-members` and `/organization-invites` — one membership or invite by id
 - `/classrooms` and `/classroom-members` — classes, their members, gardens, and activities
 - `/activities` — one classroom activity by id, who has submitted it, and students' work on it
@@ -440,6 +441,89 @@ Rules these endpoints enforce:
 - A file that hasn't arrived in Storage yet gets `409`. One that isn't what was promised (size or type) gets `400`, and is deleted.
 - The app crops and shrinks pictures before uploading them; the API doesn't resize anything.
 - Only members get the banner. The logo also goes to anyone looking up a working invite code, and to Home's community card (see [Joining with an invite](#joining-with-an-invite) and [Get your dashboard](#get-your-dashboard)).
+
+### Discussion board
+
+Every organization has one discussion board: posts, newest first, each with replies under it, one level deep, as in Google Classroom's Stream. Every `active` member reads it. `post_discussion` (Managers and Contributors) writes posts and replies; `moderate_discussion` (Managers) deletes anyone's. The owner holds both. The board updates when it's asked for again; nothing is pushed.
+
+| Endpoint | What it does | Needs |
+| --- | --- | --- |
+| `GET /api/v1/organizations/:organizationId/discussion-posts` | The board's posts, newest first, in pages | Membership |
+| `POST /api/v1/organizations/:organizationId/discussion-posts` | Writes a post (`201`, the post) | `post_discussion` |
+| `POST /api/v1/organizations/:organizationId/discussion-photo-uploads` | Body `{ "filename", "mediaType", "byteSize" }`, as for a planting photo. Records a pending file and returns `201` with `{ "storedFileId", "uploadUrl" }` | `post_discussion` |
+| `GET /api/v1/organizations/:organizationId/discussion-photos` | Every photo on the board, newest post first, in pages | Membership |
+| `GET /api/v1/discussion-posts/:postId` | One post | Membership |
+| `PATCH /api/v1/discussion-posts/:postId` | Changes your own post's text, photos, or links. Returns the post | `post_discussion`, and being its author |
+| `DELETE /api/v1/discussion-posts/:postId` | Deletes the post, its replies, and its photos' files (`204`) | Being its author, or `moderate_discussion` |
+| `GET /api/v1/discussion-posts/:postId/replies` | The post's replies, oldest first, in pages | Membership |
+| `POST /api/v1/discussion-posts/:postId/replies` | Body `{ "body" }`. Writes a reply (`201`, the reply) | `post_discussion` |
+| `PATCH /api/v1/discussion-replies/:replyId` | Body `{ "body" }`. Changes your own reply. Returns the reply | `post_discussion`, and being its author |
+| `DELETE /api/v1/discussion-replies/:replyId` | Deletes the reply (`204`) | Being its author, or `moderate_discussion` |
+
+A post's body is `{ "body", "photoIds"?, "links"? }`:
+
+- `body`: 1 to 2000 characters. A post needs text, even with photos.
+- `photoIds`: up to 4 `storedFileId`s from `discussion-photo-uploads`, in the order to show them. The first is shown large.
+- `links`: up to 3 of `{ "kind": "planting" | "observation" | "harvest", "id" }`, with no repeats.
+
+`PATCH` takes the same fields, each optional, and each one sent replaces the whole of it: photos left out of `photoIds` are deleted, file and all. A change sets `editedAt`. A reply is text only, 1 to 1000 characters.
+
+A post looks like this:
+
+```json
+{
+  "id": "…",
+  "organizationId": "…",
+  "author": { "userId": "…", "firstName": "Ana", "lastName": "Lee" },
+  "body": "The tomatoes are flowering!",
+  "createdAt": "2026-12-01T15:04:05.000Z",
+  "editedAt": null,
+  "photos": [{ "storedFileId": "…", "url": "https://…" }],
+  "links": [
+    {
+      "id": "…",
+      "kind": "harvest",
+      "locked": false,
+      "recordId": "…",
+      "plantingId": "…",
+      "cropName": "Tomato",
+      "variety": "Roma",
+      "bedName": "Bed A",
+      "gardenName": "School garden",
+      "date": "2026-11-30T12:00:00.000Z",
+      "yieldQuantity": "2.5",
+      "yieldUnit": "kg"
+    },
+    { "id": "…", "kind": "planting", "locked": true }
+  ],
+  "replyCount": 3,
+  "latestReply": {
+    "id": "…",
+    "postId": "…",
+    "author": { "userId": "…", "firstName": "Sam", "lastName": "Ortiz" },
+    "body": "Nice!",
+    "createdAt": "…",
+    "editedAt": null,
+    "actions": []
+  },
+  "actions": ["edit", "delete"]
+}
+```
+
+- `date` is when the planting was planted, the observation made, or the harvest picked. `yieldQuantity` and `yieldUnit` are set only for a harvest.
+- A link to a record in a garden the caller can't see is `locked`, with only its `id` and `kind`, so its name isn't revealed. Its author could see it when they linked it.
+- When the linked record is deleted, the link goes with it; the post stays.
+- `actions` lists what the caller may do: `edit` (their own, with `post_discussion`) and `delete` (their own, or anyone's with `moderate_discussion`).
+- A board photo is `{ "storedFileId", "postId", "url", "createdAt" }`.
+
+Rules these endpoints enforce:
+
+- A caller who isn't an `active` member gets `404`, for the organization and for its posts and replies alike. A member without the capability gets `403`.
+- A link must be to a planting, observation, or harvest in one of the organization's gardens that the poster can see. Anything else, including a record that doesn't exist, gets `400` "Link a planting, observation, or harvest from one of this organization's gardens that you can see.", so private records aren't revealed.
+- Photos follow the planting photo rules: only the person who started an upload can use it, only on this organization's board, and only once (`404` "Photo upload not found."); one that hasn't arrived gets `409`; one that isn't what was promised gets `400`, and is deleted. Discussion photos are stored under `discussions/<organizationId>/`.
+- Each person can write 10 posts and replies a minute; the next gets `429` "You're posting too fast. Wait a minute and try again."
+- A photo uploaded but never put on a post stays in Storage. Nothing removes them yet, as with planting photos.
+- Removing a member, or deleting an account, keeps their posts and replies (a deleted account's show as "Deleted user").
 
 ### Gardens and garden beds
 

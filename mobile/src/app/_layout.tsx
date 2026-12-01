@@ -105,6 +105,11 @@ function RootNavigator() {
         <Stack.Screen name="organizations/[organizationId]/members" />
         <Stack.Screen name="organizations/[organizationId]/invites" />
         <Stack.Screen name="organizations/[organizationId]/classrooms/new" />
+        <Stack.Screen name="organizations/[organizationId]/discussion/index" />
+        <Stack.Screen name="organizations/[organizationId]/discussion/new" />
+        <Stack.Screen name="organizations/[organizationId]/discussion/photos" />
+        <Stack.Screen name="discussion-posts/[postId]/index" />
+        <Stack.Screen name="discussion-posts/[postId]/edit" />
         <Stack.Screen name="classrooms/[classroomId]/index" />
         <Stack.Screen name="classrooms/[classroomId]/details" />
         <Stack.Screen name="classrooms/[classroomId]/people" />

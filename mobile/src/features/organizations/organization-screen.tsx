@@ -142,6 +142,23 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
       {/* Extra to the page: if it can't load, it's simply left out. */}
       {month.data ? <MonthStrip month={month.data} /> : null}
 
+      {/* The organization's discussion board: posts and photos from its members. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Open the discussion board"
+        onPress={() => router.push(`/organizations/${organizationId}/discussion`)}
+        style={({ pressed }) => [styles.discussion, pressed && styles.discussionPressed]}
+      >
+        <View style={styles.discussionIcon}>
+          <Ionicons name="chatbubbles-outline" size={20} color={Palette.deepGreen} />
+        </View>
+        <View style={styles.discussionText}>
+          <Text style={styles.discussionTitle}>Discussion</Text>
+          <Text style={styles.discussionDetail}>Posts, questions, and photos from members</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={Palette.subtleIcon} />
+      </Pressable>
+
       {educational ? (
         <View style={styles.tabs}>
           <SegmentedControl
@@ -250,6 +267,29 @@ const styles = StyleSheet.create({
   nudgeLinkText: { color: Palette.deepGreen, fontSize: 14, fontWeight: "600" },
   pressed: { opacity: 0.6 },
   tabs: { marginTop: 4 },
+  discussion: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 60,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    backgroundColor: Palette.white,
+  },
+  discussionPressed: { backgroundColor: Palette.paleGreen },
+  discussionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Palette.paleGreen,
+  },
+  discussionText: { flex: 1, gap: 2 },
+  discussionTitle: { color: Palette.forest, fontSize: 15, fontWeight: "700" },
+  discussionDetail: { color: Palette.secondaryText, fontSize: 13 },
   empty: { gap: 12 },
   emptyText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
 });

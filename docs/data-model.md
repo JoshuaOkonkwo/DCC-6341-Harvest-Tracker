@@ -56,6 +56,10 @@ PLANTING
   ├──> MILESTONE ──> MILESTONE_VIEW
   ├──> HARVEST
   └──> PHOTO (also on observations and harvests) ──> STORED_FILE
+
+ORGANIZATION ──> DISCUSSION_POST ──> DISCUSSION_REPLY
+                   ├──> DISCUSSION_POST_PHOTO ──> STORED_FILE
+                   └──> DISCUSSION_POST_LINK ──> PLANTING | GROWTH_OBSERVATION | HARVEST
 ```
 
 The model has four parts:
@@ -64,6 +68,7 @@ The model has four parts:
 2. **Roles and permissions** — what members may do, and where.
 3. **Garden** — the agricultural records.
 4. **Classroom** — teaching features layered on top of garden records.
+5. **Discussion** — each organization's discussion board: posts, replies, photos, and links to garden records.
 
 ---
 
@@ -293,10 +298,12 @@ Roles are **built-in** (seeded by the app, `organization_id` null) or **custom**
 Rank  Role          Capabilities                                              Used in
 3     Manager       all garden capabilities, create_garden, manage_members,   every organization
                     manage_organization, manage_roles, manage_permissions,
-                    manage_classrooms, teach_classes
+                    manage_classrooms, teach_classes, post_discussion,
+                    moderate_discussion
 2     Contributor   view, create_bed, edit_bed, create_planting,              every organization
                     edit_planting, add_observation, add_milestone,
-                    add_harvest, upload_photo, teach_classes
+                    add_harvest, upload_photo, teach_classes,
+                    post_discussion
 1     Viewer        view                                                       every organization
 ```
 
@@ -305,6 +312,7 @@ These are seed data, not schema, so they can change without a migration. Roles a
 - Every kind of organization uses the same three roles. Being educational only turns classes on. In a class, a person is an educator or a student (see [Classroom Membership](#19-classroom-membership)); that's their place in the class, not a role.
 - `manage_classrooms` creates and deletes classes, chooses their educators, and gives them gardens. `teach_classes` lets someone be a class's educator, and see every class.
 - `create_activity`, `manage_classroom_files`, `review_submissions`, and `submit_activity` aren't held by any role. The classroom stories that use them decide who gets them. The owner holds them, like every capability.
+- `post_discussion` writes posts and replies on the organization's discussion board, and edits your own; `moderate_discussion` deletes anyone's. Every active member reads the board.
 - Activities (Feature 8 Story 4) don't use `create_activity`: like the class itself, they're run by the class's educators (while their role has `teach_classes`) and by Managers (`manage_classrooms`).
 - You can only change, remove, or set garden access for people and roles below your rank, and only give roles up to it. The owner is above every rank.
 
@@ -344,8 +352,8 @@ create_bed              manage_permissions      review_submissions
 edit_bed                manage_classrooms       submit_activity
 create_planting         create_garden           teach_classes
 edit_planting           manage_organization
-add_observation
-add_milestone
+add_observation         post_discussion
+add_milestone           moderate_discussion
 add_harvest
 upload_photo
 ```
@@ -1251,6 +1259,96 @@ STORED_FILE --- backs === CLASSROOM_FILE
 
 ---
 
+## Part 5: Discussion
+
+Each organization has one discussion board, read by every active member. Posts are listed newest first, with replies under them one level deep, like Google Classroom's Stream.
+
+### 28. Discussion Post
+
+```text
+DISCUSSION_POST
+--------------------------------
+id
+organization_id              -> ORGANIZATION (deleting it deletes the post)
+author_user_id               -> PROFILE
+
+body                         1 to 2000 characters, never blank
+edited_at                    optional, set when its author changes it
+
+created_at
+updated_at
+```
+
+- Writing a post takes `post_discussion`. Only its author changes it, while they still hold `post_discussion`. Its author deletes it, and so does anyone with `moderate_discussion`. Deleting it deletes its replies, photos, links, and the photos' files.
+- A removed member's or deleted account's posts stay, credited to them (a deleted account reads "Deleted user").
+
+```text
+ORGANIZATION --- has --- DISCUSSION_POST
+               1     N
+```
+
+### 29. Discussion Reply
+
+Text only, 1 to 1000 characters, like a class comment in Google Classroom.
+
+```text
+DISCUSSION_REPLY
+--------------------------------
+id
+post_id                      -> DISCUSSION_POST (deleting it deletes the reply)
+author_user_id               -> PROFILE
+
+body
+edited_at                    optional
+
+created_at
+updated_at
+```
+
+Editing and deleting follow the post's rules.
+
+```text
+DISCUSSION_POST --- has --- DISCUSSION_REPLY
+                  1     N
+```
+
+### 30. Discussion Post Photo
+
+Up to 4 photos on a post, in the order its author chose; the first is shown large.
+
+```text
+DISCUSSION_POST_PHOTO
+--------------------------------
+post_id                      -> DISCUSSION_POST
+stored_file_id               -> STORED_FILE, unique
+position                     unique within the post
+
+primary key (post_id, stored_file_id)
+```
+
+The file is stored at `discussions/<organization_id>/<random id>.<extension>`, a folder of its own, so an upload for the board can't become the organization's banner or logo, or a planting's photo. A stored file there with no row is a pending upload.
+
+### 31. Discussion Post Link
+
+Up to 3 links on a post, each to one planting, observation, or harvest in one of the organization's gardens that the author could see when linking it.
+
+```text
+DISCUSSION_POST_LINK
+--------------------------------
+id
+post_id                      -> DISCUSSION_POST
+planting_id                  optional -> PLANTING
+growth_observation_id        optional -> GROWTH_OBSERVATION
+harvest_id                   optional -> HARVEST
+position                     unique within the post
+```
+
+- **Constraint:** exactly one of `planting_id`, `growth_observation_id`, and `harvest_id` is set.
+- Deleting the record deletes the link (`ON DELETE CASCADE`); the post stays.
+- A link gives nobody access. A reader who can't see the record's garden gets it locked, without its name.
+
+---
+
 ## Lifecycle and Deletion
 
 - Deleting a garden or bed requires confirmation and removes everything under it: beds, plantings, observations, measurements, milestones, harvests, photos, and a deleted garden's place on any class (`ON DELETE CASCADE`). The photos' files are removed from Storage by the application.
@@ -1259,6 +1357,7 @@ STORED_FILE --- backs === CLASSROOM_FILE
 - An `archived` classroom keeps its members, gardens, activities, and submissions. Students no longer see it.
 - Removing a membership (`status = removed`) keeps the user's past records; their `*_user_id` references remain.
 - Removing an organization membership, or leaving, deletes every classroom membership that points at it.
+- Deleting a planting, observation, or harvest deletes the discussion links to it. Deleting a discussion post deletes its replies, photos, links, and the photos' files.
 
 ---
 

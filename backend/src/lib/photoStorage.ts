@@ -15,6 +15,12 @@ export function organizationFolder(organizationId: string) {
   return `organizations/${organizationId}/`;
 }
 
+// Photos on an organization's discussion board live in a folder of their own, apart from its banner
+// and logo, so an upload for one can't be used as the other.
+export function discussionFolder(organizationId: string) {
+  return `discussions/${organizationId}/`;
+}
+
 // A class's files live under the class, so deleting the class can find them. Evidence a student
 // attaches to a submission version lives under that version, so it can't be attached to another.
 export function classroomFolder(classroomId: string) {

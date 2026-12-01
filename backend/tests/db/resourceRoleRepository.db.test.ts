@@ -35,13 +35,15 @@ const organizationCapabilities = [
 ];
 
 describe("built-in roles", () => {
-  it("give a Manager every garden capability, the organization management capabilities, and classes", async () => {
+  it("give a Manager every garden capability, the organization management capabilities, classes, and the discussion board", async () => {
     expect(await capabilitiesOf("Manager")).toEqual(
       [
         ...gardenCapabilities,
         ...organizationCapabilities,
         "manage_classrooms",
         "teach_classes",
+        "post_discussion",
+        "moderate_discussion",
       ].sort(),
     );
   });
@@ -61,6 +63,7 @@ describe("built-in roles", () => {
         "add_harvest",
         "upload_photo",
         "teach_classes",
+        "post_discussion",
       ],
     ],
   ])("give %s exactly the documented capabilities", async (roleName, expected) => {
