@@ -23,6 +23,11 @@ const mockBack = jest.fn();
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush, replace: mockReplace, back: mockBack }),
   useFocusEffect: () => {},
+  // Renders the screen's header buttons, such as the gear, in place.
+  Stack: {
+    Screen: ({ options }: { options?: { headerRight?: () => React.ReactNode } }) =>
+      options?.headerRight?.() ?? null,
+  },
 }));
 
 const listActivities = jest.mocked(api.listActivities);
@@ -31,6 +36,7 @@ const createActivity = jest.mocked(api.createActivity);
 const updateActivity = jest.mocked(api.updateActivity);
 const deleteActivity = jest.mocked(api.deleteActivity);
 const getParticipation = jest.mocked(api.getParticipation);
+const getMySubmission = jest.mocked(api.getMySubmission);
 const getClassroom = jest.mocked(classroomsApi.getClassroom);
 const listClassroomGardens = jest.mocked(classroomsApi.listClassroomGardens);
 
@@ -88,6 +94,7 @@ function activity(overrides: Partial<Activity> = {}): Activity {
 beforeEach(() => {
   jest.clearAllMocks();
   listClassroomGardens.mockResolvedValue({ items: [], nextCursor: null });
+  getMySubmission.mockResolvedValue({ status: "pending", submission: null });
 });
 
 describe("ActivitiesScreen", () => {
@@ -97,7 +104,7 @@ describe("ActivitiesScreen", () => {
 
     await render(<ActivitiesScreen classroomId="c-1" />);
 
-    expect(await screen.findByText("3 measurements of height in cm")).toBeTruthy();
+    expect(await screen.findByText("Measure the tomatoes")).toBeTruthy();
     await fireEvent.press(
       screen.getByRole("button", { name: /^Open Measure the tomatoes, Draft/ }),
     );
@@ -197,7 +204,7 @@ describe("ActivityScreen", () => {
     await render(<ActivityScreen activityId="a-1" />);
 
     expect(await screen.findByText("Measure each plant.")).toBeTruthy();
-    expect(screen.getByText("• 3 measurements of height in cm")).toBeTruthy();
+    expect(screen.getByText("3 × Height (cm)")).toBeTruthy();
     expect(screen.getByText("Measure from the soil")).toBeTruthy();
     expect(getParticipation).not.toHaveBeenCalled();
 
@@ -213,7 +220,8 @@ describe("ActivityScreen", () => {
     deleteActivity.mockResolvedValue(undefined);
 
     await render(<ActivityScreen activityId="a-1" />);
-    await fireEvent.press(await screen.findByRole("button", { name: "Delete draft" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Activity options" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Delete draft" }));
     await fireEvent.press(screen.getByRole("button", { name: "Yes, delete Measure the tomatoes" }));
 
     expect(deleteActivity).toHaveBeenCalledWith("a-1");
@@ -256,10 +264,15 @@ describe("ActivityScreen", () => {
 
     await render(<ActivityScreen activityId="a-1" />);
 
-    expect(await screen.findByText("1 submitted, 1 not yet submitted")).toBeTruthy();
+    expect(await screen.findByLabelText("1 handed in")).toBeTruthy();
+    expect(screen.getByLabelText("1 not yet")).toBeTruthy();
     expect(screen.getByText("Stu Adams")).toBeTruthy();
-    expect(screen.getByText("Not yet submitted")).toBeTruthy();
+    expect(screen.getAllByText("Not yet")).toHaveLength(2);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Activity options" }));
+    expect(screen.getByRole("button", { name: "Edit activity" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Close to new work" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
   });
 
   it("shows a student the activity and where, without managing it", async () => {
@@ -288,7 +301,7 @@ describe("ActivityScreen", () => {
     );
 
     expect(mockPush).toHaveBeenCalledWith("/plantings/p-1");
-    expect(screen.queryByRole("button", { name: "Edit activity" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Activity options" })).toBeNull();
     expect(getParticipation).not.toHaveBeenCalled();
   });
 

@@ -5,15 +5,19 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { classroom } from "./classroom.js";
 import { garden, gardenBed } from "./garden.js";
+import { growthObservation } from "./growthObservation.js";
 import { planting } from "./planting.js";
 import { profile } from "./profile.js";
+import { storedFile } from "./storedFile.js";
 
 export const classroomActivityStatus = pgEnum("classroom_activity_status", [
   "draft",
@@ -33,6 +37,8 @@ export const activitySubmissionStatus = pgEnum("activity_submission_status", [
   "submitted",
   "withdrawn",
 ]);
+
+export const submissionEvidenceKind = pgEnum("submission_evidence_kind", ["photo", "document"]);
 
 // Work an educator sets a class, such as "Measure the tomatoes in Bed A by Friday". It goes to
 // every student of the class. It can be about one of the class's gardens, or one bed or planting in
@@ -165,5 +171,60 @@ export const activitySubmission = pgTable(
     ),
     index("activity_submission_student_user_id_idx").on(t.studentUserId),
     index("activity_submission_planting_id_idx").on(t.plantingId),
+    // Who has submitted each activity: an activity's versions in one status, by student.
+    index("activity_submission_activity_status_idx").on(
+      t.classroomActivityId,
+      t.status,
+      t.studentUserId,
+    ),
+    // A student works on at most one draft of an activity at a time.
+    uniqueIndex("activity_submission_one_draft_idx")
+      .on(t.classroomActivityId, t.studentUserId)
+      .where(sql`${t.status} = 'draft'`),
+  ],
+).enableRLS();
+
+// The observations a submission version uses as evidence. They aren't copied: the observation
+// stays part of its planting's history, and can be evidence in more than one version. The API
+// checks it's of the version's planting and was recorded by the student. Deleting the observation
+// takes it out of the submission.
+export const submissionObservation = pgTable(
+  "submission_observation",
+  {
+    activitySubmissionId: uuid()
+      .notNull()
+      .references(() => activitySubmission.id, { onDelete: "cascade" }),
+    growthObservationId: uuid()
+      .notNull()
+      .references(() => growthObservation.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.activitySubmissionId, t.growthObservationId] }),
+    index("submission_observation_growth_observation_id_idx").on(t.growthObservationId),
+  ],
+).enableRLS();
+
+// Files attached to a submission version that aren't garden records, such as a photo of a
+// worksheet. A file can be kept by the next version, so it's removed once no version has it.
+export const submissionEvidence = pgTable(
+  "submission_evidence",
+  {
+    activitySubmissionId: uuid()
+      .notNull()
+      .references(() => activitySubmission.id, { onDelete: "cascade" }),
+    storedFileId: uuid()
+      .notNull()
+      .references(() => storedFile.id, { onDelete: "cascade" }),
+    evidenceKind: submissionEvidenceKind().notNull(),
+    caption: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.activitySubmissionId, t.storedFileId] }),
+    index("submission_evidence_stored_file_id_idx").on(t.storedFileId),
+    check(
+      "submission_evidence_caption_not_blank_check",
+      sql`${t.caption} is null or btrim(${t.caption}) <> ''`,
+    ),
   ],
 ).enableRLS();

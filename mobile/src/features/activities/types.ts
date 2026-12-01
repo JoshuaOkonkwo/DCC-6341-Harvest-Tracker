@@ -1,5 +1,7 @@
 // Shapes the API returns. See docs/api.md, Classroom activities.
 
+import type { GrowthObservation } from "@/features/observations/types";
+
 export type { Page } from "@/lib/api";
 
 export type ActivityStatus = "draft" | "published" | "closed" | "archived";
@@ -55,6 +57,11 @@ export type ActivitySummary = {
   updatedAt: string;
   link: ActivityLink | null;
   requirements: Requirement[];
+  // Only in the list. For the class's educators and Managers: where its students stand, or null for
+  // a draft. For a student of the class: where they stand, and whether they have a draft.
+  participation?: ParticipationCounts | null;
+  myStatus?: ParticipationStatus;
+  hasDraft?: boolean;
 };
 
 // One activity, with what the signed-in person may do with it. hasSubmissions is only sent to the
@@ -66,10 +73,12 @@ export type Activity = ActivitySummary & {
 
 export type ParticipationStatus = "submitted" | "late" | "missing" | "pending";
 
+export type ParticipationCounts = Record<ParticipationStatus, number> & { students: number };
+
 export type Participation = {
   activityId: string;
   dueAt: string;
-  counts: Record<ParticipationStatus, number> & { students: number };
+  counts: ParticipationCounts;
   students: {
     userId: string;
     firstName: string;
@@ -79,4 +88,70 @@ export type Participation = {
     version: number | null;
     submittedAt: string | null;
   }[];
+};
+
+export type SubmissionStatus = "draft" | "submitted" | "withdrawn";
+
+// What the student may do with a version of their work. Empty for educators.
+export type SubmissionAction = "edit" | "submit" | "discard" | "withdraw" | "start_new_version";
+
+// One version of a student's work on an activity (see "Activity submissions" in docs/api.md). The
+// included observations, measurements, and photos are shown to the class's educators through it,
+// even when they can't open the garden. Photo links expire.
+export type Submission = {
+  id: string;
+  activityId: string;
+  classroomId: string;
+  version: number;
+  status: SubmissionStatus;
+  submittedAt: string | null;
+  // null until it's handed in.
+  late: boolean | null;
+  createdAt: string;
+  updatedAt: string;
+  student: { userId: string; firstName: string; lastName: string };
+  // null once the planting has been deleted.
+  planting: {
+    plantingId: string;
+    cropName: string;
+    variety: string | null;
+    gardenBedId: string;
+    bedName: string;
+    gardenId: string;
+    gardenName: string;
+    canView: boolean;
+  } | null;
+  observations: GrowthObservationSummary[];
+  evidence: {
+    storedFileId: string;
+    evidenceKind: "photo" | "document";
+    caption: string | null;
+    mediaType: string;
+    createdAt: string;
+    url: string | null;
+  }[];
+  // How far the version goes toward each of the activity's requirements.
+  requirements: {
+    requirementId: string;
+    requirementType: RequirementType;
+    metricName: string | null;
+    expectedUnit: string | null;
+    minimumCount: number;
+    count: number;
+    met: boolean;
+  }[];
+  actions: SubmissionAction[];
+};
+
+export type GrowthObservationSummary = Omit<GrowthObservation, "createdAt" | "updatedAt">;
+
+// The student's own standing on an activity and their newest version, or null before they start.
+export type MySubmission = { status: ParticipationStatus; submission: Submission | null };
+
+// A version a student handed in, as an educator's list of their history shows it.
+export type SubmittedVersion = {
+  id: string;
+  version: number;
+  submittedAt: string | null;
+  late: boolean | null;
 };
