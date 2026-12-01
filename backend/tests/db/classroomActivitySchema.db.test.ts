@@ -125,9 +125,21 @@ describe("classroom_activity", () => {
 
     await db.delete(classroom).where(eq(classroom.id, school.biology.id));
 
-    expect(await db.select().from(classroomActivity)).toEqual([]);
-    expect(await db.select().from(activityRequirement)).toEqual([]);
-    expect(await db.select().from(activitySubmission)).toEqual([]);
+    expect(
+      await db.select().from(classroomActivity).where(eq(classroomActivity.id, activity.id)),
+    ).toEqual([]);
+    expect(
+      await db
+        .select()
+        .from(activityRequirement)
+        .where(eq(activityRequirement.classroomActivityId, activity.id)),
+    ).toEqual([]);
+    expect(
+      await db
+        .select()
+        .from(activitySubmission)
+        .where(eq(activitySubmission.classroomActivityId, activity.id)),
+    ).toEqual([]);
   });
 });
 

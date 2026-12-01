@@ -103,7 +103,7 @@ const updateActivityBody = requireSomeField(
 );
 
 const activityListFilter = z.object({
-  scope: z.enum(["current", "archived"]).default("current"),
+  when: z.enum(["upcoming", "overdue", "past", "archived"]).default("upcoming"),
 });
 
 const router = Router();
@@ -118,9 +118,9 @@ router.post("/classrooms/:classroomId/activities", async (req, res) => {
 router.get("/classrooms/:classroomId/activities", async (req, res) => {
   const userId = getAuthenticatedUserId(req);
   const classroomId = parseId(req.params.classroomId, "classroom id");
-  const { scope } = parseBody(activityListFilter, req.query, "Invalid activity filter");
+  const { when } = parseBody(activityListFilter, req.query, "Invalid activity filter");
   const page = await listActivitiesOfClassroom(userId, classroomId, {
-    scope,
+    when,
     ...parsePage(req.query),
   });
   res.json(pageOf(page.items, page.next));

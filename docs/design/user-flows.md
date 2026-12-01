@@ -168,6 +168,7 @@ Organizations
 ```
 
 - Organization statistics cover only the selected organization.
+- The organization page shows a "This month" strip: how many harvests, observations, and new plantings its gardens have had since the 1st, counting only gardens the person can see. Counts only, since harvests come in many units. It's left out while all three are zero.
 - The creation form sets the name, description, whether it's educational, and an optional member limit.
 - Managers can view members, change roles and garden access, create and revoke invites, and remove members, but only for people below them. The owner can do all of this to anyone, and can make another member the owner. The owner can't leave until they do. (Overruled 2026-11-10: this was "the last manager can't leave or be demoted".)
 - Invalid or expired invites, and full organizations, show a clear error.
@@ -181,6 +182,11 @@ Organizations
 
 ```text
 Profile
+├── Privacy
+│   ├── Camera → asks the phone for access, or opens the app's page in Settings
+│   └── Delete account → explanation and password, in a sheet
+│       ├── Cancel         → Privacy
+│       └── Delete account → Landing (signed out)
 └── Sign out → confirmation dialog
     ├── Cancel   → Profile
     └── Sign out → Landing
@@ -188,22 +194,27 @@ Profile
 
 The sign-out confirmation uses a destructive (red) action next to a neutral Cancel.
 
+Privacy shows the camera's permission status (the only permission the app asks for; photos are chosen with the phone's own picker, which needs none). Delete account is a red button at the bottom of Privacy. It opens a sheet with an explanation of what deletion does, a password field, and Delete account and Cancel. Someone who owns an organization is told to transfer it first.
+
 ## 7. Classes (educational organizations)
 
-An educational organization's page has two chips under its name: **Gardens** and **Classes**. A class groups people and the organization's gardens; it never changes who can access a garden.
+An educational organization's page has a segmented control under its name: **Gardens** | **Classes**. A class groups people and the organization's gardens; it never changes who can access a garden.
 
 ```text
 Organization → Classes
 ├── My classes (everyone)  |  All classes, Archived (people who can teach)
 ├── Join a class with a code (under My classes) → Join with code → confirm → class page
 ├── + New (Managers) → name, section?, description?, card colour → class created → class page
-└── Class → class page (header in the class's colour: name, section, description, educators)
-    ├── Activities → list, soonest due first (students: open and closed ones, each with their
-    │   own status; educators and Managers: "N of M handed in")
+└── Class → class page (banner in the class's colour; name, section, students, description;
+    │   Activities | Gardens, shown on the page; the top bar's gear (educators, Managers) or ⓘ
+    │   (everyone else) opens the class's own page: People, Invite students, Class settings, About)
+    ├── Activities → folding groups, like Canvas: Overdue (only when there is any, most recently
+    │   due first), Upcoming (soonest first; drafts too for educators and Managers), Closed
+    │   (folded), Archived (folded; educators and Managers). Students see their own status on
+    │   each; educators and Managers see "N of M handed in"
     │   ├── + New (educators, Managers) → title, instructions, due date and time, garden/bed/planting?,
     │   │   requirements (observations, measurements of a metric, photos, each "at least N")
     │   │   → Publish, or Save as draft → activity page
-    │   ├── Show Current | Archived (educators, Managers)
     │   └── Activity → instructions, due date, where, what to submit
     │       ├── Edit (educators, Managers) → only what changed is saved, "Changes saved."
     │       ├── Publish | Close to new work | Reopen | Archive → confirm | Bring back
@@ -227,11 +238,11 @@ Organization → Classes
     ├── Gardens → open a garden
     │   ├── "N students can't record here" → Change who can access it (Managers) → garden access
     │   ├── Add gardens (Managers) → tick gardens → added
-    │   └── Take off this class (Managers) → confirm → taken off
+    │   └── Edit (Managers) → × on a garden → confirm → taken off  |  Done
     ├── People → Educators, then Students (students only for the class's educators and Managers)
     │   ├── Add students (educators, Managers) → tick members → added
     │   ├── Add educators (Managers) → tick Managers or Contributors → added
-    │   └── Remove → confirm → removed
+    │   └── Edit → × on a person → confirm → removed  |  Done
     ├── Invite students (educators, Managers) → expiry, uses allowed → code to share | Share | Revoke → confirm
     └── Class settings (educators, Managers)
         ├── Edit → saved
@@ -242,7 +253,8 @@ Organization → Classes
 - Students see only their own active classes. Teachers who don't teach a class can open it and see its details, educators, and gardens, but not its students.
 - A garden on a class gives its students no access. When some can't record observations there, the class's educators and Managers are told, and Managers can go straight to the garden's access page.
 - A class code only works for members of the class's organization. Someone outside it is told to join the organization first; an archived class's codes say so, and work again once it's brought back.
-- Later stories add rows to the class page (such as files), not tabs.
+- Later stories add parts to the class's own page (such as files), or a segment on the class page.
+- The class page follows the organization page: no pills or badges. An archived class says "Archived" under its name, and a class card says the person's place on its own line ("You're an educator"). The class page doesn't list its educators, since that list can grow long; People does.
 - An activity goes to every student in the class; there's no choosing students. A draft is only seen by the class's educators and Managers. Publishing needs a requirement and a due date still to come. Once a student has started, Edit shows its requirements and garden but can't change them.
 - The garden choice offers the class's gardens the person can see, then that garden's beds, then the bed's unfinished plantings. A student who can't open the garden is told to ask a Manager.
 - A student's work is one draft at a time. Only their own observations of the chosen planting can be included, and recording one needs permission to add observations in that garden. A closed activity takes no new work, but a draft can still be thrown away. Late work is accepted while the activity is open.

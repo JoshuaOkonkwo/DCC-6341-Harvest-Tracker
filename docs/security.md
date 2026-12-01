@@ -9,6 +9,7 @@ How Harvest Tracker authenticates users, authorizes access, and handles data. Th
 - **Secret keys:** the Supabase secret (service-role) key and database credentials bypass Row Level Security. They exist only in backend configuration — never in `mobile/`, the repo, or an API response.
 - **Token verification:** every protected API request carries the user's access token as a bearer token. Backend middleware verifies it with Supabase before any handler runs; requests without a valid token get `401`.
 - **Failed sign-in:** errors are generic ("Invalid email or password") and never reveal whether the email exists.
+- **Deleting an account** asks for the password again, checked by the API through Supabase Auth, and allows 5 wrong passwords per account in 15 minutes. It soft-deletes the login, which ends its sessions. Access tokens already issued stay valid until they expire (about an hour), because the API checks tokens locally against Supabase's signing key; accepted, since the app signs out straight after. See [api.md](api.md#delete-your-account).
 
 ## 2. Authorization
 
@@ -42,6 +43,14 @@ A class groups people and gardens; it never gives anyone access to a garden. Acc
 - Leaving or being removed from an organization takes a person out of all its classes.
 - A class code only lets an `active` member of the class's organization join it, as a student. It never joins anyone to the organization, and it gives no garden access. Only the people who may add the class's students can make, see, or revoke its codes.
 
+### Discussion board
+
+- Every `active` member of an organization reads its board; anyone else gets `404` for the board and for its posts and replies.
+- Writing posts and replies takes `post_discussion` (Managers and Contributors). Only an author edits their own post or reply. An author deletes their own, and `moderate_discussion` (Managers) deletes anyone's.
+- A post can link only to a planting, observation, or harvest in one of the organization's gardens that the poster can see; any other link gets the same `400`, so private records aren't revealed. A link gives nobody access: a reader who can't see the record's garden gets it locked, without its name, and it doesn't open.
+- Photos follow the planting photo rules, kept in a folder of their own so an upload can't be reused as anything else.
+- Each person can write 10 posts and replies a minute, kept in the database.
+
 ### Hiding private resources
 
 When a caller requests a resource they can't see, the API returns `404`, not `403`, so it never confirms that a private record exists. `403` is reserved for resources the caller can see but can't modify (see [api.md](api.md#errors)).
@@ -66,5 +75,5 @@ The backend reaches PostgreSQL through Drizzle with database credentials that by
 
 - **Invite tokens** are random and unguessable, never derived from names or ids. An invite stops working once it expires, is revoked, or reaches its maximum number of uses.
 - **Before joining**, a working code shows its organization's name, type, and logo (and for a class code, the class and its educators' names), so the person can tell it's the right one. Nothing else about the organization, such as its banner, members, or gardens, is shown until they join.
-- **Rate limiting:** Supabase Auth rate-limits sign-in and sign-up. API endpoints that are open to guessing need their own rate limiting in the backend. Looking up and redeeming invites share a limit of 10 wrong codes a minute per account, kept in the database (see [api.md](api.md#joining-with-an-invite)). It's per account, so someone with many accounts gets more tries; Supabase's sign-up limits and the codes' length make that an accepted risk for now.
+- **Rate limiting:** Supabase Auth rate-limits sign-in and sign-up. The discussion board allows each person 10 posts and replies a minute. API endpoints that are open to guessing need their own rate limiting in the backend. Looking up and redeeming invites share a limit of 10 wrong codes a minute per account, kept in the database (see [api.md](api.md#joining-with-an-invite)). It's per account, so someone with many accounts gets more tries; Supabase's sign-up limits and the codes' length make that an accepted risk for now.
 - **Invite links** use a custom URL scheme, which any app could also claim, so another app could receive a link and its code. An invite's expiry, use limit, and revocation limit the damage. Verified `https` links would close this, once there's a hosted domain.

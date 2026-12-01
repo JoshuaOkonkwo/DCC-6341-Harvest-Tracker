@@ -246,6 +246,20 @@
       "when": 1796108411634,
       "tag": "0034_create-submission-evidence-tables",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796148336837,
+      "tag": "0035_create-discussion-tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796148338422,
+      "tag": "0036_add-discussion-capabilities",
+      "breakpoints": true
     }
   ]
 }

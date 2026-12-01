@@ -1,5 +1,6 @@
+import { Ionicons } from "@react-native-vector-icons/ionicons";
 import { useCallback, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -76,10 +77,13 @@ function HistoricalChoices({
         <Text style={styles.note}>No earlier plantings have harvests for this crop.</Text>
       ) : null}
       {history.items?.map((choice) => (
-        <Chip
+        <ChoiceRow
           key={choice.id}
-          label={`${plantingTitle(choice)} · ${formatPlantedOn(choice.plantedAt)} · ${choice.gardenName}, ${choice.bedName}`}
-          role="radio"
+          name={plantingTitle(choice)}
+          details={[
+            `Planted ${formatPlantedOn(choice.plantedAt)}`,
+            `${choice.bedName}, ${choice.gardenName}`,
+          ]}
           selected={selected === choice.id}
           onPress={() => onSelect(choice)}
         />
@@ -296,8 +300,60 @@ export function YieldComparisonScreen({ plantingId }: { plantingId: string }) {
   );
 }
 
+// One earlier planting to compare with: its crop, then when and where it grew on lines of their
+// own, with a check when it's chosen, like the choices on Statistics.
+function ChoiceRow({
+  name,
+  details,
+  selected,
+  onPress,
+}: {
+  name: string;
+  details: string[];
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={[name, ...details].join(", ")}
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.choice, selected && styles.chosen, pressed && styles.pressed]}
+    >
+      <View style={styles.choiceText}>
+        <Text style={[styles.choiceName, selected && styles.chosenName]}>{name}</Text>
+        {details.map((detail) => (
+          <Text key={detail} style={styles.choiceDetail}>
+            {detail}
+          </Text>
+        ))}
+      </View>
+      {selected ? <Ionicons name="checkmark" size={20} color={Palette.actionGreen} /> : null}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   group: { gap: 8 },
+  choice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 52,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    backgroundColor: Palette.white,
+  },
+  chosen: { borderColor: Palette.actionGreen, backgroundColor: Palette.paleGreen },
+  pressed: { backgroundColor: Palette.paleGreen },
+  choiceText: { flex: 1, gap: 2 },
+  choiceName: { color: Palette.forest, fontSize: 15, fontWeight: "500" },
+  chosenName: { fontWeight: "700" },
+  choiceDetail: { color: Palette.secondaryText, fontSize: 12, lineHeight: 16 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   label: { color: Palette.forest, fontSize: 15, fontWeight: "600" },
   amount: { color: Palette.forest, fontSize: 22, fontWeight: "700" },

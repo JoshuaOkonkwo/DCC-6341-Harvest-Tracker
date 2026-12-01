@@ -30,6 +30,8 @@ const OWNER_CAPABILITIES = [
   "manage_organization",
   "manage_permissions",
   "manage_roles",
+  "moderate_discussion",
+  "post_discussion",
   "review_submissions",
   "submit_activity",
   "teach_classes",

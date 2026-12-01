@@ -44,7 +44,9 @@ export type ActivityChanges = {
   status?: ActivityStatus;
 };
 
-export type ActivityScope = "current" | "archived";
+// Which part of a class's list: not yet due (with drafts, for those who see them), past due but
+// still open, closed, or archived.
+export type ActivityWhen = "upcoming" | "overdue" | "past" | "archived";
 
 export function createActivity(classroomId: string, input: NewActivity) {
   return apiRequest<Activity>(`/classrooms/${classroomId}/activities`, {
@@ -55,10 +57,10 @@ export function createActivity(classroomId: string, input: NewActivity) {
 
 export function listActivities(
   classroomId: string,
-  options: { scope?: ActivityScope; cursor?: string } = {},
+  options: { when?: ActivityWhen; cursor?: string } = {},
 ) {
   return apiRequest<Page<ActivitySummary>>(`/classrooms/${classroomId}/activities`, {
-    query: { scope: options.scope, cursor: options.cursor },
+    query: { when: options.when, cursor: options.cursor },
   });
 }
 

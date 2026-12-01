@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
 import { Button } from "@/components/ui/button";
 import { ConfirmPanel } from "@/components/ui/confirm-panel";
@@ -30,7 +31,8 @@ export function peopleFlashKey(classroomId: string) {
 
 // A class's educators, then its students. Everyone who can see the class sees its educators; only
 // its educators and Managers see its students, and add or remove them. Only Managers add or remove
-// educators.
+// educators. Removing someone starts from the list's Edit, which shows a × on each person until
+// Done, as on the class's Gardens.
 export function PeopleScreen({ classroomId }: { classroomId: string }) {
   const router = useRouter();
   const load = useCallback(() => getClassroom(classroomId), [classroomId]);
@@ -102,6 +104,9 @@ function MemberList({
   useRefreshOnFocus(members.reload);
   useRefreshOnPull(members);
   const noun = role === "student" ? "students" : "educators";
+  const [editingOn, setEditing] = useState(false);
+  const canEdit = canRemove && !!members.items && members.items.length > 0;
+  const editing = editingOn && canEdit;
 
   return (
     <View style={styles.section}>
@@ -109,6 +114,15 @@ function MemberList({
         title={TITLE[role]}
         action={
           onAdd ? { label: "Add", accessibilityLabel: `Add ${noun}`, onPress: onAdd } : undefined
+        }
+        link={
+          canEdit
+            ? {
+                label: editing ? "Done" : "Edit",
+                accessibilityLabel: editing ? `Done editing ${noun}` : `Edit ${noun}`,
+                onPress: () => setEditing(!editing),
+              }
+            : undefined
         }
       />
       {members.error && !members.items ? (
@@ -122,7 +136,7 @@ function MemberList({
             <MemberRow
               key={member.id}
               member={member}
-              canRemove={canRemove}
+              editing={editing}
               onRemoved={members.reload}
             />
           ))}
@@ -143,14 +157,15 @@ function MemberList({
 
 function MemberRow({
   member,
-  canRemove,
+  editing,
   onRemoved,
 }: {
   member: ClassroomMember;
-  canRemove: boolean;
+  editing: boolean;
   onRemoved: () => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
+  const [confirmingOn, setConfirming] = useState(false);
+  const confirming = confirmingOn && editing;
   const removing = useAction();
   const name = fullName(member);
 
@@ -163,14 +178,16 @@ function MemberRow({
     <View style={styles.row}>
       <View style={styles.rowLine}>
         <Text style={styles.name}>{name}</Text>
-        {canRemove && !confirming ? (
-          <RemoveButton
-            label={`Remove ${name} from this class`}
-            onPress={() => {
-              removing.clearError();
-              setConfirming(true);
-            }}
-          />
+        {editing && !confirming ? (
+          <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)}>
+            <RemoveButton
+              label={`Remove ${name} from this class`}
+              onPress={() => {
+                removing.clearError();
+                setConfirming(true);
+              }}
+            />
+          </Animated.View>
         ) : null}
       </View>
       {confirming ? (

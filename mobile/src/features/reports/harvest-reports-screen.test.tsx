@@ -70,7 +70,8 @@ it("shows row errors before allowing a new garden to be created", async () => {
     .mockResolvedValueOnce({ ...preview, gardenId: "created" });
   await render(<HarvestReportsScreen />);
   await fireEvent.press(screen.getByText("Choose spreadsheet"));
-  expect(await screen.findByText("Row 4 · Harvest Unit · Enter a unit.")).toBeTruthy();
+  expect(await screen.findByText("Row 4, Harvest Unit")).toBeTruthy();
+  expect(screen.getByText("Enter a unit.")).toBeTruthy();
   expect(screen.queryByText("Create Garden")).toBeNull();
 
   await fireEvent.press(screen.getByText("Choose spreadsheet"));
@@ -87,7 +88,8 @@ it("reports removals, opens a warning, and sends the confirmation only after exp
   await open();
   await fireEvent.press(screen.getByText("Replace Back yard"));
   await fireEvent.press(screen.getByText("Choose spreadsheet"));
-  expect(await screen.findByText(/To be removed · 1 beds, 2 plantings/)).toBeTruthy();
+  expect(await screen.findByText("To be removed")).toBeTruthy();
+  expect(screen.getByText(/^1 beds, 2 plantings/)).toBeTruthy();
   await fireEvent.press(screen.getByText("Replace Existing Garden"));
   expect(await screen.findByText(/will be permanently removed/)).toBeTruthy();
   expect(importHarvestReport).toHaveBeenCalledTimes(1);

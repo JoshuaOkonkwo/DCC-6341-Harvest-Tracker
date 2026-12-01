@@ -353,6 +353,20 @@ export const STATUS_LABELS: Record<ActivityStatus, string> = {
   archived: "Archived",
 };
 
+// Where an activity that isn't simply open stands, in words, under its due date on its own page.
+export function statusNote(status: ActivityStatus, pastDue: boolean) {
+  switch (status) {
+    case "draft":
+      return "Draft. Students can't see it yet.";
+    case "published":
+      return pastDue ? "Late work is still accepted." : "Open for submissions.";
+    case "closed":
+      return "Closed. Submissions are no longer accepted.";
+    case "archived":
+      return "Archived. Students can't see it.";
+  }
+}
+
 // "Bed A, School garden", "Tomato (Roma), Bed A, School garden", or the garden alone.
 export function linkLabel(link: ActivityLink) {
   const crop = link.cropName

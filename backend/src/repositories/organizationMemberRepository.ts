@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne, not, sql, type SQLWrapper } from "drizzle-orm";
 import {
   capability,
   organization,
@@ -41,6 +41,8 @@ export async function listMembers(
         options.status === "removed"
           ? eq(organizationMembership.status, "removed")
           : ne(organizationMembership.status, "removed"),
+        // A deleted account can never come back, so it isn't listed among the removed.
+        not(loginDeleted(organizationMembership.userId)),
         afterCursor(
           { createdAt: organizationMembership.createdAt, id: organizationMembership.id },
           after,
@@ -264,4 +266,29 @@ export async function setOrganizationOwner(
     .update(organization)
     .set({ ownerUserId })
     .where(eq(organization.id, organizationId));
+}
+
+// Every membership a user has, with any status, ordered by organization so
+// callers that lock the organizations do it in the same order.
+export async function listMembershipsOfUser(executor: Executor, userId: string) {
+  return executor
+    .select({
+      id: organizationMembership.id,
+      organizationId: organizationMembership.organizationId,
+    })
+    .from(organizationMembership)
+    .where(eq(organizationMembership.userId, userId))
+    .orderBy(asc(organizationMembership.organizationId));
+}
+
+// Whether the user deleted their account. Supabase Auth keeps a deleted login's row and stamps it.
+function loginDeleted(userId: SQLWrapper | string) {
+  return sql<boolean>`exists (select 1 from auth.users where id = ${userId} and deleted_at is not null)`;
+}
+
+export async function isAccountDeleted(executor: Executor, userId: string) {
+  const [row] = await executor.execute<{ deleted: boolean }>(
+    sql`select ${loginDeleted(userId)} as deleted`,
+  );
+  return row?.deleted === true;
 }

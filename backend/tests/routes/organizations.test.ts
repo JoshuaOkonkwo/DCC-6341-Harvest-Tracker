@@ -31,6 +31,9 @@ vi.mock("../../src/services/organizationPictureService.js", () => ({
   startPictureUpload,
 }));
 
+const { getOrganizationMonth } = vi.hoisted(() => ({ getOrganizationMonth: vi.fn() }));
+vi.mock("../../src/services/organizationMonthService.js", () => ({ getOrganizationMonth }));
+
 import organizationsRouter from "../../src/routes/organizations.js";
 
 const ORG_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
@@ -388,6 +391,39 @@ describe("organization pictures", () => {
 
   it("needs a signed-in user", async () => {
     const res = await request(makeApp()).delete(`/api/v1/organizations/${ORG_ID}/logo`);
+
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("GET /api/v1/organizations/:organizationId/this-month", () => {
+  const USER_ID = "8ed216a7-27bb-4afe-a3eb-5b57b8fc3a32";
+  const path = `/api/v1/organizations/${ORG_ID}/this-month`;
+
+  beforeEach(() => {
+    getOrganizationMonth.mockReset();
+  });
+
+  it("returns the counts in the caller's time zone", async () => {
+    const month = { from: "2026-06-01", harvests: 2, observations: 5, plantings: 1 };
+    getOrganizationMonth.mockResolvedValue(month);
+
+    const res = await request(makeApp(USER_ID)).get(`${path}?timeZone=America/Chicago`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(month);
+    expect(getOrganizationMonth).toHaveBeenCalledWith(USER_ID, ORG_ID, "America/Chicago");
+  });
+
+  it("rejects an unknown time zone", async () => {
+    const res = await request(makeApp(USER_ID)).get(`${path}?timeZone=Mars/Olympus`);
+
+    expect(res.status).toBe(400);
+    expect(getOrganizationMonth).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 without an authenticated user", async () => {
+    const res = await request(makeApp()).get(path);
 
     expect(res.status).toBe(401);
   });

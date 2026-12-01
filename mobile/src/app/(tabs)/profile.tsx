@@ -33,17 +33,20 @@ function AccountRow({
   title,
   description,
   icon,
+  onPress = () => Alert.alert(title, "Coming soon."),
 }: {
   title: string;
   description: string;
   icon: IconName;
+  // Rows without a page yet say so.
+  onPress?: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityHint={description}
-      onPress={() => Alert.alert(title, "Coming soon.")}
+      onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
       <SettingIcon name={icon} />
@@ -156,6 +159,7 @@ export default function ProfileScreen() {
               title="Privacy"
               description="Manage your data and permissions"
               icon="shield-checkmark-outline"
+              onPress={() => router.push("/privacy")}
             />
             <AccountRow
               title="Help & support"

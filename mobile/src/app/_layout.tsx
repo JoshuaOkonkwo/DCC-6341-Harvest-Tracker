@@ -69,8 +69,10 @@ function RootNavigator() {
         redirectTo={(pendingDestination ?? "/home") as Href}
       >
         <Stack.Screen name="index" />
-        <Stack.Screen name="login" />
-        <Stack.Screen name="signup" />
+        {/* The native back button returns to the landing screen. With nothing behind (opened from a
+            link), the platform shows none. */}
+        <Stack.Screen name="login" options={{ headerShown: true, title: "" }} />
+        <Stack.Screen name="signup" options={{ headerShown: true, title: "" }} />
         <Stack.Screen name="verify-email" />
       </Stack.Protected>
 
@@ -80,6 +82,7 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="harvest-reports" />
         <Stack.Screen name="edit-profile" options={{ headerShown: true, title: "Edit profile" }} />
+        <Stack.Screen name="privacy" options={{ headerShown: true, title: "Privacy" }} />
         <Stack.Screen name="gardens/new" />
         <Stack.Screen name="gardens/[gardenId]/index" />
         <Stack.Screen name="gardens/[gardenId]/access" />
@@ -104,7 +107,13 @@ function RootNavigator() {
         <Stack.Screen name="organizations/[organizationId]/members" />
         <Stack.Screen name="organizations/[organizationId]/invites" />
         <Stack.Screen name="organizations/[organizationId]/classrooms/new" />
+        <Stack.Screen name="organizations/[organizationId]/discussion/index" />
+        <Stack.Screen name="organizations/[organizationId]/discussion/new" />
+        <Stack.Screen name="organizations/[organizationId]/discussion/photos" />
+        <Stack.Screen name="discussion-posts/[postId]/index" />
+        <Stack.Screen name="discussion-posts/[postId]/edit" />
         <Stack.Screen name="classrooms/[classroomId]/index" />
+        <Stack.Screen name="classrooms/[classroomId]/details" />
         <Stack.Screen name="classrooms/[classroomId]/people" />
         <Stack.Screen name="classrooms/[classroomId]/add-students" />
         <Stack.Screen name="classrooms/[classroomId]/invites" />
@@ -116,6 +125,8 @@ function RootNavigator() {
         <Stack.Screen name="classrooms/[classroomId]/activities/new" />
         <Stack.Screen name="activities/[activityId]/index" />
         <Stack.Screen name="activities/[activityId]/edit" />
+        <Stack.Screen name="activities/[activityId]/start" />
+        <Stack.Screen name="submissions/[submissionId]/index" />
       </Stack.Protected>
 
       {/* Pages a link from outside the app can open. They're open to everyone because a guard would

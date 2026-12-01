@@ -253,3 +253,12 @@ export async function listGardensVisibleTo(
 
   return toPage(rows, options.limit, (row) => row.id);
 }
+
+// The ids of a user's personal gardens.
+export async function listPersonalGardenIds(executor: Executor, userId: string) {
+  const rows = await executor
+    .select({ id: garden.id })
+    .from(garden)
+    .where(eq(garden.ownerUserId, userId));
+  return rows.map((row) => row.id);
+}

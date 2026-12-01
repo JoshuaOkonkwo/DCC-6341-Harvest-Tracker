@@ -9,7 +9,9 @@ import type { ActivitySummary } from "./types";
 
 // An activity in a class's list, as Google Classroom lists classwork: an icon, the title, and when
 // it's due, with what matters at a glance on the right. Its educators see how many have handed it
-// in; a student sees where they stand. What to submit and where are on the activity itself.
+// in; a student sees where they stand. What to submit and where are on the activity itself. The
+// list's group headings (Overdue, Upcoming, Closed, Archived) already give the status, so the only
+// badge is "Past due", and a draft says so in words.
 export function ActivityCard({
   activity,
   onPress,
@@ -17,9 +19,9 @@ export function ActivityCard({
   activity: ActivitySummary;
   onPress: () => void;
 }) {
-  const status = STATUS_LABELS[activity.status];
   const open = activity.status === "published";
   const pastDue = open && isPastDue(activity.dueAt);
+  const status = pastDue ? "Past due" : STATUS_LABELS[activity.status];
   const counts = activity.participation;
   const handedIn = counts ? counts.submitted + counts.late : 0;
   // A student's own standing: their draft counts until they hand something in.
@@ -58,8 +60,10 @@ export function ActivityCard({
             {shortDueLabel(activity.dueAt)}
           </Text>
           {pastDue ? <Pill label="Past due" tone="warning" /> : null}
-          {!open ? <Pill label={status} tone="quiet" /> : null}
         </View>
+        {activity.status === "draft" ? (
+          <Text style={styles.due}>Draft, not visible to students</Text>
+        ) : null}
       </View>
       {counts ? (
         <View style={styles.side}>
