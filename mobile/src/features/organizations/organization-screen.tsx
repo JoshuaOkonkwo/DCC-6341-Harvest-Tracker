@@ -255,7 +255,10 @@ const styles = StyleSheet.create({
   context: { color: Palette.secondaryText, fontSize: 13 },
   description: { gap: 2, marginTop: 4 },
   descriptionText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
+  // Room below it, so the card that follows (Discussion, in a new organization with no This month
+  // strip) doesn't sit tight under a plain line of text.
   nudge: {
+    marginBottom: 8,
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
