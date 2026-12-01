@@ -182,7 +182,8 @@ Organizations
 ```text
 Profile
 ├── Privacy
-│   └── Delete account → explanation and password, in place
+│   ├── Camera → asks the phone for access, or opens the app's page in Settings
+│   └── Delete account → explanation and password, in a sheet
 │       ├── Cancel         → Privacy
 │       └── Delete account → Landing (signed out)
 └── Sign out → confirmation dialog
@@ -192,7 +193,7 @@ Profile
 
 The sign-out confirmation uses a destructive (red) action next to a neutral Cancel.
 
-Delete account is a red text button at the bottom of Privacy. It opens an explanation of what deletion does, a password field, and Delete account and Cancel. Someone who owns an organization is told to transfer it first.
+Privacy shows the camera's permission status (the only permission the app asks for; photos are chosen with the phone's own picker, which needs none). Delete account is a red button at the bottom of Privacy. It opens a sheet with an explanation of what deletion does, a password field, and Delete account and Cancel. Someone who owns an organization is told to transfer it first.
 
 ## 7. Classes (educational organizations)
 

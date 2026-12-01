@@ -7,7 +7,7 @@ import {
   listMembershipsOfUser,
   lockOrganization,
 } from "../repositories/organizationMemberRepository.js";
-import { listOrganizationsOwnedBy } from "../repositories/organizationRepository.js";
+import { listOrganizationNamesOwnedBy } from "../repositories/organizationRepository.js";
 import { anonymizeProfile } from "../repositories/profileRepository.js";
 import { removeGardenRecords } from "./gardenService.js";
 import { endMembership } from "./organizationMemberService.js";
@@ -63,16 +63,8 @@ export async function deleteAccount(userId: string, password: string) {
 }
 
 async function requireNoOwnedOrganizations(executor: Executor, userId: string) {
-  const owned = await listOrganizationsOwnedBy(executor, userId);
+  const owned = await listOrganizationNamesOwnedBy(executor, userId);
   if (owned.length === 0) return;
-  throw httpError(
-    409,
-    `Transfer ownership of ${listNames(owned.map((org) => org.name))} before deleting your account.`,
-  );
-}
-
-// "A", "A and B", "A, B, and C".
-function listNames(names: string[]) {
-  if (names.length <= 2) return names.join(" and ");
-  return `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
+  const names = new Intl.ListFormat("en", { type: "conjunction" }).format(owned);
+  throw httpError(409, `Transfer ownership of ${names} before deleting your account.`);
 }

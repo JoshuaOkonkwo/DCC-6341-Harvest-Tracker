@@ -242,10 +242,11 @@ export async function countMembershipsTowardLimitByOrganization(
 
 // The organizations a user owns, by name, for telling them what to hand over before they delete
 // their account.
-export async function listOrganizationsOwnedBy(executor: Executor, userId: string) {
-  return executor
-    .select({ id: organization.id, name: organization.name })
+export async function listOrganizationNamesOwnedBy(executor: Executor, userId: string) {
+  const rows = await executor
+    .select({ name: organization.name })
     .from(organization)
     .where(eq(organization.ownerUserId, userId))
     .orderBy(organization.name);
+  return rows.map((row) => row.name);
 }

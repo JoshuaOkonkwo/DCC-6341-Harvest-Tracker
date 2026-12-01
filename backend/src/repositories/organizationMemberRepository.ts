@@ -266,14 +266,13 @@ export async function setOrganizationOwner(
     .where(eq(organization.id, organizationId));
 }
 
-// Every membership a user has, in any organization and with any status, ordered by organization so
+// Every membership a user has, with any status, ordered by organization so
 // callers that lock the organizations do it in the same order.
 export async function listMembershipsOfUser(executor: Executor, userId: string) {
   return executor
     .select({
       id: organizationMembership.id,
       organizationId: organizationMembership.organizationId,
-      status: organizationMembership.status,
     })
     .from(organizationMembership)
     .where(eq(organizationMembership.userId, userId))

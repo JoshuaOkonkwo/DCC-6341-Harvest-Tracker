@@ -1,9 +1,12 @@
-import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { useCameraPermissions } from "expo-camera";
+import { useEffect, useState } from "react";
+import { AppState, Linking, Platform, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/error-note";
+import { LinkGroup, LinkRow } from "@/components/ui/link-row";
 import { Screen } from "@/components/ui/screen";
+import { SectionHeader } from "@/components/ui/section-header";
 import { Sheet } from "@/components/ui/sheet";
 import { TextField } from "@/components/ui/text-field";
 import { Palette } from "@/constants/palette";
@@ -34,18 +37,15 @@ export default function PrivacyScreen() {
     <>
       <Screen>
         <View style={styles.section}>
-          <Text accessibilityRole="header" style={styles.sectionLabel}>
-            Your data
-          </Text>
+          <SectionHeader title="Your data" />
           <Text style={styles.caption}>
             Harvest Tracker keeps your name, your email address, and the gardens and records you
             add. Photos are only shown to people who can see the garden they belong to.
           </Text>
         </View>
+        {Platform.OS === "web" ? null : <CameraAccess />}
         <View style={styles.section}>
-          <Text accessibilityRole="header" style={styles.sectionLabel}>
-            Delete account
-          </Text>
+          <SectionHeader title="Delete account" />
           <Text style={styles.caption}>
             Deletes your personal gardens and takes you out of your organizations.
           </Text>
@@ -100,8 +100,50 @@ export default function PrivacyScreen() {
 
 const styles = StyleSheet.create({
   section: { gap: 10 },
-  sectionLabel: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
   caption: { color: Palette.secondaryText, fontSize: 13, lineHeight: 18 },
   title: { color: Palette.forest, fontSize: 16, fontWeight: "700" },
   body: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
 });
+
+// The camera is the only permission the app asks for. Photos are chosen with the phone's own picker,
+// which needs none. The status is read again when the person comes back from Settings.
+function CameraAccess() {
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void getPermission();
+    });
+    return () => subscription.remove();
+  }, [getPermission]);
+
+  const status = !permission
+    ? undefined
+    : permission.granted
+      ? "Allowed"
+      : permission.status === "undetermined"
+        ? "Not asked yet"
+        : "Not allowed";
+
+  return (
+    <View style={styles.section}>
+      <SectionHeader title="Permissions" />
+      <Text style={styles.caption}>
+        The camera scans garden bed QR codes and takes planting photos. Photos you add are chosen
+        with your phone’s own picker, which needs no access.
+      </Text>
+      <LinkGroup>
+        <LinkRow
+          label="Camera"
+          value={status}
+          // The phone asks once; after that, only Settings can change it.
+          onPress={() =>
+            permission && !permission.granted && permission.canAskAgain
+              ? void requestPermission()
+              : void Linking.openSettings()
+          }
+        />
+      </LinkGroup>
+    </View>
+  );
+}

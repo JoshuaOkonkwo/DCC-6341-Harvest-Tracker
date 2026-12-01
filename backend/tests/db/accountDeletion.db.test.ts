@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "../../src/db/index.js";
@@ -69,15 +68,6 @@ async function loginIsDeleted(userId: string) {
     sql`select deleted_at is not null as deleted from auth.users where id = ${userId}`,
   );
   return rows[0]?.deleted ?? false;
-}
-
-async function rejection(promise: Promise<unknown>) {
-  try {
-    await promise;
-  } catch (error) {
-    return error as Error & { status?: number };
-  }
-  throw new Error("Expected the call to fail");
 }
 
 describe("deleting an account", () => {
@@ -163,10 +153,10 @@ describe("deleting an account", () => {
     const user = await fixtures.user();
     const own = await personalGarden(user);
 
-    const error = await rejection(deleteAccount(user, "not the password"));
-
-    expect(error.status).toBe(403);
-    expect(error.message).toBe("That password isn't right.");
+    await expect(deleteAccount(user, "not the password")).rejects.toMatchObject({
+      status: 403,
+      message: "That password isn't right.",
+    });
     expect(await db.select().from(garden).where(eq(garden.id, own.id))).toHaveLength(1);
     expect(await loginIsDeleted(user)).toBe(false);
   });
@@ -174,10 +164,10 @@ describe("deleting an account", () => {
   it("stops after five wrong passwords, even when the next one is right", async () => {
     const user = await fixtures.user();
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      expect((await rejection(deleteAccount(user, `wrong-${attempt}`))).status).toBe(403);
+      await expect(deleteAccount(user, `wrong-${attempt}`)).rejects.toMatchObject({ status: 403 });
     }
 
-    expect((await rejection(deleteAccount(user, PASSWORD))).status).toBe(429);
+    await expect(deleteAccount(user, PASSWORD)).rejects.toMatchObject({ status: 429 });
     expect(await loginIsDeleted(user)).toBe(false);
   });
 
@@ -185,19 +175,17 @@ describe("deleting an account", () => {
     const owner = await fixtures.user();
     const { organization } = await fixtures.organizationWithManager(owner);
 
-    const error = await rejection(deleteAccount(owner, "not the password"));
-
-    expect(error.status).toBe(409);
-    expect(error.message).toBe(
-      `Transfer ownership of ${organization.name} before deleting your account.`,
-    );
+    await expect(deleteAccount(owner, "not the password")).rejects.toMatchObject({
+      status: 409,
+      message: `Transfer ownership of ${organization.name} before deleting your account.`,
+    });
     const [kept] = await db.select().from(profile).where(eq(profile.id, owner));
     expect(kept?.firstName).not.toBe("Deleted");
     expect(await loginIsDeleted(owner)).toBe(false);
   });
 
   it("works for someone with nothing but an account", async () => {
-    const user = await fixtures.user(`Solo${randomUUID().slice(0, 4)}`);
+    const user = await fixtures.user();
 
     await deleteAccount(user, PASSWORD);
 
