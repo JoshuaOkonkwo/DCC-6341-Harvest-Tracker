@@ -17,6 +17,7 @@ import {
 } from "../../src/services/classroomService.js";
 import { changeMemberRole } from "../../src/services/organizationMemberService.js";
 import { findBuiltInRole } from "../../src/repositories/resourceRoleRepository.js";
+import type { ActivityWhen } from "../../src/repositories/classroomActivityRepository.js";
 import { listClassroomMembers } from "../../src/repositories/classroomRepository.js";
 import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
@@ -28,7 +29,7 @@ import { createSchool, inDays, recordSubmission } from "./support/school.js";
 const fixtures = createFixtures();
 afterEach(() => fixtures.cleanup());
 
-const PAGE = { scope: "current" as const, limit: 20 };
+const PAGE = { when: "upcoming" as const, limit: 20 };
 
 function draft(overrides: Partial<NewActivityInput> = {}): NewActivityInput {
   return {
@@ -40,12 +41,8 @@ function draft(overrides: Partial<NewActivityInput> = {}): NewActivityInput {
   };
 }
 
-async function titlesFor(
-  userId: string,
-  classroomId: string,
-  scope: "current" | "archived" = "current",
-) {
-  const page = await listActivitiesOfClassroom(userId, classroomId, { ...PAGE, scope });
+async function titlesFor(userId: string, classroomId: string, when: ActivityWhen = "upcoming") {
+  const page = await listActivitiesOfClassroom(userId, classroomId, { ...PAGE, when });
   return page.items.map((item) => item.title);
 }
 
@@ -169,7 +166,12 @@ describe("createActivity", () => {
     expect(
       await errorMessage(createActivity(school.student.userId, school.biology.id, draft())),
     ).toBe("Only this class's educators and Managers can create activities.");
-    expect(await db.select().from(classroomActivity)).toEqual([]);
+    expect(
+      await db
+        .select()
+        .from(classroomActivity)
+        .where(eq(classroomActivity.classroomId, school.biology.id)),
+    ).toEqual([]);
   });
 
   it("stops an educator moved to Viewer at once", async () => {
@@ -212,7 +214,12 @@ describe("createActivity", () => {
         ),
       ),
     ).toBe(404);
-    expect(await db.select().from(classroomActivity)).toEqual([]);
+    expect(
+      await db
+        .select()
+        .from(classroomActivity)
+        .where(eq(classroomActivity.classroomId, school.biology.id)),
+    ).toEqual([]);
   });
 
   it("rejects a class garden the educator can't see", async () => {
@@ -321,7 +328,8 @@ describe("listActivitiesOfClassroom and getActivity", () => {
       draft({ title: "Chemistry homework", status: "published" }),
     );
 
-    expect(await titlesFor(school.student.userId, school.biology.id)).toEqual(["Closed", "Open"]);
+    expect(await titlesFor(school.student.userId, school.biology.id)).toEqual(["Open"]);
+    expect(await titlesFor(school.student.userId, school.biology.id, "past")).toEqual(["Closed"]);
     expect(await titlesFor(school.chemistryStudent.userId, school.chemistry.id)).toEqual([
       "Chemistry homework",
     ]);
@@ -334,7 +342,7 @@ describe("listActivitiesOfClassroom and getActivity", () => {
       await errorStatus(
         listActivitiesOfClassroom(school.student.userId, school.biology.id, {
           ...PAGE,
-          scope: "archived",
+          when: "archived",
         }),
       ),
     ).toBe(403);
@@ -429,6 +437,47 @@ describe("listActivitiesOfClassroom and getActivity", () => {
     expect(first.items.map((item) => item.title)).toEqual(["Day 1", "Day 2"]);
     expect(second.items.map((item) => item.title)).toEqual(["Day 3"]);
     expect(second.next).toBeNull();
+  });
+
+  it("splits the list into upcoming, overdue, and past, each in its own order", async () => {
+    const school = await createSchool(fixtures);
+    const make = async (title: string, days: number, status: "draft" | "published") =>
+      createActivity(
+        school.teacher.userId,
+        school.biology.id,
+        draft({ title, status, dueAt: inDays(days) }),
+      );
+    await make("Draft", 3, "draft");
+    await make("Next week", 7, "published");
+    await make("Tomorrow", 1, "published");
+    // Publishing needs a due date still to come, so these are moved into the past afterwards.
+    const lastWeek = await make("Last week", 2, "published");
+    const yesterday = await make("Yesterday", 2, "published");
+    const closed = await make("Closed", 2, "published");
+    for (const [activity, days] of [
+      [lastWeek, -7],
+      [yesterday, -1],
+      [closed, -3],
+    ] as const) {
+      await db
+        .update(classroomActivity)
+        .set({ dueAt: new Date(inDays(days)) })
+        .where(eq(classroomActivity.id, activity.id));
+    }
+    await changeActivity(school.teacher.userId, closed.id, { status: "closed" });
+
+    const { teacher, student } = school;
+    expect(await titlesFor(teacher.userId, school.biology.id)).toEqual([
+      "Tomorrow",
+      "Draft",
+      "Next week",
+    ]);
+    expect(await titlesFor(student.userId, school.biology.id)).toEqual(["Tomorrow", "Next week"]);
+    expect(await titlesFor(student.userId, school.biology.id, "overdue")).toEqual([
+      "Yesterday",
+      "Last week",
+    ]);
+    expect(await titlesFor(student.userId, school.biology.id, "past")).toEqual(["Closed"]);
   });
 });
 

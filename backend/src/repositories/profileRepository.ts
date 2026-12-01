@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import { profile } from "../db/schema/index.js";
+import type { Executor } from "./executor.js";
 
 type Profile = typeof profile.$inferSelect;
 
@@ -52,4 +53,14 @@ export async function createProfileIfMissing(id: string, firstName: string, last
     profile: existingProfile,
     created: false,
   };
+}
+
+// A deleted account keeps its row, so the records it made keep pointing at it, renamed "Deleted user".
+export async function anonymizeProfile(executor: Executor, id: string) {
+  const [updated] = await executor
+    .update(profile)
+    .set({ firstName: "Deleted", lastName: "user", updatedAt: new Date() })
+    .where(eq(profile.id, id))
+    .returning({ id: profile.id });
+  return updated !== undefined;
 }

@@ -62,6 +62,9 @@ const JOINED_CLASS: JoinResult = {
 };
 
 beforeEach(() => {
+  jest
+    .mocked(api.getOrganizationMonth)
+    .mockResolvedValue({ from: "2026-06-01", harvests: 0, observations: 0, plantings: 0 });
   jest.clearAllMocks();
   mockCanGoBack.mockReturnValue(true);
   takeFlash("organization:o-1");

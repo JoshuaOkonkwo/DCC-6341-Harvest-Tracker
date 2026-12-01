@@ -1,100 +1,118 @@
 import { useRouter } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { LinkGroup, LinkRow } from "@/components/ui/link-row";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
-import { Pill } from "@/components/ui/pill";
-import { Screen } from "@/components/ui/screen";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SuccessNote } from "@/components/ui/success-note";
-import { ExpandableText } from "@/components/ui/expandable-text";
 import { Palette } from "@/constants/palette";
+import { ActivitiesSection } from "@/features/activities/activities-screen";
+import { BannerPage } from "@/features/organizations/banner-page";
+import { OrganizationBanner } from "@/features/organizations/organization-art";
 import { classroomFlashKey, useFlash } from "@/hooks/use-flash";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
 
 import { getClassroom } from "./api";
-import { fullName, studentsLabel } from "./classroom-form";
-import { colorOf } from "@/constants/card-colors";
+import { ClassroomGardensSection } from "./classroom-gardens-screen";
+import { classroomContext } from "./classroom-form";
 
-// One class, laid out like a Canvas course: a header in the class's colour, then a row for each
-// part of it. Later stories add rows (such as files) rather than tabs that would start empty.
+// One class, laid out like its organization's page: a banner in the class's colour, its name, then
+// its activities or its gardens, one at a time. The top bar opens the class's own page (people,
+// invites, settings, what it is): a gear for the people who run it, an ⓘ for everyone else.
 export function ClassroomScreen({ classroomId }: { classroomId: string }) {
   const router = useRouter();
   const load = useCallback(() => getClassroom(classroomId), [classroomId]);
   const classroom = useResource(load);
   useRefreshOnFocus(classroom.reload);
   const flash = useFlash(classroomFlashKey(classroomId));
+  const [tab, setTab] = useState<"activities" | "gardens">("activities");
 
-  if (classroom.error && !classroom.data) {
-    return (
-      <Screen>
-        <LoadFailed message={classroom.error.message} onRetry={classroom.reload} />
-      </Screen>
-    );
-  }
-  if (!classroom.data) {
-    return (
-      <Screen>
-        <LoadingNote label="Loading class…" />
-      </Screen>
-    );
-  }
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/organizations");
+  };
 
   const c = classroom.data;
-  const open = (page: "activities" | "gardens" | "people" | "invites" | "settings") =>
-    router.push(`/classrooms/${classroomId}/${page}`);
-  const educators = c.educators.map(fullName).join(", ");
-  const seesStudents = c.actions.includes("view_students");
+  if (!c) {
+    return (
+      <BannerPage refresh={[]} bar={{ title: "", noun: "class", onBack: back }}>
+        {classroom.error ? (
+          <LoadFailed message={classroom.error.message} onRetry={classroom.reload} />
+        ) : (
+          <LoadingNote label="Loading class…" />
+        )}
+      </BannerPage>
+    );
+  }
+
+  const runsIt = c.actions.some(
+    (action) => action === "edit" || action === "manage_students" || action === "manage_educators",
+  );
+  const showDetails = () => router.push(`/classrooms/${classroomId}/details`);
 
   return (
-    <Screen refresh={[classroom]}>
-      <View style={[styles.header, { backgroundColor: colorOf(c.color) }]}>
+    <BannerPage
+      banner={<OrganizationBanner organization={{ id: c.id, color: c.color }} />}
+      refresh={[classroom]}
+      bar={{
+        title: c.name,
+        noun: "class",
+        onBack: back,
+        onOptions: runsIt ? showDetails : undefined,
+        onAbout: runsIt ? undefined : showDetails,
+        onInvite: c.actions.includes("manage_students")
+          ? () => router.push(`/classrooms/${classroomId}/invites`)
+          : undefined,
+        inviteLabel: "Invite students",
+      }}
+    >
+      <View style={styles.identity}>
         <Text accessibilityRole="header" style={styles.name}>
           {c.name}
         </Text>
-        {c.sectionLabel ? <Text style={styles.section}>{c.sectionLabel}</Text> : null}
+        {classroomContext(c) ? <Text style={styles.context}>{classroomContext(c)}</Text> : null}
+        {c.status === "archived" ? <Text style={styles.context}>Archived</Text> : null}
         {c.description ? (
-          <ExpandableText
-            text={c.description}
-            style={styles.description}
-            toggleColor={Palette.white}
-          />
+          <View style={styles.description}>
+            <ExpandableText text={c.description} style={styles.descriptionText} />
+          </View>
         ) : null}
-        <Text style={styles.educators}>
-          {educators ? `Educators: ${educators}` : "No educators yet"}
-        </Text>
       </View>
-      {c.status === "archived" ? <Pill label="Archived" tone="warning" /> : null}
+
       {flash.message ? <SuccessNote message={flash.message} /> : null}
+      {/* A refresh that failed. What's shown is from before it. */}
       {classroom.error ? (
         <LoadFailed message={classroom.error.message} onRetry={classroom.reload} />
       ) : null}
 
-      <LinkGroup>
-        <LinkRow label="Activities" onPress={() => open("activities")} />
-        <LinkRow label="Gardens" onPress={() => open("gardens")} />
-        <LinkRow
-          label="People"
-          value={seesStudents ? studentsLabel(c.studentCount) : undefined}
-          onPress={() => open("people")}
+      <View style={styles.tabs}>
+        <SegmentedControl
+          label="Show"
+          options={[
+            { value: "activities", label: "Activities" },
+            { value: "gardens", label: "Gardens" },
+          ]}
+          value={tab}
+          onChange={setTab}
         />
-        {c.actions.includes("manage_students") ? (
-          <LinkRow label="Invite students" onPress={() => open("invites")} />
-        ) : null}
-        {c.actions.includes("edit") ? (
-          <LinkRow label="Class settings" onPress={() => open("settings")} />
-        ) : null}
-      </LinkGroup>
-    </Screen>
+      </View>
+      {tab === "activities" ? (
+        <ActivitiesSection classroom={c} />
+      ) : (
+        <ClassroomGardensSection classroom={c} />
+      )}
+    </BannerPage>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { borderRadius: 24, padding: 20, gap: 6 },
-  name: { color: Palette.white, fontSize: 22, fontWeight: "700" },
-  section: { color: Palette.white, fontSize: 14, fontWeight: "600" },
-  description: { color: Palette.white, fontSize: 14, lineHeight: 21 },
-  educators: { color: Palette.white, fontSize: 13, marginTop: 4 },
+  identity: { gap: 4, paddingTop: 16 },
+  name: { color: Palette.forest, fontSize: 22, fontWeight: "700" },
+  context: { color: Palette.secondaryText, fontSize: 13 },
+  description: { marginTop: 4 },
+  descriptionText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
+  tabs: { marginTop: 4 },
 });

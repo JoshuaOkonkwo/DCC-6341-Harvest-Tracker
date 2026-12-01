@@ -7,6 +7,7 @@ import {
   findMembershipById,
   findMembershipOrganizationId,
   findOrganizationSettings,
+  isAccountDeleted,
   listMembers,
   lockOrganization,
   setOrganizationOwner,
@@ -139,6 +140,9 @@ export async function reinstateMember(userId: string, membershipId: string) {
     if (target.status !== "removed") {
       throw httpError(409, "Only a removed member can be reinstated.");
     }
+    if (await isAccountDeleted(tx, target.userId)) {
+      throw httpError(409, "That person deleted their account, so they can't be reinstated.");
+    }
     if (!outranks(caller, target.roleRank)) throw httpError(403, BELOW_YOU);
     if (organization.memberLimit !== null) {
       const occupiedSeats = await countMembershipsTowardLimit(tx, organization.id);
@@ -204,7 +208,7 @@ export async function transferOwnership(
   });
 }
 
-async function endMembership(tx: Executor, organizationId: string, membershipId: string) {
+export async function endMembership(tx: Executor, organizationId: string, membershipId: string) {
   await updateMembershipStatus(tx, organizationId, membershipId, "removed");
   // Otherwise an old exception would come back if the member is reinstated or joins again. Their
   // classes go too, so coming back doesn't put them back in a class.

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getProfile: vi.fn(),
   initializeProfile: vi.fn(),
   updateProfile: vi.fn(),
+  deleteAccount: vi.fn(),
 }));
 
 // Mock token verification in requireAuth.
@@ -19,6 +20,10 @@ vi.mock("../../src/services/profileService.js", () => ({
   getProfile: mocks.getProfile,
   initializeProfile: mocks.initializeProfile,
   updateProfile: mocks.updateProfile,
+}));
+
+vi.mock("../../src/services/accountService.js", () => ({
+  deleteAccount: mocks.deleteAccount,
 }));
 
 // Import the real Express app.
@@ -195,5 +200,50 @@ describe("GET /api/v1/me", () => {
 
     expect(response.status).toBe(401);
     expect(mocks.getProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe("DELETE /api/v1/me", () => {
+  function deleteAccount(body?: Record<string, unknown>) {
+    const call = request(app).delete(ENDPOINT).set("Authorization", `Bearer ${VALID_TOKEN}`);
+    return body ? call.send(body) : call;
+  }
+
+  it("deletes the caller's account with the password as typed", async () => {
+    mocks.deleteAccount.mockResolvedValue(undefined);
+
+    const response = await deleteAccount({ password: " secret pass " });
+
+    expect(response.status).toBe(204);
+    expect(mocks.deleteAccount).toHaveBeenCalledWith(TEST_USER_ID, " secret pass ");
+  });
+
+  it.each([
+    ["no body", undefined],
+    ["an empty password", { password: "" }],
+    ["a user id", { password: "Password1", userId: TEST_USER_ID }],
+  ])("rejects %s with 400", async (_case, body) => {
+    const response = await deleteAccount(body);
+
+    expect(response.status).toBe(400);
+    expect(mocks.deleteAccount).not.toHaveBeenCalled();
+  });
+
+  it("passes on the service's refusal", async () => {
+    mocks.deleteAccount.mockRejectedValue(
+      Object.assign(new Error("That password isn't right."), { status: 403 }),
+    );
+
+    const response = await deleteAccount({ password: "wrong" });
+
+    expect(response.status).toBe(403);
+    expect(response.body).toEqual({ error: "That password isn't right." });
+  });
+
+  it("requires an access token", async () => {
+    const response = await request(app).delete(ENDPOINT).send({ password: "Password1" });
+
+    expect(response.status).toBe(401);
+    expect(mocks.deleteAccount).not.toHaveBeenCalled();
   });
 });

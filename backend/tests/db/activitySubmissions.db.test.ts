@@ -461,7 +461,7 @@ describe("progress", () => {
     const activity = await measureActivity(s);
     await handIn(s, activity.id);
     await startSubmission(s.secondStudent.userId, activity.id, { plantingId: s.tomato.id });
-    const page = { scope: "current" as const, limit: 20 };
+    const page = { when: "upcoming" as const, limit: 20 };
 
     const forTeacher = await listActivitiesOfClassroom(s.teacher.userId, s.biology.id, page);
     const forStudent = await listActivitiesOfClassroom(s.secondStudent.userId, s.biology.id, page);

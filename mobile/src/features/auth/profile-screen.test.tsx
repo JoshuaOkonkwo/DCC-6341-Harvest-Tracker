@@ -49,6 +49,14 @@ describe("ProfileScreen", () => {
     expect(mockPush).toHaveBeenCalledWith("/edit-profile");
   });
 
+  it("opens Privacy", async () => {
+    await showScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Privacy" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/privacy");
+  });
+
   it("asks before signing out, and can be cancelled", async () => {
     await showScreen();
 

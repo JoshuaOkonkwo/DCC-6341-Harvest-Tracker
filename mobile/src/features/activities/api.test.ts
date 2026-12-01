@@ -45,10 +45,10 @@ describe("activities", () => {
   });
 
   it("lists a class's activities a page at a time", async () => {
-    await listActivities("c-1", { scope: "archived", cursor: "x" });
+    await listActivities("c-1", { when: "overdue", cursor: "x" });
 
     expect(request).toHaveBeenCalledWith("/classrooms/c-1/activities", {
-      query: { scope: "archived", cursor: "x" },
+      query: { when: "overdue", cursor: "x" },
     });
   });
 

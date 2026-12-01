@@ -1,25 +1,12 @@
 import { Ionicons } from "@react-native-vector-icons/ionicons";
-import { StatusBar } from "expo-status-bar";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, {
-  Extrapolation,
-  interpolate,
-  useAnimatedReaction,
-  useAnimatedRef,
-  useDerivedValue,
-  useScrollOffset,
-  useSharedValue,
-} from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { scheduleOnRN } from "react-native-worklets";
 
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
-import { PullProvider, usePullToRefresh } from "@/components/ui/pull-to-refresh";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SuccessNote } from "@/components/ui/success-note";
@@ -34,14 +21,12 @@ import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
 
-import { getOrganization } from "./api";
+import { getOrganization, getOrganizationMonth } from "./api";
+import { BannerPage } from "./banner-page";
+import { MonthStrip } from "./month-strip";
 import { OrganizationBanner, OrganizationThumbnail } from "./organization-art";
 import { membersLabel } from "./organization-form";
-import { OrganizationTopBar, TOP_BAR_HEIGHT } from "./organization-top-bar";
 
-// Same as Screen's, so the page lines up with the rest of the app on wide screens.
-const MAX_CONTENT_WIDTH = 800;
-// Descriptions longer than this start folded to three lines.
 const THUMBNAIL = 76;
 
 // One organization, laid out like a Facebook group: its banner and name at the top, then its
@@ -50,7 +35,6 @@ const THUMBNAIL = 76;
 // else. Either stays in reach however long the list of gardens gets.
 export function OrganizationScreen({ organizationId }: { organizationId: string }) {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
 
   const load = useCallback(() => getOrganization(organizationId), [organizationId]);
   const organization = useResource(load);
@@ -59,6 +43,8 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
     [organizationId],
   );
   const gardens = usePagedResource(loadGardens);
+  const loadMonth = useCallback(() => getOrganizationMonth(organizationId), [organizationId]);
+  const month = useResource(loadMonth);
 
   const flash = useFlash(organizationFlashKey(organizationId));
   // An educational organization's page has its gardens and its classes, one at a time.
@@ -66,66 +52,32 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
 
   const { reload: reloadOrganization } = organization;
   const { reload: reloadGardens } = gardens;
+  const { reload: reloadMonth } = month;
   const refresh = useCallback(() => {
     reloadOrganization();
     reloadGardens();
-  }, [reloadOrganization, reloadGardens]);
+    reloadMonth();
+  }, [reloadOrganization, reloadGardens, reloadMonth]);
   useRefreshOnFocus(refresh);
-  // The page draws its own scroll view, under its own top bar, so it sets up pulling down itself.
-  const { refreshControl, context: pullContext } = usePullToRefresh(
-    [organization, gardens],
-    insets.top + TOP_BAR_HEIGHT,
-  );
-
-  // How far the page has scrolled decides how solid the top bar is: see-through over the banner,
-  // solid once the banner has gone under it.
-  const scrollRef = useAnimatedRef<Animated.ScrollView>();
-  const offset = useScrollOffset(scrollRef);
-  const [bannerHeight, setBannerHeight] = useState(0);
-  const barBottom = insets.top + TOP_BAR_HEIGHT;
-  const progress = useDerivedValue(() =>
-    bannerHeight === 0
-      ? 0
-      : interpolate(
-          offset.value,
-          [bannerHeight - barBottom - 32, bannerHeight - barBottom],
-          [0, 1],
-          Extrapolation.CLAMP,
-        ),
-  );
-  // Light status bar text over the dark banner, dark once the bar is solid.
-  const [overBanner, setOverBanner] = useState(true);
-  useAnimatedReaction(
-    () => progress.value < 0.5,
-    (now, before) => {
-      if (now !== before) scheduleOnRN(setOverBanner, now);
-    },
-  );
-  const solid = useSharedValue(1);
 
   const back = () => {
     if (router.canGoBack()) router.back();
     else router.replace("/organizations");
   };
 
-  // Until the organization has loaded there is no banner, so the bar is solid from the start.
-  if (!organization.data) {
+  const org = organization.data;
+  if (!org) {
     return (
-      <View style={styles.page}>
-        <StatusBar style="dark" />
-        <View style={[styles.body, { paddingTop: barBottom + 16 }]}>
-          {organization.error ? (
-            <LoadFailed message={organization.error.message} onRetry={organization.reload} />
-          ) : (
-            <LoadingNote label="Loading organization…" />
-          )}
-        </View>
-        <OrganizationTopBar title="" progress={solid} onBack={back} />
-      </View>
+      <BannerPage refresh={[]} bar={{ title: "", onBack: back }}>
+        {organization.error ? (
+          <LoadFailed message={organization.error.message} onRetry={organization.reload} />
+        ) : (
+          <LoadingNote label="Loading organization…" />
+        )}
+      </BannerPage>
     );
   }
 
-  const org = organization.data;
   const educational = org.organizationType === "educational";
   const canManage = org.capabilities.includes("manage_members");
   const canChangeSettings = org.capabilities.includes("manage_organization");
@@ -136,108 +88,112 @@ export function OrganizationScreen({ organizationId }: { organizationId: string 
   const managesSomething = canManage || canChangeSettings;
 
   return (
-    <View style={styles.page}>
-      <StatusBar style={overBanner ? "light" : "dark"} />
-      <Animated.ScrollView
-        ref={scrollRef}
-        scrollEventThrottle={16}
-        style={styles.page}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
-        refreshControl={refreshControl}
-      >
-        <View onLayout={(event) => setBannerHeight(event.nativeEvent.layout.height)}>
-          <OrganizationBanner organization={org} />
+    <BannerPage
+      banner={<OrganizationBanner organization={org} />}
+      refresh={[organization, gardens, month]}
+      bar={{
+        title: org.name,
+        onBack: back,
+        onOptions: managesSomething ? showDetails : undefined,
+        onAbout: managesSomething ? undefined : showDetails,
+        onInvite: canManage ? invite : undefined,
+      }}
+    >
+      <View style={styles.identity}>
+        <View style={styles.thumbnailFrame}>
+          <OrganizationThumbnail organization={org} size={THUMBNAIL} />
         </View>
-
-        <View style={styles.body}>
-          <View style={styles.identity}>
-            <View style={styles.thumbnailFrame}>
-              <OrganizationThumbnail organization={org} size={THUMBNAIL} />
-            </View>
-            {/* The whole name, wrapped: this is the one place someone needs all of it. */}
-            <Text accessibilityRole="header" style={styles.name}>
-              {org.name}
-            </Text>
-            <Text style={styles.context}>{membersLabel(org)}</Text>
-            {org.description ? (
-              <View style={styles.description}>
-                <ExpandableText text={org.description} style={styles.descriptionText} />
-              </View>
-            ) : null}
+        {/* The whole name, wrapped: this is the one place someone needs all of it. */}
+        <Text accessibilityRole="header" style={styles.name}>
+          {org.name}
+        </Text>
+        <Text style={styles.context}>{membersLabel(org)}</Text>
+        {org.description ? (
+          <View style={styles.description}>
+            <ExpandableText text={org.description} style={styles.descriptionText} />
           </View>
+        ) : null}
+      </View>
 
-          {/* Below the thumbnail, which overlaps the top of this section. */}
-          {flash.message ? <SuccessNote message={flash.message} /> : null}
+      {/* Below the thumbnail, which overlaps the top of this section. */}
+      {flash.message ? <SuccessNote message={flash.message} /> : null}
 
-          {/* A refresh that failed. What's shown is from before it. */}
-          {organization.error ? (
-            <LoadFailed message={organization.error.message} onRetry={organization.reload} />
-          ) : null}
+      {/* A refresh that failed. What's shown is from before it. */}
+      {organization.error ? (
+        <LoadFailed message={organization.error.message} onRetry={organization.reload} />
+      ) : null}
 
-          {canManage && org.memberCount === 1 ? (
-            <View testID="invite-nudge" style={styles.nudge}>
-              <Text style={styles.nudgeText}>{"You're the only member."}</Text>
-              <Pressable
-                accessibilityRole="link"
-                accessibilityLabel="Invite people"
-                hitSlop={8}
-                onPress={invite}
-                style={({ pressed }) => [styles.nudgeLink, pressed && styles.pressed]}
-              >
-                <Ionicons name="person-add-outline" size={17} color={Palette.deepGreen} />
-                <Text style={styles.nudgeLinkText}>Invite people</Text>
-              </Pressable>
-            </View>
-          ) : null}
-
-          {educational ? (
-            <View style={styles.tabs}>
-              <SegmentedControl
-                label="Show"
-                options={[
-                  { value: "gardens", label: "Gardens" },
-                  { value: "classes", label: "Classes" },
-                ]}
-                value={tab}
-                onChange={setTab}
-              />
-            </View>
-          ) : null}
-
-          {educational && tab === "classes" ? (
-            <PullProvider value={pullContext}>
-              <ClassesSection organizationId={organizationId} capabilities={org.capabilities} />
-            </PullProvider>
-          ) : (
-            <>
-              <SectionHeader
-                title="Gardens"
-                action={
-                  canCreateGardens && gardens.items && gardens.items.length > 0
-                    ? { label: "New", accessibilityLabel: "Create garden", onPress: createGarden }
-                    : undefined
-                }
-              />
-              <Gardens
-                gardens={gardens}
-                canCreate={canCreateGardens}
-                onCreate={createGarden}
-                onOpen={(gardenId) => router.push(`/gardens/${gardenId}`)}
-              />
-            </>
-          )}
+      {canManage && org.memberCount === 1 ? (
+        <View testID="invite-nudge" style={styles.nudge}>
+          <Text style={styles.nudgeText}>{"You're the only member."}</Text>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="Invite people"
+            hitSlop={8}
+            onPress={invite}
+            style={({ pressed }) => [styles.nudgeLink, pressed && styles.pressed]}
+          >
+            <Ionicons name="person-add-outline" size={17} color={Palette.deepGreen} />
+            <Text style={styles.nudgeLinkText}>Invite people</Text>
+          </Pressable>
         </View>
-      </Animated.ScrollView>
+      ) : null}
 
-      <OrganizationTopBar
-        title={org.name}
-        progress={progress}
-        onBack={back}
-        onOptions={managesSomething ? showDetails : undefined}
-        onAbout={managesSomething ? undefined : showDetails}
-        onInvite={canManage ? invite : undefined}
-      />
-    </View>
+      {/* Extra to the page: if it can't load, it's simply left out. */}
+      {month.data ? <MonthStrip month={month.data} /> : null}
+
+      {/* The organization's discussion board: posts and photos from its members. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Open the discussion board"
+        onPress={() => router.push(`/organizations/${organizationId}/discussion`)}
+        style={({ pressed }) => [styles.discussion, pressed && styles.discussionPressed]}
+      >
+        <View style={styles.discussionIcon}>
+          <Ionicons name="chatbubbles-outline" size={20} color={Palette.deepGreen} />
+        </View>
+        <View style={styles.discussionText}>
+          <Text style={styles.discussionTitle}>Discussion</Text>
+          <Text style={styles.discussionDetail}>Posts, questions, and photos from members</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={Palette.subtleIcon} />
+      </Pressable>
+
+      {educational ? (
+        <View style={styles.tabs}>
+          <SegmentedControl
+            label="Show"
+            options={[
+              { value: "gardens", label: "Gardens" },
+              { value: "classes", label: "Classes" },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+        </View>
+      ) : null}
+
+      {educational && tab === "classes" ? (
+        <ClassesSection organizationId={organizationId} capabilities={org.capabilities} />
+      ) : (
+        <>
+          <SectionHeader
+            title="Gardens"
+            action={
+              canCreateGardens && gardens.items && gardens.items.length > 0
+                ? { label: "New", accessibilityLabel: "Create garden", onPress: createGarden }
+                : undefined
+            }
+          />
+          <Gardens
+            gardens={gardens}
+            canCreate={canCreateGardens}
+            onCreate={createGarden}
+            onOpen={(gardenId) => router.push(`/gardens/${gardenId}`)}
+          />
+        </>
+      )}
+    </BannerPage>
   );
 }
 
@@ -285,14 +241,6 @@ function Gardens({ gardens, canCreate, onCreate, onOpen }: GardensProps) {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: Palette.pageBackground },
-  body: {
-    gap: 12,
-    paddingHorizontal: 16,
-    width: "100%",
-    maxWidth: MAX_CONTENT_WIDTH,
-    alignSelf: "center",
-  },
   identity: { gap: 6 },
   // Overlaps the banner's bottom edge, with a white rim so it stands off it.
   thumbnailFrame: {
@@ -307,7 +255,10 @@ const styles = StyleSheet.create({
   context: { color: Palette.secondaryText, fontSize: 13 },
   description: { gap: 2, marginTop: 4 },
   descriptionText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
+  // Room below it, so the card that follows (Discussion, in a new organization with no This month
+  // strip) doesn't sit tight under a plain line of text.
   nudge: {
+    marginBottom: 8,
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
@@ -319,6 +270,29 @@ const styles = StyleSheet.create({
   nudgeLinkText: { color: Palette.deepGreen, fontSize: 14, fontWeight: "600" },
   pressed: { opacity: 0.6 },
   tabs: { marginTop: 4 },
+  discussion: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 60,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    backgroundColor: Palette.white,
+  },
+  discussionPressed: { backgroundColor: Palette.paleGreen },
+  discussionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Palette.paleGreen,
+  },
+  discussionText: { flex: 1, gap: 2 },
+  discussionTitle: { color: Palette.forest, fontSize: 15, fontWeight: "700" },
+  discussionDetail: { color: Palette.secondaryText, fontSize: 13 },
   empty: { gap: 12 },
   emptyText: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
 });

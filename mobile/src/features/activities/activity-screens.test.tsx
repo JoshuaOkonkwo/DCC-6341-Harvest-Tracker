@@ -98,9 +98,56 @@ beforeEach(() => {
 });
 
 describe("ActivitiesScreen", () => {
-  it("lets an educator open activities, switch to archived ones, and create one", async () => {
+  const empty = { items: [], nextCursor: null };
+
+  it("shows overdue, then upcoming, with the closed ones folded away", async () => {
+    getClassroom.mockResolvedValue(classroom({ myRole: "student", actions: [] }));
+    listActivities.mockImplementation(async (_id, { when } = {}) =>
+      when === "overdue"
+        ? {
+            items: [activity({ id: "a-2", title: "Weigh the beans", status: "published" })],
+            nextCursor: null,
+          }
+        : when === "upcoming"
+          ? { items: [activity({ status: "published" })], nextCursor: null }
+          : empty,
+    );
+
+    await render(<ActivitiesScreen classroomId="c-1" />);
+
+    expect(await screen.findByText("Weigh the beans")).toBeTruthy();
+    expect(screen.getByText("Measure the tomatoes")).toBeTruthy();
+    expect(listActivities).not.toHaveBeenCalledWith(
+      "c-1",
+      expect.objectContaining({ when: "past" }),
+    );
+    expect(screen.queryByRole("button", { name: "Archived" })).toBeNull();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Closed" }));
+    expect(await screen.findByText("No closed activities.")).toBeTruthy();
+    expect(listActivities).toHaveBeenCalledWith("c-1", { when: "past", cursor: undefined });
+  });
+
+  it("leaves out Overdue while nothing is overdue", async () => {
+    getClassroom.mockResolvedValue(classroom({ myRole: "student", actions: [] }));
+    listActivities.mockResolvedValue(empty);
+
+    await render(<ActivitiesScreen classroomId="c-1" />);
+
+    expect(
+      await screen.findByText(
+        "Nothing coming up. New activities appear here once your educators publish them.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Overdue" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create activity" })).toBeNull();
+  });
+
+  it("lets an educator open and create activities, and unfold the archived ones", async () => {
     getClassroom.mockResolvedValue(classroom());
-    listActivities.mockResolvedValue({ items: [activity()], nextCursor: null });
+    listActivities.mockImplementation(async (_id, { when } = {}) =>
+      when === "upcoming" ? { items: [activity()], nextCursor: null } : empty,
+    );
 
     await render(<ActivitiesScreen classroomId="c-1" />);
 
@@ -112,28 +159,8 @@ describe("ActivitiesScreen", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Create activity" }));
     expect(mockPush).toHaveBeenCalledWith("/classrooms/c-1/activities/new");
 
-    listActivities.mockResolvedValue({ items: [], nextCursor: null });
-    await fireEvent.press(screen.getByRole("radio", { name: "Archived" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Archived" }));
     expect(await screen.findByText("No activities have been archived.")).toBeTruthy();
-    expect(listActivities).toHaveBeenLastCalledWith("c-1", {
-      scope: "archived",
-      cursor: undefined,
-    });
-  });
-
-  it("shows a student only the list, with no way to create or filter", async () => {
-    getClassroom.mockResolvedValue(classroom({ myRole: "student", actions: [] }));
-    listActivities.mockResolvedValue({ items: [], nextCursor: null });
-
-    await render(<ActivitiesScreen classroomId="c-1" />);
-
-    expect(
-      await screen.findByText(
-        "No activities yet. They'll appear here once your educators publish them.",
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Create activity" })).toBeNull();
-    expect(screen.queryByRole("radio", { name: "Archived" })).toBeNull();
   });
 });
 
@@ -345,7 +372,7 @@ describe("EditActivityScreen", () => {
 describe("ActivityCard", () => {
   const past = "2020-03-03T17:00:00.000Z";
 
-  it("marks a published activity past its due date with a Past due pill, keeping the date as it is", async () => {
+  it("marks a published activity past its due date with a Past due badge, keeping the date as it is", async () => {
     await render(
       <ActivityCard
         activity={activity({ status: "published", dueAt: past })}
@@ -355,9 +382,10 @@ describe("ActivityCard", () => {
 
     expect(screen.getByText(/^Due /)).toBeTruthy();
     expect(screen.getByText("Past due")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /, Past due, Due / })).toBeTruthy();
   });
 
-  it("doesn't mark one that isn't due yet, or a draft", async () => {
+  it("shows no badge on one that isn't due yet, and no Open label", async () => {
     await render(
       <ActivityCard
         activity={activity({ status: "published", dueAt: FUTURE })}
@@ -365,10 +393,14 @@ describe("ActivityCard", () => {
       />,
     );
     expect(screen.queryByText("Past due")).toBeNull();
+    expect(screen.queryByText("Open")).toBeNull();
+  });
 
+  it("says a draft isn't visible to students, and doesn't mark it past due", async () => {
     await render(
       <ActivityCard activity={activity({ status: "draft", dueAt: past })} onPress={jest.fn()} />,
     );
     expect(screen.queryByText("Past due")).toBeNull();
+    expect(screen.getByText("Draft, not visible to students")).toBeTruthy();
   });
 });

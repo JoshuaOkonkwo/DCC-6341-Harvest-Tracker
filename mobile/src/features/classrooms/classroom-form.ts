@@ -1,5 +1,6 @@
 import type { ClassroomChanges, NewClassroom } from "./api";
 import type { CardColor } from "@/constants/card-colors";
+import type { Classroom } from "./types";
 
 // The API's limits (see docs/api.md, Classrooms).
 export const MAX_NAME_LENGTH = 100;
@@ -76,4 +77,15 @@ export function studentsLabel(count: number) {
 
 export function fullName(person: { firstName: string; lastName: string }) {
   return `${person.firstName} ${person.lastName}`.trim();
+}
+
+// The line under a class's name: its section, and how many students it has for those who may see
+// that. "Period 2, 24 students".
+export function classroomContext(classroom: Classroom) {
+  return [
+    classroom.sectionLabel,
+    classroom.actions.includes("view_students") ? studentsLabel(classroom.studentCount) : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }

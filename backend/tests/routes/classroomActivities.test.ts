@@ -191,28 +191,28 @@ describe("GET /classrooms/:classroomId/activities", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ items: [{ id: ACTIVITY }], nextCursor: null });
     expect(services.listActivitiesOfClassroom).toHaveBeenCalledWith("u1", CLASS, {
-      scope: "current",
+      when: "upcoming",
       limit: 5,
       after,
     });
   });
 
-  it("takes the archived scope, and gives a cursor for the next page", async () => {
+  it("takes the part of the list asked for, and gives a cursor for the next page", async () => {
     const next = { createdAt: "2026-12-04 15:00:00+00", id: ACTIVITY };
     services.listActivitiesOfClassroom.mockResolvedValue({ items: [], next });
 
     const res = await request(makeApp())
       .get(`/api/v1/classrooms/${CLASS}/activities`)
-      .query({ scope: "archived" });
+      .query({ when: "overdue" });
 
     expect(services.listActivitiesOfClassroom.mock.calls[0]?.[2]).toMatchObject({
-      scope: "archived",
+      when: "overdue",
     });
     expect(res.body.nextCursor).toBe(encodeCursor(next));
   });
 
   it.each([
-    ["an unknown scope", { scope: "drafts" }],
+    ["an unknown part of the list", { when: "drafts" }],
     ["a limit over 100", { limit: "101" }],
     ["a cursor that isn't one", { cursor: "nope" }],
   ])("refuses %s", async (_case, query) => {

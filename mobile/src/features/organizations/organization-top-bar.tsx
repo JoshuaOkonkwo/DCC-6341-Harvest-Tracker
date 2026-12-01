@@ -11,8 +11,10 @@ export const TOP_BAR_HEIGHT = 52;
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
-type TopBarProps = {
+export type TopBarProps = {
   title: string;
+  // What the page is, for the gear's and the ⓘ's labels: "organization" or "class".
+  noun?: string;
   // 0 over the banner (transparent, light icons on dark circles), 1 once the banner has scrolled
   // away (a solid bar with the name). Anything between fades from one to the other.
   progress: SharedValue<number>;
@@ -22,8 +24,9 @@ type TopBarProps = {
   // The ⓘ, for everyone else: opens About this organization. Both are left out while the
   // organization loads.
   onAbout?: () => void;
-  // Given to people who can invite (manage_members), for a shortcut to the invites page.
+  // Given to people who can invite, for a shortcut to the invites page.
   onInvite?: () => void;
+  inviteLabel?: string;
 };
 
 // The organization page's own header, drawn over its banner. It starts see-through so the banner
@@ -31,11 +34,13 @@ type TopBarProps = {
 // Facebook group pages do. A long name is cut to one line with "…" to fit.
 export function OrganizationTopBar({
   title,
+  noun = "organization",
   progress,
   onBack,
   onOptions,
   onAbout,
   onInvite,
+  inviteLabel = "Invite people",
 }: TopBarProps) {
   const insets = useSafeAreaInsets();
   const solid = useAnimatedStyle(() => ({ opacity: progress.value }));
@@ -56,7 +61,7 @@ export function OrganizationTopBar({
       {onInvite ? (
         <BarButton
           icon="person-add-outline"
-          label="Invite people"
+          label={inviteLabel}
           progress={progress}
           onPress={onInvite}
         />
@@ -64,14 +69,14 @@ export function OrganizationTopBar({
       {onOptions ? (
         <BarButton
           icon="settings-outline"
-          label="Organization options"
+          label={`${noun[0]!.toUpperCase()}${noun.slice(1)} options`}
           progress={progress}
           onPress={onOptions}
         />
       ) : onAbout ? (
         <BarButton
           icon="information-circle-outline"
-          label="About this organization"
+          label={`About this ${noun}`}
           progress={progress}
           onPress={onAbout}
         />

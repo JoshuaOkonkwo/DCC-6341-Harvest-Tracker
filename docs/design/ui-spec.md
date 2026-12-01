@@ -162,6 +162,8 @@ Labels sit outside fields. Mark optional fields, keep entered values after error
 
 Error messages are specific and actionable — e.g. "Use at least 8 characters with an uppercase letter, lowercase letter, and number." Always pair error styling with an icon and text, and keep the next action visible.
 
+**The keyboard never covers the field being typed in.** Put fields on a `Screen` (it scrolls the focused field above the keyboard) or in a `Sheet` (it moves up when the keyboard opens). A text field placed anywhere else, such as a custom modal or a fixed bottom bar, must handle the keyboard itself; check it on a phone.
+
 ## 6. Success dialogs
 
 Confirm the result, explain what it means, and offer one way forward — no competing actions.

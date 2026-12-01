@@ -1,14 +1,16 @@
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 
-import { Button } from "@/components/ui/button";
 import { ConfirmPanel } from "@/components/ui/confirm-panel";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LinkCard } from "@/components/ui/link-card";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
+import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Screen } from "@/components/ui/screen";
+import { SectionHeader } from "@/components/ui/section-header";
 import { SuccessNote } from "@/components/ui/success-note";
 import { Palette } from "@/constants/palette";
 import { useAction } from "@/hooks/use-action";
@@ -18,40 +20,26 @@ import { useResource } from "@/hooks/use-resource";
 
 import { getClassroom, listClassroomGardens, removeClassroomGarden } from "./api";
 import { RemoveButton } from "./remove-button";
-import type { ClassroomGarden } from "./types";
+import type { Classroom, ClassroomGarden } from "./types";
 
 // The key for messages meant for a class's Gardens page.
 export function gardensFlashKey(classroomId: string) {
   return `classroom-gardens:${classroomId}`;
 }
 
-// The gardens a class works in. Listing a garden on a class gives nobody access to it, so its
-// educators and Managers are told when some students can't record there; Managers can go straight
-// to the garden's access page to change that. Only Managers add or take off gardens.
+// A class's gardens, on a page of their own.
 export function ClassroomGardensScreen({ classroomId }: { classroomId: string }) {
-  const router = useRouter();
   const loadClassroom = useCallback(() => getClassroom(classroomId), [classroomId]);
   const classroom = useResource(loadClassroom);
-  const loadGardens = useCallback(() => listClassroomGardens(classroomId), [classroomId]);
-  const gardens = useResource(loadGardens);
-  useRefreshOnFocus(gardens.reload);
-  const flash = useFlash(gardensFlashKey(classroomId));
 
-  const error = classroom.error ?? gardens.error;
-  if (error && !(classroom.data && gardens.data)) {
+  if (classroom.error && !classroom.data) {
     return (
       <Screen>
-        <LoadFailed
-          message={error.message}
-          onRetry={() => {
-            classroom.reload();
-            gardens.reload();
-          }}
-        />
+        <LoadFailed message={classroom.error.message} onRetry={classroom.reload} />
       </Screen>
     );
   }
-  if (!classroom.data || !gardens.data) {
+  if (!classroom.data) {
     return (
       <Screen>
         <LoadingNote label="Loading gardens…" />
@@ -59,40 +47,83 @@ export function ClassroomGardensScreen({ classroomId }: { classroomId: string })
     );
   }
 
-  const canManage = classroom.data.actions.includes("manage_gardens");
-  const { organizationId } = classroom.data;
-  const items = gardens.data.items;
+  return (
+    <Screen refresh={[classroom]}>
+      <ClassroomGardensSection classroom={classroom.data} />
+    </Screen>
+  );
+}
+
+// The gardens a class works in. Listing a garden on a class gives nobody access to it, so its
+// educators and Managers are told when some students can't record there; Managers can go straight
+// to the garden's access page to change that. Only Managers add or take off gardens: taking one
+// off starts from Edit, which shows a × on each garden until Done, so the list isn't covered in
+// red buttons the rest of the time.
+export function ClassroomGardensSection({ classroom }: { classroom: Classroom }) {
+  const router = useRouter();
+  const classroomId = classroom.id;
+  const loadGardens = useCallback(() => listClassroomGardens(classroomId), [classroomId]);
+  const gardens = useResource(loadGardens);
+  useRefreshOnFocus(gardens.reload);
+  useRefreshOnPull(gardens);
+  const flash = useFlash(gardensFlashKey(classroomId));
+  const canManage = classroom.actions.includes("manage_gardens");
+  const items = gardens.data?.items;
+  const [editingOn, setEditing] = useState(false);
+  const canEdit = canManage && !!items && items.length > 0;
+  const editing = editingOn && canEdit;
 
   return (
-    <Screen refresh={[gardens]}>
+    <>
       {flash.message ? <SuccessNote message={flash.message} /> : null}
+      <SectionHeader
+        title="Gardens"
+        action={
+          canManage
+            ? {
+                label: "Add",
+                accessibilityLabel: "Add gardens",
+                onPress: () => router.push(`/classrooms/${classroomId}/add-gardens`),
+              }
+            : undefined
+        }
+        link={
+          canEdit
+            ? {
+                label: editing ? "Done" : "Edit",
+                accessibilityLabel: editing ? "Done editing gardens" : "Edit gardens",
+                onPress: () => setEditing(!editing),
+              }
+            : undefined
+        }
+      />
       {gardens.error ? (
         <LoadFailed message={gardens.error.message} onRetry={gardens.reload} />
       ) : null}
-      {canManage ? (
-        <Button
-          label="Add gardens"
-          onPress={() => router.push(`/classrooms/${classroomId}/add-gardens`)}
-        />
-      ) : null}
-      {items.length === 0 ? (
+      {!items ? (
+        gardens.error ? null : (
+          <LoadingNote label="Loading gardens…" />
+        )
+      ) : items.length === 0 ? (
         <Text style={styles.empty}>
           {canManage
             ? "This class has no gardens yet. Add the ones it works in."
             : "This class has no gardens you can see yet."}
         </Text>
-      ) : null}
-      {items.map((garden) => (
-        <GardenRow
-          key={garden.id}
-          classroomId={classroomId}
-          organizationId={organizationId}
-          garden={garden}
-          canManage={canManage}
-          onChanged={gardens.reload}
-        />
-      ))}
-    </Screen>
+      ) : (
+        items.map((garden) => (
+          <GardenRow
+            key={garden.id}
+            classroomId={classroomId}
+            organizationId={classroom.organizationId}
+            garden={garden}
+            canManage={canManage}
+            editing={editing}
+            onChanged={gardens.reload}
+          />
+        ))
+      )}
+    </>
   );
 }
 
@@ -101,16 +132,19 @@ function GardenRow({
   organizationId,
   garden,
   canManage,
+  editing,
   onChanged,
 }: {
   classroomId: string;
   organizationId: string;
   garden: ClassroomGarden;
   canManage: boolean;
+  editing: boolean;
   onChanged: () => void;
 }) {
   const router = useRouter();
-  const [confirming, setConfirming] = useState(false);
+  const [confirmingOn, setConfirming] = useState(false);
+  const confirming = confirmingOn && editing;
   const removing = useAction();
   const cantRecord = garden.studentsWhoCantRecord ?? 0;
 
@@ -122,9 +156,12 @@ function GardenRow({
   return (
     <View style={styles.row}>
       <View style={styles.cardLine}>
-        <View style={styles.card}>
+        {/* The card narrows smoothly to make room for the ×. Its text wraps to the new width
+            straight away, and the card's edge follows. */}
+        <Animated.View layout={LinearTransition.duration(200)} style={styles.card}>
           <LinkCard
             label={`Open ${garden.name}`}
+            disabled={editing}
             onPress={() => router.push(`/gardens/${garden.id}`)}
           >
             <Text style={styles.name} numberOfLines={2}>
@@ -136,15 +173,17 @@ function GardenRow({
               </Text>
             ) : null}
           </LinkCard>
-        </View>
-        {canManage && !confirming ? (
-          <RemoveButton
-            label={`Take ${garden.name} off this class`}
-            onPress={() => {
-              removing.clearError();
-              setConfirming(true);
-            }}
-          />
+        </Animated.View>
+        {editing && !confirming ? (
+          <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)}>
+            <RemoveButton
+              label={`Take ${garden.name} off this class`}
+              onPress={() => {
+                removing.clearError();
+                setConfirming(true);
+              }}
+            />
+          </Animated.View>
         ) : null}
       </View>
       {cantRecord > 0 ? (
@@ -186,7 +225,7 @@ function GardenRow({
 }
 
 const styles = StyleSheet.create({
-  empty: { color: Palette.secondaryText, fontSize: 14, textAlign: "center", padding: 16 },
+  empty: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
   row: { gap: 8 },
   cardLine: { flexDirection: "row", alignItems: "center", gap: 12 },
   card: { flex: 1 },

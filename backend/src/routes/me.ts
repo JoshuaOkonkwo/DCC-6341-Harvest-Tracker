@@ -2,12 +2,19 @@ import { Router } from "express";
 import { z } from "zod";
 
 import { getAuthenticatedUserId } from "../lib/authUser.js";
+import { parseBody } from "../lib/requestInput.js";
 import { validationError } from "../lib/validation.js";
+import { deleteAccount } from "../services/accountService.js";
 import { getProfile, initializeProfile, updateProfile } from "../services/profileService.js";
 
 const profileBody = z.strictObject({
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
+});
+
+// Not trimmed: spaces can be part of a password.
+const deleteAccountBody = z.strictObject({
+  password: z.string().min(1).max(200),
 });
 
 const router = Router();
@@ -38,6 +45,14 @@ router.patch("/", async (req, res) => {
   }
   const profile = await updateProfile(userId, parsed.data.firstName, parsed.data.lastName);
   res.json(profile);
+});
+
+// Deletes the caller's account. The password is asked again, so a phone left signed in isn't enough.
+router.delete("/", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const { password } = parseBody(deleteAccountBody, req.body, "Invalid account deletion");
+  await deleteAccount(userId, password);
+  res.status(204).end();
 });
 
 export default router;

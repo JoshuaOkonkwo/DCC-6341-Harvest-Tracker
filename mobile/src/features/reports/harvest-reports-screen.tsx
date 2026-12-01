@@ -262,13 +262,19 @@ function ImportSection({ gardenId, gardenName }: { gardenId?: string; gardenName
         {result && !result.errors.length ? (
           <>
             <Text style={styles.fileName}>{result.gardenName}</Text>
-            <Text style={styles.help}>
-              {`Spreadsheet · ${result.incoming.beds} beds, ${result.incoming.plantings} plantings, ${result.incoming.harvests} harvests`}
-            </Text>
-            {replacing ? (
+            <View style={styles.summary}>
+              <Text style={styles.summaryLabel}>In the spreadsheet</Text>
               <Text style={styles.help}>
-                {`To be removed · ${result.removed.beds} beds, ${result.removed.plantings} plantings, ${result.removed.harvests} harvests, ${result.removed.observations} observations, ${result.removed.photos} photos`}
+                {`${result.incoming.beds} beds, ${result.incoming.plantings} plantings, ${result.incoming.harvests} harvests`}
               </Text>
+            </View>
+            {replacing ? (
+              <View style={styles.summary}>
+                <Text style={styles.summaryLabel}>To be removed</Text>
+                <Text style={styles.help}>
+                  {`${result.removed.beds} beds, ${result.removed.plantings} plantings, ${result.removed.harvests} harvests, ${result.removed.observations} observations, ${result.removed.photos} photos`}
+                </Text>
+              </View>
             ) : null}
           </>
         ) : null}
@@ -276,10 +282,12 @@ function ImportSection({ gardenId, gardenName }: { gardenId?: string; gardenName
           <>
             <ErrorNote message="Correct the errors and choose the updated spreadsheet." />
             {result.errors.slice(0, shownErrors).map((issue, index) => (
-              <Text
-                key={index}
-                style={styles.help}
-              >{`Row ${issue.row} · ${issue.field} · ${issue.message}`}</Text>
+              <View key={index} style={styles.summary}>
+                <Text style={styles.summaryLabel}>
+                  {issue.field === "Row" ? `Row ${issue.row}` : `Row ${issue.row}, ${issue.field}`}
+                </Text>
+                <Text style={styles.help}>{issue.message}</Text>
+              </View>
             ))}
             {result.errors.length > shownErrors ? (
               <Button
@@ -325,4 +333,7 @@ const styles = StyleSheet.create({
   section: { gap: 12 },
   help: { color: Palette.secondaryText, lineHeight: 20 },
   fileName: { color: Palette.forest, fontWeight: "600" },
+  // A short label, then what it labels on the line below.
+  summary: { gap: 2 },
+  summaryLabel: { color: Palette.forest, fontSize: 13, fontWeight: "600" },
 });

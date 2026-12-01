@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import {
   activityRequirement,
   activitySubmission,
@@ -93,30 +93,51 @@ export async function removeActivity(executor: Executor, activityId: string) {
   return removed.length > 0;
 }
 
-// A class's activities in these statuses, soonest due first, then by id. The page cursor holds the
-// due date where other lists hold the creation time.
+// Which part of a class's activity list: still to come (and drafts, for those who see them), past
+// due but still open, closed, or archived.
+export type ActivityWhen = "upcoming" | "overdue" | "past" | "archived";
+
+// A class's activities in one part of the list. Upcoming and archived ones come soonest due first;
+// overdue and past ones most recently due first, so the newest stay at the top as they pile up. The
+// page cursor holds the due date where other lists hold the creation time.
 export async function listActivities(
   executor: Executor,
-  options: { classroomId: string; statuses: ActivityStatus[]; limit: number; after?: PageCursor },
+  options: {
+    classroomId: string;
+    when: ActivityWhen;
+    includeDrafts: boolean;
+    limit: number;
+    after?: PageCursor;
+  },
 ) {
+  const { status, dueAt } = classroomActivity;
+  const now = new Date();
+  const which = {
+    upcoming: or(
+      options.includeDrafts ? eq(status, "draft") : undefined,
+      and(eq(status, "published"), gte(dueAt, now)),
+    ),
+    overdue: and(eq(status, "published"), lt(dueAt, now)),
+    past: eq(status, "closed"),
+    archived: eq(status, "archived"),
+  }[options.when];
+  const direction = options.when === "overdue" || options.when === "past" ? "desc" : "asc";
+  const order = direction === "asc" ? asc : desc;
+
   const rows = await executor
     .select({
       activity: classroomActivity,
-      createdAtExact: sql<string>`${classroomActivity.dueAt}::text`,
+      createdAtExact: sql<string>`${dueAt}::text`,
     })
     .from(classroomActivity)
     .where(
       and(
         eq(classroomActivity.classroomId, options.classroomId),
-        inArray(classroomActivity.status, options.statuses),
-        afterCursor(
-          { createdAt: classroomActivity.dueAt, id: classroomActivity.id },
-          options.after,
-          "asc",
-        ),
+        which,
+        afterCursor({ createdAt: dueAt, id: classroomActivity.id }, options.after, direction),
       ),
     )
-    .orderBy(asc(classroomActivity.dueAt), asc(classroomActivity.id))
+    .orderBy(order(dueAt), order(classroomActivity.id))
     .limit(options.limit + 1);
   const page = toPage(rows, options.limit, (row) => row.activity.id);
   return { items: page.items.map((row) => row.activity), next: page.next };

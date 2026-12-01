@@ -22,7 +22,7 @@ export default function LandingScreen() {
         </ThemedText>
 
         <ThemedText type="body" color={Palette.secondaryText} style={{ textAlign: "center" }}>
-          Grow with intention, one quiet check-in at a time.
+          Track your gardens, plantings, and harvests.
         </ThemedText>
       </ThemedView>
 

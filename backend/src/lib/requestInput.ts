@@ -42,3 +42,19 @@ export function parseInviteListQuery(query: unknown) {
 export function pageOf<T>(items: T[], next: PageCursor | null) {
   return { items, nextCursor: next ? encodeCursor(next) : null };
 }
+
+// ?timeZone=, the viewer's IANA time zone (such as "America/Chicago"), for working out which day
+// it is for them. UTC when left out.
+export const timeZoneQuery = z.object({
+  timeZone: z
+    .string()
+    .refine((timeZone) => {
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone });
+        return true;
+      } catch {
+        return false;
+      }
+    }, "Invalid time zone.")
+    .default("UTC"),
+});

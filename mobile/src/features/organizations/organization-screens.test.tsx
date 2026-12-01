@@ -62,6 +62,9 @@ function view(overrides: Partial<OrganizationView> = {}): OrganizationView {
 }
 
 beforeEach(() => {
+  jest
+    .mocked(api.getOrganizationMonth)
+    .mockResolvedValue({ from: "2026-06-01", harvests: 0, observations: 0, plantings: 0 });
   jest.clearAllMocks();
 });
 

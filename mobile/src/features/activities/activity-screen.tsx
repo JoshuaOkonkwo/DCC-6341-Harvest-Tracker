@@ -29,7 +29,7 @@ import {
   getParticipation,
   updateActivity,
 } from "./api";
-import { dueLabel, isPastDue, linkLabel, STATUS_LABELS } from "./activity-form";
+import { dueLabel, isPastDue, linkLabel, statusNote } from "./activity-form";
 import {
   Avatar,
   ChipRow,
@@ -135,15 +135,11 @@ function Details({ activity }: { activity: Activity }) {
             </View>
           </View>
         </View>
+        {/* The only badge is Past due; any other status that isn't simply open is said in words. */}
         {!open || pastDue ? (
           <View style={styles.meta}>
-            {!open ? <Pill label={STATUS_LABELS[activity.status]} tone="quiet" /> : null}
-            {pastDue ? (
-              <>
-                <Pill label="Past due" tone="warning" />
-                <Text style={styles.muted}>Late work is still accepted.</Text>
-              </>
-            ) : null}
+            {pastDue ? <Pill label="Past due" tone="warning" /> : null}
+            <Text style={styles.muted}>{statusNote(activity.status, pastDue)}</Text>
           </View>
         ) : null}
         <View style={styles.divider} />
