@@ -1,4 +1,5 @@
 import { httpError } from "../lib/httpError.js";
+import { PHOTO_BUCKET, classroomFolder, removePhotoFiles } from "../lib/photoStorage.js";
 import {
   describeClassrooms,
   findClassroom,
@@ -30,6 +31,10 @@ import {
   lockOrganization,
 } from "../repositories/organizationMemberRepository.js";
 import { getRoleCapabilityKeys } from "../repositories/resourceRoleRepository.js";
+import {
+  listStoredFilesInFolder,
+  removeStoredFiles,
+} from "../repositories/storedFileRepository.js";
 import { capabilitiesOnGarden } from "./gardenAccess.js";
 import { organizationAccessOf, requireCapability, type Caller } from "./organizationAccess.js";
 
@@ -218,12 +223,21 @@ export async function changeClassroom(
   });
 }
 
+// Its activities and students' work go with it, and so do the files students attached to their
+// work, which live under the class in Storage.
 export async function deleteClassroom(userId: string, classroomId: string) {
-  return inTransaction(async (tx) => {
+  const files = await inTransaction(async (tx) => {
     const context = await requireClassroom(tx, classroomId, userId);
     requireAction(context, "delete", "Only Managers can delete a class.");
+    const found = await listStoredFilesInFolder(tx, classroomFolder(classroomId), PHOTO_BUCKET);
     await removeClassroom(tx, classroomId);
+    await removeStoredFiles(
+      tx,
+      found.map((file) => file.id),
+    );
+    return found;
   });
+  await removePhotoFiles(files.map((file) => file.storageObjectKey));
 }
 
 type MemberPage = { role: ClassroomRole; limit: number; after?: PageCursor };

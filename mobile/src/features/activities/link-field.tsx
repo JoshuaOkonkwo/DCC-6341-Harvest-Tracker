@@ -81,14 +81,18 @@ export function LinkField({ classroomId, value, onChange }: LinkFieldProps) {
   );
 }
 
-function BedChoices({
+// A garden's beds as chips. wholeLabel is the first chip, choosing no bed; null leaves it out, when a
+// bed must be chosen.
+export function BedChoices({
   gardenId,
   value,
   onChange,
+  wholeLabel = "Whole garden",
 }: {
   gardenId: string;
   value: string | undefined;
   onChange: (gardenBedId: string | undefined) => void;
+  wholeLabel?: string | null;
 }) {
   const load = useCallback(() => listGardenBeds(gardenId, { limit: PAGE_SIZE }), [gardenId]);
   const beds = useResource(load);
@@ -101,7 +105,7 @@ function BedChoices({
     <Choices
       label="Bed"
       options={[
-        { id: undefined, label: "Whole garden" },
+        ...(wholeLabel === null ? [] : [{ id: undefined, label: wholeLabel }]),
         ...beds.data.items.map((bed) => ({ id: bed.id, label: bed.name })),
       ]}
       value={value}
@@ -110,14 +114,17 @@ function BedChoices({
   );
 }
 
-function PlantingChoices({
+// A bed's unfinished plantings as chips, the same way.
+export function PlantingChoices({
   gardenBedId,
   value,
   onChange,
+  wholeLabel = "Whole bed",
 }: {
   gardenBedId: string;
   value: string | undefined;
   onChange: (plantingId: string | undefined) => void;
+  wholeLabel?: string | null;
 }) {
   const load = useCallback(() => listPlantings(gardenBedId, { limit: PAGE_SIZE }), [gardenBedId]);
   const plantings = useResource(load);
@@ -134,7 +141,7 @@ function PlantingChoices({
     <Choices
       label="Planting"
       options={[
-        { id: undefined, label: "Whole bed" },
+        ...(wholeLabel === null ? [] : [{ id: undefined, label: wholeLabel }]),
         ...offered.map((planting) => ({ id: planting.id, label: plantingTitle(planting) })),
       ]}
       value={value}
@@ -143,7 +150,7 @@ function PlantingChoices({
   );
 }
 
-function Choices({
+export function Choices({
   label,
   options,
   value,
