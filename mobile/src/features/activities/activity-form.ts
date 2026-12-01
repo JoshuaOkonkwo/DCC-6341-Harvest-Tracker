@@ -1,14 +1,7 @@
 import { fromDateAndTimeText, toDateText, toTimeText } from "@/lib/date-text";
 
 import type { ActivityChanges, LinkValue, RequirementValues } from "./api";
-import type {
-  Activity,
-  ActivityLink,
-  ActivityStatus,
-  ParticipationStatus,
-  Requirement,
-  RequirementType,
-} from "./types";
+import type { Activity, ActivityLink, ActivityStatus, Requirement, RequirementType } from "./types";
 
 // The API's limits (see docs/api.md, Classroom activities).
 export const MAX_TITLE_LENGTH = 100;
@@ -358,13 +351,6 @@ export const STATUS_LABELS: Record<ActivityStatus, string> = {
   published: "Open",
   closed: "Closed",
   archived: "Archived",
-};
-
-export const PARTICIPATION_LABELS: Record<ParticipationStatus, string> = {
-  submitted: "Submitted",
-  late: "Late",
-  missing: "Missing",
-  pending: "Not yet submitted",
 };
 
 // "Bed A, School garden", "Tomato (Roma), Bed A, School garden", or the garden alone.
