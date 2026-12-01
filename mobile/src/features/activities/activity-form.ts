@@ -1,14 +1,7 @@
 import { fromDateAndTimeText, toDateText, toTimeText } from "@/lib/date-text";
 
 import type { ActivityChanges, LinkValue, RequirementValues } from "./api";
-import type {
-  Activity,
-  ActivityLink,
-  ActivityStatus,
-  ParticipationStatus,
-  Requirement,
-  RequirementType,
-} from "./types";
+import type { Activity, ActivityLink, ActivityStatus, Requirement, RequirementType } from "./types";
 
 // The API's limits (see docs/api.md, Classroom activities).
 export const MAX_TITLE_LENGTH = 100;
@@ -336,7 +329,7 @@ export function requirementLabel(requirement: {
 }
 
 // "Due Fri, Dec 4, 3:00 PM", in the person's own time zone. It reads the same once it's past; a
-// "Past due" badge beside the title says so, the way Canvas marks late work.
+// "Past due" pill beside it says so, the way Canvas marks late work.
 export function dueLabel(dueAt: string) {
   const text = new Date(dueAt).toLocaleString("en-US", {
     weekday: "short",
@@ -360,7 +353,7 @@ export const STATUS_LABELS: Record<ActivityStatus, string> = {
   archived: "Archived",
 };
 
-// The line under an activity's due date on its own page, saying in words where it stands.
+// Where an activity that isn't simply open stands, in words, under its due date on its own page.
 export function statusNote(status: ActivityStatus, pastDue: boolean) {
   switch (status) {
     case "draft":
@@ -373,13 +366,6 @@ export function statusNote(status: ActivityStatus, pastDue: boolean) {
       return "Archived. Students can't see it.";
   }
 }
-
-export const PARTICIPATION_LABELS: Record<ParticipationStatus, string> = {
-  submitted: "Submitted",
-  late: "Late",
-  missing: "Missing",
-  pending: "Not yet submitted",
-};
 
 // "Bed A, School garden", "Tomato (Roma), Bed A, School garden", or the garden alone.
 export function linkLabel(link: ActivityLink) {

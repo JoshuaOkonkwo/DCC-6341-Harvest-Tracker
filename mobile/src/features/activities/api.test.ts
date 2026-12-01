@@ -1,11 +1,16 @@
 import { apiRequest } from "@/lib/api";
+import { sendToStorage } from "@/lib/storage-upload";
 
 import {
+  addEvidencePhoto,
+  changeSubmission,
   createActivity,
   deleteActivity,
   getActivity,
   getParticipation,
   listActivities,
+  startSubmission,
+  submitSubmission,
   updateActivity,
 } from "./api";
 
@@ -14,6 +19,7 @@ jest.mock("@/lib/api", () => ({
   apiRequest: jest.fn(),
 }));
 const request = jest.mocked(apiRequest);
+jest.mock("@/lib/storage-upload", () => ({ sendToStorage: jest.fn() }));
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -62,5 +68,46 @@ describe("activities", () => {
     await getParticipation("a-1");
 
     expect(request).toHaveBeenCalledWith("/activities/a-1/participation");
+  });
+});
+
+describe("submissions", () => {
+  it("starts, changes, and hands in work", async () => {
+    await startSubmission("a-1", "p-1");
+    await changeSubmission("s-1", { observationIds: ["o-1"] });
+    await submitSubmission("s-1");
+
+    expect(request).toHaveBeenNthCalledWith(1, "/activities/a-1/submissions", {
+      method: "POST",
+      body: { plantingId: "p-1" },
+    });
+    expect(request).toHaveBeenNthCalledWith(2, "/submissions/s-1", {
+      method: "PATCH",
+      body: { observationIds: ["o-1"] },
+    });
+    expect(request).toHaveBeenNthCalledWith(3, "/submissions/s-1/submit", { method: "POST" });
+  });
+
+  it("uploads a photo then attaches it to the work", async () => {
+    request.mockResolvedValueOnce({ storedFileId: "f-1", uploadUrl: "https://upload" });
+    request.mockResolvedValueOnce({ id: "s-1" });
+    const photo = {
+      uri: "file:///w.jpg",
+      filename: "w.jpg",
+      mediaType: "image/jpeg" as const,
+      byteSize: 1000,
+    };
+
+    await addEvidencePhoto("s-1", photo);
+
+    expect(request).toHaveBeenNthCalledWith(1, "/submissions/s-1/evidence-uploads", {
+      method: "POST",
+      body: { filename: "w.jpg", mediaType: "image/jpeg", byteSize: 1000 },
+    });
+    expect(jest.mocked(sendToStorage)).toHaveBeenCalledWith("https://upload", photo);
+    expect(request).toHaveBeenNthCalledWith(2, "/submissions/s-1/evidence", {
+      method: "POST",
+      body: { storedFileId: "f-1" },
+    });
   });
 });

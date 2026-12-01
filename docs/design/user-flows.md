@@ -210,7 +210,8 @@ Organization → Classes
     │   (everyone else) opens the class's own page: People, Invite students, Class settings, About)
     ├── Activities → folding groups, like Canvas: Overdue (only when there is any, most recently
     │   due first), Upcoming (soonest first; drafts too for educators and Managers), Closed
-    │   (folded), Archived (folded; educators and Managers)
+    │   (folded), Archived (folded; educators and Managers). Students see their own status on
+    │   each; educators and Managers see "N of M handed in"
     │   ├── + New (educators, Managers) → title, instructions, due date and time, garden/bed/planting?,
     │   │   requirements (observations, measurements of a metric, photos, each "at least N")
     │   │   → Publish, or Save as draft → activity page
@@ -218,8 +219,22 @@ Organization → Classes
     │       ├── Edit (educators, Managers) → only what changed is saved, "Changes saved."
     │       ├── Publish | Close to new work | Reopen | Archive → confirm | Bring back
     │       ├── Delete draft → confirm → back to the list
-    │       └── Students (educators, Managers): counts, then each student as Submitted, Late,
-    │           Missing, or Not yet submitted
+    │       ├── Students (educators, Managers): counts, then each student as Submitted, Late,
+    │       │   Missing, or Not yet submitted
+    │       │   └── A student who has handed in → their work (below), with their other versions
+    │       └── Your work (students): status, then Start my work | Carry on with your draft |
+    │           Open version N
+    │           ├── Start my work → choose the planting (fixed by a planting link; else from the
+    │           │   linked bed, garden, or the class's gardens) → draft
+    │           └── Work (a version) → requirements with progress ("height (cm): 1 of 2"), planting,
+    │               observations, photos
+    │               ├── Draft: tick own observations of the planting | + Record → observation
+    │               │   form → back to tick it | Choose or Take photos (up to 10) | Remove photo
+    │               ├── Hand in → "Handed in. Your teacher can see it now." (or what's still needed)
+    │               ├── Throw away draft → confirm → back to the activity
+    │               ├── Withdraw → confirm → "Work withdrawn."
+    │               └── Start a new version → choose the planting (the last one's first) → draft
+    │                   with the last version's photos, and its observations if same planting
     ├── Gardens → open a garden
     │   ├── "N students can't record here" → Change who can access it (Managers) → garden access
     │   ├── Add gardens (Managers) → tick gardens → added
@@ -242,6 +257,8 @@ Organization → Classes
 - The class page follows the organization page: no pills or badges. An archived class says "Archived" under its name, and a class card says the person's place on its own line ("You're an educator"). The class page doesn't list its educators, since that list can grow long; People does.
 - An activity goes to every student in the class; there's no choosing students. A draft is only seen by the class's educators and Managers. Publishing needs a requirement and a due date still to come. Once a student has started, Edit shows its requirements and garden but can't change them.
 - The garden choice offers the class's gardens the person can see, then that garden's beds, then the bed's unfinished plantings. A student who can't open the garden is told to ask a Manager.
+- A student's work is one draft at a time. Only their own observations of the chosen planting can be included, and recording one needs permission to add observations in that garden. A closed activity takes no new work, but a draft can still be thrown away. Late work is accepted while the activity is open.
+- Educators and Managers see only handed-in versions, never drafts, and see the included observations, measurements, and photos even when they can't open the garden.
 
 > **Overruled (2026-11-12):** this used to be "Classroom Mode", a switch on Profile that replaced the tabs with Home | Classrooms | Gardens | Profile, with Overview | Assignments | Resources | People tabs on each classroom. Classes now live on their organization's page.
 
@@ -297,7 +314,7 @@ Link opens, signed out
 1. **Bed layout.** A bed is shown as a grid of spaces, up to 13 by 13, and each unfinished planting takes one. (Overruled 2026-11-10: this was a garden's grid of beds.) Still open: a "bed full" state.
 2. **Classroom discussions.** Answered (2026-11-12): discussions will be a forum for a whole organization, not per class, and come later.
 3. **Joining public organizations.** Does Join add the user immediately, or send a request for a manager to approve? Today the data model only supports joining by invite.
-4. **Student side of classes.** Students can see their class's activities (Feature 8 Story 4). Submitting work still needs flows (Feature 8 Story 5).
+4. **Student side of classes.** Answered (2026-12-01): students hand in work on activities as described in section 7 (Feature 8 Stories 5 and 6).
 
 ## Statistics: personal garden analytics
 

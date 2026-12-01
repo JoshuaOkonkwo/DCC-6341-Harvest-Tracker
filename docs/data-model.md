@@ -1118,7 +1118,7 @@ CLASSROOM_ACTIVITY --- has === ACTIVITY_REQUIREMENT
 
 ### 24. Activity Submission
 
-One version of a student's work on an activity. Resubmitting creates a new version; earlier versions are kept as history. The table is created with activities so their participation can be worked out; submitting through the API comes with Feature 8 Story 5.
+One version of a student's work on an activity. A student starts a version as a draft, then hands it in (`submitted`) or discards it; a handed-in version can be withdrawn. Handing in again starts a new version from the last one; earlier versions are kept as history. See [api.md](api.md#activity-submissions).
 
 ```text
 ACTIVITY_SUBMISSION
@@ -1136,14 +1136,17 @@ created_at
 updated_at
 ```
 
+- A student has at most one `draft` of an activity at a time. Only `published` activities take new work.
 - Educators see the latest submitted version. `submitted`, `late`, `missing`, and `pending` (not submitted, not yet due) are calculated from `CLASSROOM_ACTIVITY.due_at` and that version's `submitted_at`, not stored. Late submissions are accepted. Drafts and withdrawn versions don't count.
 - Only the class's current students are counted, so a student who leaves the class drops out of its participation, and their rows stay as history.
 
 #### Constraints
 
 - `(classroom_activity_id, student_user_id, version)` is unique, and `version` is at least 1.
+- `(classroom_activity_id, student_user_id)` is unique among drafts (a partial unique index).
 - `submitted_at` is set unless `status` is `draft`.
-- `planting_id` is required when a version is created, and must be in one of the activity's classroom's gardens (checked by the API, with Story 5). The student must be a student of the activity's class.
+- `planting_id` is required when a version is created (checked by the API). It must be a planting the activity is about: the linked planting, one in the linked bed or garden, or, with no link, one in the class's gardens; and the student must be able to see it. The student must be a student of the activity's class.
+- Indexed on `(classroom_activity_id, status, student_user_id)`, for who has submitted each activity, as well as by student and planting.
 - Deleting the activity deletes its submissions.
 
 ```text
@@ -1174,7 +1177,7 @@ growth_observation_id        -> GROWTH_OBSERVATION
 primary key (activity_submission_id, growth_observation_id)
 ```
 
-**Constraint:** the observation belongs to the submission's planting.
+**Constraints:** the observation belongs to the submission's planting and was recorded by the submission's student (checked by the API). Deleting either row's parent deletes the link (`ON DELETE CASCADE`). Indexed on `growth_observation_id`.
 
 ```text
 ACTIVITY_SUBMISSION --- includes === SUBMISSION_OBSERVATION
@@ -1198,9 +1201,14 @@ stored_file_id               -> STORED_FILE
 
 evidence_kind                photo | document
 caption                      optional
+created_at
 
 primary key (activity_submission_id, stored_file_id)
 ```
+
+- Only `photo` (JPEG or PNG) is accepted for now; `document` is kept for PDFs later. A version has at most 10.
+- Files live in the photos bucket under `classrooms/<classroom id>/submissions/<submission id>/`, so one can only be attached to the version it was uploaded for, and deleting the class finds them.
+- A new version keeps the last version's evidence, so a file can be evidence on several versions. It's deleted once no version has it. Indexed on `stored_file_id`.
 
 ```text
 ACTIVITY_SUBMISSION --- has === SUBMISSION_EVIDENCE

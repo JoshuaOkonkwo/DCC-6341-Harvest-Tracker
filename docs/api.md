@@ -53,7 +53,8 @@ Expected route groups:
 - `/organizations` — organizations, and their members and invites
 - `/organization-members` and `/organization-invites` — one membership or invite by id
 - `/classrooms` and `/classroom-members` — classes, their members, gardens, and activities
-- `/activities` — one classroom activity by id, and who has submitted it
+- `/activities` — one classroom activity by id, who has submitted it, and students' work on it
+- `/submissions` — one version of a student's work on an activity, and its evidence
 - `/gardens` and `/garden-beds` — gardens, beds, plantings, observations, milestones, harvests, and who can access a garden
 - `/plantings`, `/photos`, `/observations`, `/milestones`, and `/harvests` — one planting, photo, observation, milestone, or harvest by id, and a planting's photos, observations, milestones, and harvests
 - `/files` — signed file transfers
@@ -1039,7 +1040,7 @@ An activity has at most one requirement of each kind, and one measurement per me
 - While the class is archived, its activities can't be created or changed (`409`), but can still be read.
 - Deleting the linked garden, bed, or planting keeps the activity and drops the link. Taking a garden off the class keeps links to it.
 
-An activity looks like this. `link` names what it's about, with the garden it's in, and `canView` says whether the caller can open it, since a class gives nobody access to its gardens. `actions` lists what the caller may do: `edit`, `publish`, `close`, `reopen`, `archive`, `unarchive`, `delete`, `view_participation` (empty for students). The list returns the same without `actions` and `hasSubmissions`.
+An activity looks like this. `link` names what it's about, with the garden it's in, and `canView` says whether the caller can open it, since a class gives nobody access to its gardens. `actions` lists what the caller may do: `edit`, `publish`, `close`, `reopen`, `archive`, `unarchive`, `delete`, `view_participation` (empty for students). The list returns the same without `actions` and `hasSubmissions`, plus where students stand on each: for the class's educators and Managers, `participation` (the `counts` of [Participation](#participation), or `null` for a draft); for a student of the class, `myStatus` (their own `submitted`, `late`, `missing`, or `pending`) and `hasDraft`. Other teachers get neither.
 
 ```json
 {
@@ -1091,9 +1092,87 @@ An activity looks like this. `link` names what it's about, with the garden it's 
 - `students` is the class's current students (an active organization membership and a `student` place in the class), by last then first name. Someone who left the class or the organization drops out, and someone who joins appears, so only the selected class's students and work ever show.
 - Each status comes from the student's latest submitted version, not stored: `submitted` on or before `dueAt`, `late` after it, and with none, `missing` once `dueAt` has passed or `pending` before. Drafts and withdrawn versions don't count, so withdrawing the latest falls back to the one before.
 - It's worked out on every request, so it follows new and changed submissions at once.
-- Submitting work comes with Feature 8 Story 5; until then nothing creates submissions through the API.
+- Students hand in work through [Activity submissions](#activity-submissions).
 
 Other responses: `400` for an invalid body, query, cursor, or id (the message names each invalid field), and `401` for a missing or invalid access token.
+
+### Activity submissions
+
+A student's work on an activity is kept in **versions**. A student starts a version as a draft about one planting, includes their own observations of it and attaches photos, then hands it in. Handing in again later starts a new version; earlier ones are kept. Educators see each student's latest handed-in version. See [data-model.md](data-model.md#24-activity-submission).
+
+Who can do what:
+
+- **The class's students** start, change, hand in, withdraw, and discard their own versions, on `published` activities. A `closed` activity takes no new work: nothing can be started, changed, handed in, or withdrawn, but a draft can still be discarded.
+- **The class's educators and Managers** (`manage_activities`) see versions that have been handed in (`submitted`), and each student's history. They never see drafts or withdrawn versions.
+- Anyone else, including other students of the class, gets `404` "Submission not found.", the same as for one that doesn't exist.
+
+| Endpoint | What it does | Who |
+| --- | --- | --- |
+| `POST /api/v1/activities/:activityId/submissions` | Starts a draft version (`201`) with body `{ "plantingId" }`. `403` for anyone who isn't a student of the class, `409` if the activity is closed or the student already has a draft | The class's students |
+| `GET /api/v1/activities/:activityId/my-submission` | `{ "status", "submission" }`: the caller's status (as in Participation) and their newest version, draft or not, or `null` before they start. `Cache-Control: no-store` | The class's students; `403` for others who can see the activity |
+| `GET /api/v1/activities/:activityId/students/:studentUserId/submissions` | `{ "items": [{ "id", "version", "submittedAt", "late" }] }`: the student's handed-in versions, newest first. `404` if they aren't a current student of the class | Its educators, Managers; `403` for others |
+| `GET /api/v1/submissions/:submissionId` | One version (below). `Cache-Control: no-store` | Its student; its educators and Managers once handed in |
+| `PATCH /api/v1/submissions/:submissionId` | Changes a draft's `plantingId` or `observationIds` (at least one). `observationIds` replaces the whole list | Its student |
+| `DELETE /api/v1/submissions/:submissionId` | Discards a draft (`204`). Anything else is `409` | Its student |
+| `POST /api/v1/submissions/:submissionId/submit` | Hands in a draft that meets every requirement | Its student |
+| `POST /api/v1/submissions/:submissionId/withdraw` | Takes back a handed-in version | Its student |
+| `POST /api/v1/submissions/:submissionId/evidence-uploads` | Records a pending photo and returns where to upload it (`201`) | Its student, on a draft |
+| `POST /api/v1/submissions/:submissionId/evidence` | Checks the upload and attaches it (`201`) | Its student, on a draft |
+| `DELETE /api/v1/submissions/:submissionId/evidence/:storedFileId` | Takes a photo off a draft | Its student, on a draft |
+
+Changing a draft, or its evidence, is `403` for an educator who can see it and `409` once it has been handed in ("This version has been handed in. Start a new version to change it.").
+
+**The planting.** It must be one the activity is about: its linked planting; a planting in its linked bed or garden; or, when it has no link, a planting in one of the class's gardens. The student must be able to see it. Otherwise `404` "That planting isn't one this activity is about.", whether or not it exists. Changing a draft's planting takes out its observations, unless `observationIds` are sent with it. If the planting is deleted, the version keeps everything else with `planting: null`, and a draft must choose another planting before more observations are included or it's handed in (`409`).
+
+**Observations.** Up to 50, each only once, and only the student's own observations (`recordedByUserId`) of the version's planting; anything else is `400` naming it ("observationIds.0: Choose one of your own observations of this planting"). An observation isn't copied: it stays part of the planting's history, and deleting it takes it out of the submission. A student records new observations the usual way, through [Growth observations](#growth-observations), which needs `add_observation` on the garden.
+
+**Photos (evidence).** Up to 10 on a version, for work that isn't a garden record, such as a photo of a worksheet. They follow the steps of [Planting photos](#planting-photos): `POST .../evidence-uploads` with `filename`, `mediaType` (`image/jpeg` or `image/png`), and `byteSize`, then `PUT` the file to `uploadUrl`, then `POST .../evidence` with `storedFileId` and an optional `caption` (1 to 500 characters). Only the student who started an upload can attach it, and only to the version it was started for (anyone else gets `404`). A file that hasn't arrived, or is already attached, gets `409`; one that doesn't match its declared size or type gets `400` and is removed.
+
+**Handing in.** Every requirement must be met, counted as in [data-model.md](data-model.md#22-activity-requirement): observations included; measurements of the metric (ignoring case, and in `expectedUnit` when set) across them; and photos across them and the evidence together. Otherwise `400` saying what's still needed ("This work doesn't meet the activity's requirements yet. Still needed: 2 more height measurements in cm, 1 more photo."). After the due date it's accepted and marked `late`.
+
+**New versions.** Once a version is handed in or withdrawn, `POST .../submissions` starts the next one from it: its evidence, and its observations if the planting is the same. A student has at most one draft at a time. Withdrawing a version (`status: "withdrawn"`) means the student stands on their previous handed-in one, if any. Discarding a draft deletes it, and any photo file no other version has.
+
+**Locks.** Once a student has started a version, the activity's requirements and link can't change (see [Classroom activities](#classroom-activities)).
+
+A version looks like this. `late` is `null` until it's handed in. `planting.canView` says whether the caller can open the planting; the observations, measurements, and photos included are shown to the class's educators and Managers through the submission even when they can't. `requirements` says how far the version goes toward each. `actions` lists what the student may do: `edit`, `submit`, `discard` on a draft; `withdraw` on a handed-in version; `start_new_version` on their newest version once it isn't a draft. It's empty for educators. View links last 15 minutes, and `url` is `null` if Storage can't find the file.
+
+```json
+{
+  "id": "…",
+  "activityId": "…",
+  "classroomId": "…",
+  "version": 1,
+  "status": "submitted",
+  "submittedAt": "2026-12-03T15:00:00.000Z",
+  "late": false,
+  "createdAt": "…",
+  "updatedAt": "…",
+  "student": { "userId": "…", "firstName": "Stu", "lastName": "Adams" },
+  "planting": {
+    "plantingId": "…", "cropName": "Tomato", "variety": "Roma",
+    "gardenBedId": "…", "bedName": "Bed A", "gardenId": "…", "gardenName": "School garden",
+    "canView": true
+  },
+  "observations": [
+    {
+      "id": "…", "plantingId": "…", "observedAt": "…", "notes": "Growing well", "recordedByUserId": "…",
+      "measurements": [{ "id": "…", "metricName": "height", "value": "18", "unit": "cm" }],
+      "photos": [{ "id": "…", "caption": null, "createdAt": "…", "mediaType": "image/jpeg", "uploadedByUserId": "…", "url": "…" }]
+    }
+  ],
+  "evidence": [
+    { "storedFileId": "…", "evidenceKind": "photo", "caption": "Worksheet", "mediaType": "image/png", "createdAt": "…", "url": "…" }
+  ],
+  "requirements": [
+    { "requirementId": "…", "requirementType": "measurement", "metricName": "height", "expectedUnit": "cm", "minimumCount": 2, "count": 2, "met": true }
+  ],
+  "actions": ["withdraw", "start_new_version"]
+}
+```
+
+Deleting the class deletes its activities, their versions, and the students' photo files.
+
+Other responses: `400` for an invalid body or id (the message names each invalid field), and `401` for a missing or invalid access token.
 
 ## Authentication and authorization
 
