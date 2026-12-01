@@ -336,7 +336,7 @@ export function requirementLabel(requirement: {
 }
 
 // "Due Fri, Dec 4, 3:00 PM", in the person's own time zone. It reads the same once it's past; a
-// "Past due" pill beside it says so, the way Canvas marks late work.
+// "Past due" badge beside the title says so, the way Canvas marks late work.
 export function dueLabel(dueAt: string) {
   const text = new Date(dueAt).toLocaleString("en-US", {
     weekday: "short",
@@ -359,6 +359,20 @@ export const STATUS_LABELS: Record<ActivityStatus, string> = {
   closed: "Closed",
   archived: "Archived",
 };
+
+// The line under an activity's due date on its own page, saying in words where it stands.
+export function statusNote(status: ActivityStatus, pastDue: boolean) {
+  switch (status) {
+    case "draft":
+      return "Draft. Students can't see it yet.";
+    case "published":
+      return pastDue ? "Late work is still accepted." : "Open for submissions.";
+    case "closed":
+      return "Closed. Submissions are no longer accepted.";
+    case "archived":
+      return "Archived. Students can't see it.";
+  }
+}
 
 export const PARTICIPATION_LABELS: Record<ParticipationStatus, string> = {
   submitted: "Submitted",

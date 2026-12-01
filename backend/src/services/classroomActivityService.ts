@@ -15,6 +15,7 @@ import {
   type ActivityChanges,
   type ActivityLinkColumns,
   type ActivityStatus,
+  type ActivityWhen,
   type LinkDescriptions,
   type RequirementValues,
 } from "../repositories/classroomActivityRepository.js";
@@ -330,30 +331,23 @@ export async function createActivity(userId: string, classroomId: string, input:
   });
 }
 
-export type ActivityScope = "current" | "archived";
-
-// The class's activities, soonest due first. Its educators and Managers see drafts too, and can
-// ask for archived ones. Everyone else who can see the class sees the published and closed ones.
+// The part of the list asked for (see listActivities in the repository). Only the class's educators
+// and Managers see drafts, which sit with the upcoming ones, and archived activities.
 export async function listActivitiesOfClassroom(
   userId: string,
   classroomId: string,
-  page: { scope: ActivityScope; limit: number; after?: PageCursor },
+  page: { when: ActivityWhen; limit: number; after?: PageCursor },
 ) {
   return inTransaction(async (tx) => {
     const context = await requireClassroom(tx, classroomId, userId);
     const manages = managesActivities(context);
-    if (page.scope === "archived" && !manages) {
+    if (page.when === "archived" && !manages) {
       throw httpError(403, "Only this class's educators and Managers see archived activities.");
     }
-    const statuses: ActivityStatus[] =
-      page.scope === "archived"
-        ? ["archived"]
-        : manages
-          ? ["draft", "published", "closed"]
-          : VISIBLE_TO_STUDENTS;
     const { items, next } = await listActivities(tx, {
       classroomId,
-      statuses,
+      when: page.when,
+      includeDrafts: manages,
       limit: page.limit,
       after: page.after,
     });

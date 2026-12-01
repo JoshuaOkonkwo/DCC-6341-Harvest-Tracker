@@ -7,6 +7,7 @@ import {
   linkLabel,
   linkValueOf,
   requirementLabel,
+  statusNote,
   validateActivity,
   type ActivityFields,
 } from "./activity-form";
@@ -309,5 +310,15 @@ describe("labels", () => {
 
   it("says when it's due", () => {
     expect(dueLabel(new Date(2026, 11, 4, 15, 0).toISOString())).toMatch(/^Due Fri, Dec 4, 2026/);
+  });
+});
+
+describe("statusNote", () => {
+  it("says where an activity stands in words", () => {
+    expect(statusNote("draft", false)).toBe("Draft. Students can't see it yet.");
+    expect(statusNote("published", false)).toBe("Open for submissions.");
+    expect(statusNote("published", true)).toBe("Late work is still accepted.");
+    expect(statusNote("closed", true)).toBe("Closed. Submissions are no longer accepted.");
+    expect(statusNote("archived", false)).toBe("Archived. Students can't see it.");
   });
 });

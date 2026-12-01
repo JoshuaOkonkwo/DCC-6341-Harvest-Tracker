@@ -27,7 +27,7 @@ import {
   linkLabel,
   PARTICIPATION_LABELS,
   requirementLabel,
-  STATUS_LABELS,
+  statusNote,
 } from "./activity-form";
 import type { Activity, ActivityLink, ActivityStatus, ParticipationStatus } from "./types";
 
@@ -118,18 +118,10 @@ function Details({ activity }: { activity: Activity }) {
           <Text accessibilityRole="header" style={styles.title}>
             {activity.title}
           </Text>
-          <Pill
-            label={STATUS_LABELS[activity.status]}
-            tone={activity.status === "published" ? "green" : "quiet"}
-          />
+          {pastDue ? <Pill label="Past due" tone="warning" /> : null}
         </View>
         <Text style={[styles.due, pastDue && styles.pastDue]}>{dueLabel(activity.dueAt)}</Text>
-        {pastDue ? (
-          <View style={styles.pastDueRow}>
-            <Pill label="Past due" tone="warning" />
-            <Text style={styles.lateNote}>Late work is still accepted.</Text>
-          </View>
-        ) : null}
+        <Text style={styles.statusNote}>{statusNote(activity.status, pastDue)}</Text>
         <Text style={styles.body}>{activity.instructions}</Text>
       </Card>
 
@@ -354,8 +346,7 @@ const styles = StyleSheet.create({
   title: { flex: 1, color: Palette.forest, fontSize: 20, fontWeight: "700" },
   due: { color: Palette.forest, fontSize: 14, fontWeight: "600" },
   pastDue: { color: Palette.warningText },
-  pastDueRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
-  lateNote: { color: Palette.secondaryText, fontSize: 13 },
+  statusNote: { color: Palette.secondaryText, fontSize: 13 },
   body: { color: Palette.forest, fontSize: 14, lineHeight: 21 },
   muted: { color: Palette.secondaryText, fontSize: 13, lineHeight: 19 },
   requirement: { gap: 2 },

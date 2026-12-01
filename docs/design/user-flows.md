@@ -208,11 +208,12 @@ Organization → Classes
 └── Class → class page (banner in the class's colour; name, section, students, description;
     │   Activities | Gardens, shown on the page; the top bar's gear (educators, Managers) or ⓘ
     │   (everyone else) opens the class's own page: People, Invite students, Class settings, About)
-    ├── Activities → list, soonest due first (students: open and closed ones)
+    ├── Activities → folding groups, like Canvas: Overdue (only when there is any, most recently
+    │   due first), Upcoming (soonest first; drafts too for educators and Managers), Closed
+    │   (folded), Archived (folded; educators and Managers)
     │   ├── + New (educators, Managers) → title, instructions, due date and time, garden/bed/planting?,
     │   │   requirements (observations, measurements of a metric, photos, each "at least N")
     │   │   → Publish, or Save as draft → activity page
-    │   ├── Show Current | Archived (educators, Managers)
     │   └── Activity → instructions, due date, where, what to submit
     │       ├── Edit (educators, Managers) → only what changed is saved, "Changes saved."
     │       ├── Publish | Close to new work | Reopen | Archive → confirm | Bring back

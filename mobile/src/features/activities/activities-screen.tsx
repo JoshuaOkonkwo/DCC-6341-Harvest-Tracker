@@ -1,12 +1,12 @@
 import { useRouter } from "expo-router";
-import { useCallback, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@react-native-vector-icons/ionicons";
+import { useCallback, useEffect, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/error-note";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { LoadingNote } from "@/components/ui/loading-note";
-import { OptionPicker } from "@/components/ui/option-picker";
 import { useRefreshOnPull } from "@/components/ui/pull-to-refresh";
 import { Screen } from "@/components/ui/screen";
 import { SectionHeader } from "@/components/ui/section-header";
@@ -19,7 +19,7 @@ import { useResource } from "@/hooks/use-resource";
 import { getClassroom } from "@/features/classrooms/api";
 import type { Classroom } from "@/features/classrooms/types";
 
-import { listActivities, type ActivityScope } from "./api";
+import { listActivities, type ActivityWhen } from "./api";
 import { ActivityCard } from "./activity-card";
 
 // A class's activities, soonest due first. Its educators and Managers see drafts too, can show
@@ -51,14 +51,16 @@ export function ActivitiesScreen({ classroomId }: { classroomId: string }) {
   );
 }
 
-// The activities part of a class, as its own page shows it and as this page does.
+// The activities part of a class, as its own page shows it and as this page does: what's overdue,
+// then what's coming up, then the closed ones folded away, like Canvas's Assignments page. Its
+// educators and Managers also see drafts (with the upcoming ones) and can unfold the archived ones.
 export function ActivitiesSection({ classroom }: { classroom: Classroom }) {
   const router = useRouter();
-  const [scope, setScope] = useState<ActivityScope>("current");
   const flash = useFlash(activitiesFlashKey(classroom.id));
   const manages = classroom.actions.includes("manage_activities");
   const canCreate = manages && classroom.status === "active";
   const create = () => router.push(`/classrooms/${classroom.id}/activities/new`);
+  const group = { classroomId: classroom.id };
 
   return (
     <>
@@ -71,54 +73,113 @@ export function ActivitiesSection({ classroom }: { classroom: Classroom }) {
             : undefined
         }
       />
+      <ActivityGroup {...group} when="overdue" title="Overdue" hideWhenEmpty />
+      <ActivityGroup
+        {...group}
+        when="upcoming"
+        title="Upcoming"
+        empty={
+          manages
+            ? "Nothing coming up. Create an activity to give students something to do in the garden."
+            : "Nothing coming up. New activities appear here once your educators publish them."
+        }
+        onCreate={canCreate ? create : undefined}
+      />
+      <ActivityGroup {...group} when="past" title="Closed" folded empty="No closed activities." />
       {manages ? (
-        <OptionPicker
-          label="Show"
-          value={scope}
-          onChange={setScope}
-          options={[
-            { value: "current", label: "Current" },
-            { value: "archived", label: "Archived" },
-          ]}
+        <ActivityGroup
+          {...group}
+          when="archived"
+          title="Archived"
+          folded
+          empty="No activities have been archived."
         />
       ) : null}
-      {/* Keyed by scope, so switching starts a fresh list instead of briefly showing the other. */}
-      <ActivityList
-        key={scope}
-        classroomId={classroom.id}
-        scope={scope}
-        empty={
-          scope === "archived"
-            ? "No activities have been archived."
-            : manages
-              ? "No activities yet. Create one to give students something to do in the garden."
-              : "No activities yet. They'll appear here once your educators publish them."
-        }
-        onCreate={canCreate && scope === "current" ? create : undefined}
-      />
     </>
+  );
+}
+
+type ActivityGroupProps = {
+  classroomId: string;
+  when: ActivityWhen;
+  title: string;
+  // Starts closed, and loads only once opened.
+  folded?: boolean;
+  // Left out altogether once it's known to be empty, rather than saying so.
+  hideWhenEmpty?: boolean;
+  empty?: string;
+  onCreate?: () => void;
+};
+
+// One part of the list under a heading that folds it away or opens it again.
+function ActivityGroup({
+  classroomId,
+  when,
+  title,
+  folded,
+  hideWhenEmpty,
+  empty,
+  onCreate,
+}: ActivityGroupProps) {
+  const [open, setOpen] = useState(!folded);
+  const [isEmpty, setIsEmpty] = useState(false);
+  if (hideWhenEmpty && isEmpty) return null;
+
+  return (
+    <View style={styles.group}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ expanded: open }}
+        hitSlop={8}
+        onPress={() => setOpen((value) => !value)}
+        style={({ pressed }) => [styles.heading, pressed && styles.pressed]}
+      >
+        <Text style={styles.headingText}>{title}</Text>
+        <Ionicons
+          name={open ? "chevron-up" : "chevron-down"}
+          size={18}
+          color={Palette.secondaryText}
+        />
+      </Pressable>
+      {open ? (
+        <ActivityList
+          classroomId={classroomId}
+          when={when}
+          empty={empty}
+          onCreate={onCreate}
+          onLoaded={(count) => setIsEmpty(count === 0)}
+        />
+      ) : null}
+    </View>
   );
 }
 
 function ActivityList({
   classroomId,
-  scope,
+  when,
   empty,
   onCreate,
+  onLoaded,
 }: {
   classroomId: string;
-  scope: ActivityScope;
-  empty: string;
+  when: ActivityWhen;
+  empty?: string;
   onCreate?: () => void;
+  onLoaded: (count: number) => void;
 }) {
   const router = useRouter();
   const loadPage = useCallback(
-    (cursor?: string) => listActivities(classroomId, { scope, cursor }),
-    [classroomId, scope],
+    (cursor?: string) => listActivities(classroomId, { when, cursor }),
+    [classroomId, when],
   );
   const activities = usePagedResource(loadPage);
   useRefreshOnFocus(activities.reload);
   useRefreshOnPull(activities);
+  const count = activities.items?.length;
+  useEffect(() => {
+    if (count !== undefined) onLoaded(count);
+  }, [count, onLoaded]);
 
   if (activities.error && !activities.items) {
     return <LoadFailed message={activities.error.message} onRetry={activities.reload} />;
@@ -130,7 +191,7 @@ function ActivityList({
       {activities.error ? (
         <LoadFailed message={activities.error.message} onRetry={activities.reload} />
       ) : null}
-      {activities.items.length === 0 ? (
+      {activities.items.length === 0 && empty ? (
         <View style={styles.list}>
           <Text style={styles.empty}>{empty}</Text>
           {onCreate ? <Button label="Create an activity" onPress={onCreate} /> : null}
@@ -157,6 +218,15 @@ function ActivityList({
 }
 
 const styles = StyleSheet.create({
+  group: { gap: 10 },
+  heading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 36,
+  },
+  headingText: { color: Palette.forest, fontSize: 14, fontWeight: "700" },
+  pressed: { opacity: 0.6 },
   list: { gap: 12 },
   empty: { color: Palette.secondaryText, fontSize: 14, lineHeight: 21 },
 });

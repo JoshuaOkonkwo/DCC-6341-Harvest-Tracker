@@ -992,7 +992,7 @@ Who can do what:
 | Endpoint | What it does | Who |
 | --- | --- | --- |
 | `POST /api/v1/classrooms/:classroomId/activities` | Creates an activity (`201`), as a draft unless `status` is `published`. `409` in an archived class | Its educators, Managers |
-| `GET /api/v1/classrooms/:classroomId/activities?scope=` | Lists activities, soonest due first, in pages. `current` (the default): drafts, published, and closed for educators and Managers; published and closed for everyone else. `archived`: archived ones | `current`: anyone who can see the class. `archived`: its educators and Managers, otherwise `403` |
+| `GET /api/v1/classrooms/:classroomId/activities?when=` | Lists one part of a class's activities, in pages. `upcoming` (the default): published ones not yet due, soonest first, with drafts for educators and Managers. `overdue`: published ones past their due date, most recently due first. `past`: closed ones, most recently due first. `archived`: archived ones, soonest due first | `upcoming`, `overdue`, `past`: anyone who can see the class. `archived`: its educators and Managers, otherwise `403` |
 | `GET /api/v1/activities/:activityId` | One activity, with `actions` | As above |
 | `PATCH /api/v1/activities/:activityId` | Changes any of `title`, `instructions`, `dueAt`, `link`, `requirements`, `status`. At least one | Its educators, Managers |
 | `DELETE /api/v1/activities/:activityId` | Deletes a draft and its requirements (`204`). Anything else is `409`: archive it instead | Its educators, Managers |
