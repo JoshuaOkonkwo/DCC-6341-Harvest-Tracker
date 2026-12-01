@@ -27,6 +27,7 @@ type Query = Record<string, string | number | undefined>;
 type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
+  rawBody?: { bytes: ArrayBuffer; contentType: string };
   query?: Query;
   signal?: AbortSignal;
 };
@@ -40,7 +41,7 @@ function queryString(query: Query | undefined) {
 }
 
 // Calls the Harvest Tracker API as the signed-in user. Paths are relative to /api/v1.
-export async function apiRequest<T = unknown>(path: string, options: RequestOptions = {}) {
+export async function apiResponse(path: string, options: RequestOptions = {}) {
   // Expo only inlines EXPO_PUBLIC_ variables written exactly like this.
   const baseUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, "");
   if (!baseUrl) throw new ApiError(0, "The app isn't set up with a server address.");
@@ -50,7 +51,8 @@ export async function apiRequest<T = unknown>(path: string, options: RequestOpti
   if (!token) throw new ApiError(401, "Sign in again to continue.");
 
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.rawBody) headers["Content-Type"] = options.rawBody.contentType;
+  else if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
   let response: Response;
   try {
@@ -58,26 +60,30 @@ export async function apiRequest<T = unknown>(path: string, options: RequestOpti
       signal: options.signal,
       method: options.method ?? "GET",
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.rawBody?.bytes ?? JSON.stringify(options.body),
     });
   } catch (error) {
     if (options.signal?.aborted) throw error;
     throw new ApiError(0, "Can't reach the server. Check your connection and try again.");
   }
 
-  if (response.status === 204) return undefined as T;
-
-  const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     // The server's own message for a 5xx is always the generic "Internal server error".
     if (response.status >= 500) {
       throw new ApiError(response.status, "Something went wrong on our side. Please try again.");
     }
+    const body: unknown = await response.json().catch(() => undefined);
     const message =
       typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
         ? body.error
         : FALLBACK_MESSAGE;
     throw new ApiError(response.status, message);
   }
-  return body as T;
+  return response;
+}
+
+export async function apiRequest<T = unknown>(path: string, options: RequestOptions = {}) {
+  const response = await apiResponse(path, options);
+  if (response.status === 204) return undefined as T;
+  return (await response.json().catch(() => undefined)) as T;
 }

@@ -171,6 +171,11 @@ export function StatisticsScreen() {
             Create a garden, or join an organization, to chart growth and harvests.
           </Text>
           <Button label="Create a garden" onPress={() => router.push("/gardens/new")} />
+          <Button
+            label="Harvest reports"
+            variant="secondary"
+            onPress={() => router.push("/harvest-reports")}
+          />
         </Card>
       </Screen>
     );
@@ -191,6 +196,18 @@ export function StatisticsScreen() {
       : selected.length
         ? `${garden[0]?.label ?? "All gardens"}, ${plantingCount}`
         : garden[0]?.label;
+  const reportsButton = (
+    <Button
+      label="Harvest reports"
+      variant="secondary"
+      onPress={() =>
+        router.push({
+          pathname: "/harvest-reports",
+          params: gardenId ? { gardenId, gardenName: garden[0].label } : {},
+        })
+      }
+    />
+  );
   // The white band under the page's choices: the chart and everything about it.
   const band = missing ? undefined : (
     <>
@@ -221,6 +238,7 @@ export function StatisticsScreen() {
           }
         />
       ) : null}
+      {reportsButton}
     </>
   );
   return (
@@ -349,6 +367,7 @@ export function StatisticsScreen() {
           <Button label="Cancel" variant="secondary" onPress={() => setCustom(false)} />
         </Sheet>
       ) : null}
+      {missing ? reportsButton : null}
     </Screen>
   );
 }

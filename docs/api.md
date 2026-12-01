@@ -1183,9 +1183,76 @@ Initial allowed formats: JPEG and PNG for photos and evidence, PDF for classroom
 
 ## Import and export
 
-- **Formats:** CSV and XLSX for both import and export.
-- **Imports** are previewed with row- and field-level errors before anything is written. They're all-or-nothing: if any row is invalid, nothing is imported and the errors are reported. Rows that duplicate existing records are skipped and reported.
-- **Exports** apply normal access rules and include an explicit date range and units.
+Harvest reports export one garden at a time. Personal garden owners and organization garden
+viewers can export gardens from their garden lists. Public access by link alone does not grant
+report access. Any signed-in user can import a new personal garden. Replacing an existing listed
+garden requires `edit_garden`. Gardens outside report scope return `404`. Listed viewers without
+`edit_garden` get `403` for a replacement. Successful responses use `Cache-Control: no-store`.
+
+| Endpoint | Input and result |
+| --- | --- |
+| `GET /api/v1/reports/harvests/access` | `gardenId`. Returns `{ gardenName, canReplace }`. |
+| `GET /api/v1/reports/harvests/export` | `gardenId`, `format` (`csv` or `xlsx`), and inclusive `from` and `to` planting dates (`YYYY-MM-DD`). Returns a spreadsheet attachment named `harvests-{from}-{to}.{format}`. |
+| `POST /api/v1/reports/harvests/import/preview` | `mode=new` or `mode=replace`, `format`, and `gardenId` when replacing. Send the raw spreadsheet body. Returns validation and estimated removals without writing. |
+| `POST /api/v1/reports/harvests/import/commit` | Same workbook and query as preview, plus the preview's `confirmation` token when replacing. Revalidates permissions, workbook, and replacement snapshot before writing. |
+
+Reports go through the authenticated API as temporary file content, with `text/csv` or
+`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. A workbook can contain up
+to 1,000 plantings, 1,000 beds, and 4 MiB of data. Spreadsheet width, XLSX expansion and total
+record limits can also reject oversized reports. An oversized export fails with guidance to
+narrow the range.
+
+CSV is UTF-8. XLSX has one worksheet. The first row contains the garden name, the second contains
+the inclusive Date Planted Range, and the third contains the planting column titles. The planting
+section contains one row per planting within that range.
+
+| Column | Meaning |
+| --- | --- |
+| Planting ID | Stable planting UUID used to retain the matching planting on replacement. Blank creates a planting. |
+| Season/Year | Northern Hemisphere calendar season and year from Date Planted, such as Spring 2025. Winter is December–February, Spring March–May, Summer June–August, and Fall September–November. |
+| Date Planted | Planting date (`YYYY-MM-DD`). |
+| Crop Name, Variety | Labels for the planting. |
+| Crop Type | Fruiting, Root, or Leafy Greens. |
+| Started From | Seed or Transplant. |
+| Quantity, Quantity Unit | Initial positive planting quantity and its unit. |
+| Bed Name, Bed ID | Match the planting to a row in the Beds section. Use a unique Bed Name when Bed ID is blank. |
+| Bed Spot | Grid row letter and column number, such as A1. |
+| Status, Date Finished | Planned, Active, or Completed. Completed requires Date Finished (`YYYY-MM-DD`). |
+| Harvest, Harvest Unit, Harvest Date | Earliest harvest by date, then creation time and ID. Quantity is a positive decimal and the unit is stored as entered. All three cells are blank when there is no harvest. |
+| Harvest 2, Harvest 2 Unit, Harvest 2 Date… | Fruiting plantings include all later harvests, earliest first. Export adds groups through the highest harvest count among the rows. |
+
+After the plantings, a row containing only Beds starts the bed section. The next row contains
+Bed ID, Bed Name, Bed Description, Bed Rows, and Bed Columns. Every bed is included, even when
+empty. Rows and columns are positive integers within the supported garden grid size.
+
+Import validates the whole spreadsheet. Every populated harvest group requires quantity, unit,
+and date. Each unfinished bed spot belongs to a single planting. New gardens start private with
+the workbook's name and fresh bed and planting IDs. Replacement retains the target garden's ID,
+name, settings, ownership, and permissions. Bed and planting IDs match only within the
+target garden. Unmatched rows create records with fresh IDs. Matching harvests preserve their
+existing record and attachments. Retained plantings keep observations, planting photos, and
+compatible milestone history. Omitted beds, plantings, and harvests are removed, including
+attachments of removed records. The report date range only filters exports. Replacement covers
+the entire target garden and removes records absent from the workbook.
+
+Both import endpoints return:
+
+```text
+{
+  gardenName,
+  gardenId: string | null,
+  incoming: { beds, plantings, harvests },
+  removed: { beds, plantings, harvests, observations, photos },
+  errors: [{ row, field, message }],
+  confirmation: string | null
+}
+```
+
+A valid replacement preview supplies a confirmation token bound to the workbook bytes, caller,
+target garden and previewed record state. Missing or stale confirmation on commit returns `409`.
+Validation failures return row errors and make no changes. The garden ID is populated after a
+successful commit. Unreadable spreadsheets return `400`, oversized uploads `413`, and mismatched
+content types `415`.
 
 ## Statistics
 

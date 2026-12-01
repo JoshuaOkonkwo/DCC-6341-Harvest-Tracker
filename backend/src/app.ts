@@ -22,6 +22,7 @@ import photosRouter from "./routes/photos.js";
 import plantingsRouter from "./routes/plantings.js";
 
 import statisticsRouter from "./routes/statistics.js";
+import harvestReportsRouter from "./routes/harvestReports.js";
 
 const app = express();
 
@@ -37,6 +38,7 @@ app.use("/api/v1", requireAuth);
 
 app.use("/api/v1/me", meRouter);
 app.use("/api/v1/statistics", statisticsRouter);
+app.use("/api/v1/reports", harvestReportsRouter);
 app.use("/api/v1/dashboard", dashboardRouter);
 app.use("/api/v1/organizations", organizationsRouter);
 app.use("/api/v1", organizationAccessRouter);

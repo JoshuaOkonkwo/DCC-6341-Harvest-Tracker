@@ -382,3 +382,20 @@ it("leads with the total and the number of harvests, shortening a huge total to 
     checked: true,
   });
 });
+
+it("opens Harvest reports with the current garden when one is selected", async () => {
+  await render(<StatisticsScreen />);
+  const reports = await screen.findByRole("button", { name: "Harvest reports" });
+  await fireEvent.press(reports);
+  expect(router.push).toHaveBeenLastCalledWith({ pathname: "/harvest-reports", params: {} });
+
+  await fireEvent.press(screen.getByRole("button", { name: "Change what's charted" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Garden: All" }));
+  await fireEvent.press(await screen.findByRole("radio", { name: "Back yard" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Harvest reports" }));
+  expect(router.push).toHaveBeenLastCalledWith({
+    pathname: "/harvest-reports",
+    params: { gardenId: "garden", gardenName: "Back yard" },
+  });
+});
