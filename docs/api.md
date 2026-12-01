@@ -740,6 +740,38 @@ Rules these endpoints enforce:
 
 Other responses: `400` for an invalid body, query, cursor, or id, with a message naming each invalid field (for example `yieldQuantity`), and `401` for a missing or invalid access token.
 
+#### Yield comparison
+
+- `GET /api/v1/plantings/:plantingId/yield` returns `{ unit, units, baselineUnits, current }`. It
+  shows the planting's recorded total for one unit. Pass `?unit=` to select from `units`, which lists
+  choices compatible with at least one recorded harvest. `baselineUnits` lists the units compatible
+  with the selected unit. With no harvests, `unit` and `current.quantity` are null and both lists
+  are empty.
+- `GET /api/v1/plantings/:plantingId/yield/history` takes the usual `limit` and `cursor`. It returns
+  `{ items, nextCursor }`, most recently planted first. Each item has `id`, `cropName`, `variety`,
+  `plantedAt`, `gardenName`, and `bedName`. Eligible plantings were planted on an earlier date,
+  have at least one recorded harvest regardless of status, and have the same trimmed
+  case-insensitive crop name.
+  The baseline garden must be one the caller can see in their garden lists. Public gardens reached
+  only by link or QR code do not appear as historical choices.
+- `POST /api/v1/plantings/:plantingId/yield/comparison` calculates a comparison without writing any
+  records. Send `{ unit, baseline }`. The baseline is either
+  `{ "kind": "manual", "quantity": "2.5", "unit": "kg" }` or
+  `{ "kind": "historical", "plantingId": "<uuid>" }`. The manual quantity follows harvest amount
+  validation. The response is `{ unit, current, baseline, difference }`, where the signed
+  `difference` is current minus baseline as a decimal string.
+
+Each amount is `{ quantity, excludedCount }`. Standard units are converted within the weight and
+length groups in [Units](data-model.md#units). Count and custom units match only an identical
+trimmed spelling. `excludedCount` counts recorded harvests omitted because their units are
+incompatible with the selected unit. Decimals are calculated in PostgreSQL; the stored amounts
+and units are unchanged.
+
+All routes require permission to view the current planting. Historical comparisons recheck
+eligibility and access for the baseline. An invalid input or comparison without compatible
+harvests on either side returns `400`. An unavailable current planting or historical selection
+returns `404`. Missing or invalid authentication returns `401`.
+
 ### Members, invites, and garden access
 
 These endpoints let the people who run an organization decide who belongs to it and which gardens they can reach. Each requires authentication and uses a capability, not a role name: `manage_members` for members and invites, `manage_permissions` for garden access. Every response to a caller who isn't an `active` member says `404`, as if the organization didn't exist. An `active` member without the capability gets `403`.
