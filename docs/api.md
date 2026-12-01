@@ -116,6 +116,40 @@ Updates the authenticated caller's first and last name. Both fields are required
 - `401`: missing or invalid access token
 - `404`: the caller has no profile
 
+### Delete your account
+
+`DELETE /api/v1/me`
+
+Deletes the caller's account. The caller types their password again, which the server checks with Supabase Auth, so a phone left signed in isn't enough.
+
+Request body (unknown fields are rejected):
+
+```json
+{ "password": "the account's current password" }
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `password` | yes | 1 to 200 characters, not trimmed |
+
+What it does (see [data-model.md](data-model.md#1-profile) for each table):
+
+- The profile stays, renamed "Deleted user", so records others rely on keep their author.
+- Personal gardens are deleted with everything in them, including their photo files.
+- Every organization membership ends, as leaving does, which also removes class places and per-garden access settings. Records in organization gardens stay.
+- The Supabase login is soft-deleted: its sessions end and its email is freed for a new sign-up. Access tokens already issued keep working until they expire (see [security.md](security.md#1-authentication)).
+
+The database changes go first, then Storage, then Auth, all in one transaction: if Storage or Auth fails, the database changes are undone and the request can be retried.
+
+Responses:
+
+- `204`: the account was deleted
+- `400`: invalid body or unknown fields
+- `401`: missing or invalid access token
+- `403`: the password is wrong ("That password isn't right.")
+- `409`: the caller owns an organization ("Transfer ownership of Green Club before deleting your account.")
+- `429`: 5 wrong passwords within 15 minutes for this account
+
 ### Create your profile if missing
 
 `POST /api/v1/me`

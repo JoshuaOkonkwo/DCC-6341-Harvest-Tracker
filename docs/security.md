@@ -9,6 +9,7 @@ How Harvest Tracker authenticates users, authorizes access, and handles data. Th
 - **Secret keys:** the Supabase secret (service-role) key and database credentials bypass Row Level Security. They exist only in backend configuration — never in `mobile/`, the repo, or an API response.
 - **Token verification:** every protected API request carries the user's access token as a bearer token. Backend middleware verifies it with Supabase before any handler runs; requests without a valid token get `401`.
 - **Failed sign-in:** errors are generic ("Invalid email or password") and never reveal whether the email exists.
+- **Deleting an account** asks for the password again, checked by the API through Supabase Auth, and allows 5 wrong passwords per account in 15 minutes. It soft-deletes the login, which ends its sessions. Access tokens already issued stay valid until they expire (about an hour), because the API checks tokens locally against Supabase's signing key; accepted, since the app signs out straight after. See [api.md](api.md#delete-your-account).
 
 ## 2. Authorization
 

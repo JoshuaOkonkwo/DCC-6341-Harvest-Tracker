@@ -86,6 +86,17 @@ updated_at
 
 A database trigger on `auth.users` creates the profile in the same transaction as the Auth user, using the `first_name` and `last_name` the app passes as user metadata at sign-up. Sign-up fails if either name is missing or blank. Later reads and updates go through the API. `POST /api/v1/me` is an idempotent fallback that creates the profile only if it's missing, and never overwrites one (see [api.md](api.md#create-your-profile-if-missing)).
 
+#### Deleting an account
+
+Deleting an account ([api.md](api.md#delete-your-account)) anonymizes rather than removes, so nothing that points at the profile breaks:
+
+- **`PROFILE`:** stays, with the name set to "Deleted" "user".
+- **`auth.users`:** soft-deleted by Supabase Auth. The row stays (so the profile's foreign key holds), its email is scrambled, and its sessions end.
+- **Personal gardens** (`GARDEN.owner_user_id`): deleted, with their beds, plantings, observations, milestones, harvests, photos, and stored files.
+- **`ORGANIZATION_MEMBERSHIP`:** each one set to `removed`, as leaving does. Its `GARDEN_PERMISSION` rows and class places (`CLASSROOM_MEMBERSHIP`) are deleted.
+- **Everything else** the person made in organizations (gardens, beds, plantings, observations, milestones, harvests, photos, invites, classes, activities, submissions) stays, credited to the "Deleted user" profile.
+- Someone who owns an organization can't delete their account until they transfer it.
+
 ---
 
 ### 2. Organization

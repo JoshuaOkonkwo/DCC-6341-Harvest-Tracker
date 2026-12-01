@@ -1,5 +1,13 @@
 import type { ReactNode } from "react";
-import { Modal, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 
 import { Palette } from "@/constants/palette";
 
@@ -17,11 +25,16 @@ type SheetProps = {
 export function Sheet({ visible, onClose, style, children }: SheetProps) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.scrim}>
+      {/* Moves the card up when the keyboard opens, so a field in it stays in view. Android resizes the
+          window by itself. */}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={styles.scrim}
+      >
         <View accessibilityViewIsModal style={[styles.card, style]}>
           {children}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

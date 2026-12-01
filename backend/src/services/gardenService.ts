@@ -120,16 +120,23 @@ export async function deleteGarden(userId: string, gardenId: string) {
       capability: "edit_garden",
       denied: "You do not have permission to delete this garden.",
     });
-    const files = await listStoredFilesInGarden(tx, garden.id, PHOTO_BUCKET);
-    if (!(await removeGarden(tx, garden.id))) throw httpError(404, "Garden not found.");
-    await removeStoredFiles(
-      tx,
-      files.map((file) => file.id),
-    );
+    const objectKeys = await removeGardenRecords(tx, garden.id);
     // Storage is outside the database, so deleting the garden can't remove the files by itself. This
     // goes last: if Storage fails, the transaction undoes the rest and the delete can be retried.
-    await removePhotoFiles(files.map((file) => file.storageObjectKey));
+    await removePhotoFiles(objectKeys);
   });
+}
+
+// Deletes a garden's rows and its stored-file records, and returns the Storage keys of its files for
+// the caller to remove once the rest of its work is done. Checks no permission: callers do.
+export async function removeGardenRecords(tx: Executor, gardenId: string) {
+  const files = await listStoredFilesInGarden(tx, gardenId, PHOTO_BUCKET);
+  if (!(await removeGarden(tx, gardenId))) throw httpError(404, "Garden not found.");
+  await removeStoredFiles(
+    tx,
+    files.map((file) => file.id),
+  );
+  return files.map((file) => file.storageObjectKey);
 }
 
 // The gardens the user can see, newest first. Narrowed to one organization, the caller must be an

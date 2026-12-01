@@ -79,6 +79,7 @@ function RootNavigator() {
       <Stack.Protected guard={canAccessApp} redirectTo="/">
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="edit-profile" options={{ headerShown: true, title: "Edit profile" }} />
+        <Stack.Screen name="privacy" options={{ headerShown: true, title: "Privacy" }} />
         <Stack.Screen name="gardens/new" />
         <Stack.Screen name="gardens/[gardenId]/index" />
         <Stack.Screen name="gardens/[gardenId]/access" />

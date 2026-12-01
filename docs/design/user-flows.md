@@ -181,12 +181,18 @@ Organizations
 
 ```text
 Profile
+├── Privacy
+│   └── Delete account → explanation and password, in place
+│       ├── Cancel         → Privacy
+│       └── Delete account → Landing (signed out)
 └── Sign out → confirmation dialog
     ├── Cancel   → Profile
     └── Sign out → Landing
 ```
 
 The sign-out confirmation uses a destructive (red) action next to a neutral Cancel.
+
+Delete account is a red text button at the bottom of Privacy. It opens an explanation of what deletion does, a password field, and Delete account and Cancel. Someone who owns an organization is told to transfer it first.
 
 ## 7. Classes (educational organizations)
 

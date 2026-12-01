@@ -27,3 +27,8 @@ export function initializeMyProfile(input: CreateProfileInput) {
 export function updateMyProfile(input: CreateProfileInput) {
   return apiRequest<Profile>("/me", { method: "PATCH", body: input });
 }
+
+// Deletes the signed-in account. The password is checked again on the server.
+export function deleteMyAccount(password: string) {
+  return apiRequest<void>("/me", { method: "DELETE", body: { password } });
+}
