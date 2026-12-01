@@ -14,6 +14,10 @@ import {
 } from "../../src/db/schema/index.js";
 import { supabaseAdmin } from "../../src/lib/supabase.js";
 import { deleteAccount } from "../../src/services/accountService.js";
+import {
+  listOrganizationMembers,
+  reinstateMember,
+} from "../../src/services/organizationMemberService.js";
 import { addBed, nextCell } from "./support/beds.js";
 import { createFixtures } from "./support/fixtures.js";
 
@@ -190,5 +194,23 @@ describe("deleting an account", () => {
     await deleteAccount(user, PASSWORD);
 
     expect(await loginIsDeleted(user)).toBe(true);
+  });
+
+  it("leaves a deleted person off the removed list, and won't reinstate them", async () => {
+    const owner = await fixtures.user();
+    const leaver = await fixtures.user();
+    const quitter = await fixtures.user();
+    const { organization } = await fixtures.organizationWithManager(owner);
+    const deleted = await fixtures.member(organization.id, leaver);
+    const left = await fixtures.member(organization.id, quitter, "Viewer", "removed");
+
+    await deleteAccount(leaver, PASSWORD);
+
+    const removed = await listOrganizationMembers(owner, organization.id, {
+      limit: 20,
+      status: "removed",
+    });
+    expect(removed.items.map((item) => item.membershipId)).toEqual([left.id]);
+    await expect(reinstateMember(owner, deleted.id)).rejects.toMatchObject({ status: 409 });
   });
 });

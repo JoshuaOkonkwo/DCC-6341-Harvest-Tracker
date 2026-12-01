@@ -789,8 +789,8 @@ Collections return `{ "items": [...], "nextCursor": "..." | null }` and take `?l
 
 | Endpoint | What it does | Capability |
 | --- | --- | --- |
-| `GET /api/v1/organizations/:organizationId/members` | Lists members that aren't removed, oldest first, each with `isOwner` and `canChange` (whether the caller may change them). `?status=removed` lists removed members instead, so one can be reinstated | `manage_members` |
-| `PATCH /api/v1/organization-members/:membershipId` | Body `{ "roleId" }` changes the role, or `{ "status": "active" }` reinstates a removed member. Exactly one of the two | `manage_members` |
+| `GET /api/v1/organizations/:organizationId/members` | Lists members that aren't removed, oldest first, each with `isOwner` and `canChange` (whether the caller may change them). `?status=removed` lists removed members instead, so one can be reinstated; people who deleted their account are left out | `manage_members` |
+| `PATCH /api/v1/organization-members/:membershipId` | Body `{ "roleId" }` changes the role, or `{ "status": "active" }` reinstates a removed member (`409` if they deleted their account). Exactly one of the two | `manage_members` |
 | `DELETE /api/v1/organization-members/:membershipId` | Removes the member (`204`) and deletes their garden overrides | `manage_members` |
 | `POST /api/v1/organizations/:organizationId/invites` | Creates an invite (`201`) | `manage_members` |
 | `GET /api/v1/organizations/:organizationId/invites` | Lists the organization's working invites, newest first. `?status=all` adds the revoked, expired, and used-up ones. Class invites are listed with their class | `manage_members` |

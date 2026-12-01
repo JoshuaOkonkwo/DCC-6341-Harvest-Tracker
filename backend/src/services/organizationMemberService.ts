@@ -7,6 +7,7 @@ import {
   findMembershipById,
   findMembershipOrganizationId,
   findOrganizationSettings,
+  isAccountDeleted,
   listMembers,
   lockOrganization,
   setOrganizationOwner,
@@ -138,6 +139,9 @@ export async function reinstateMember(userId: string, membershipId: string) {
   return changeMembership(userId, membershipId, async ({ tx, organization, caller, target }) => {
     if (target.status !== "removed") {
       throw httpError(409, "Only a removed member can be reinstated.");
+    }
+    if (await isAccountDeleted(tx, target.userId)) {
+      throw httpError(409, "That person deleted their account, so they can't be reinstated.");
     }
     if (!outranks(caller, target.roleRank)) throw httpError(403, BELOW_YOU);
     if (organization.memberLimit !== null) {
