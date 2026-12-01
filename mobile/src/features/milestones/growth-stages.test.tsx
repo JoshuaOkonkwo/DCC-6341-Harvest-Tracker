@@ -201,6 +201,43 @@ describe("GrowthStages", () => {
     expect(recordMilestoneViews).toHaveBeenCalledWith("p-1");
   });
 
+  describe("confetti", () => {
+    // Harvested, with First harvest not yet seen.
+    function harvested() {
+      const first = milestone({ id: "m-first", stage: "first_harvest" });
+      const answer = stages({ celebrate: first });
+      answer.stages[4] = { stage: "first_harvest", markedByHand: false, milestone: first };
+      return answer;
+    }
+
+    it("bursts from the check mark with every congratulation", async () => {
+      mockReduceMotion = false;
+      await show(false, stages({ celebrate: LEAVES }));
+
+      expect(screen.getByText("True leaves!")).toBeTruthy();
+      expect(screen.getAllByTestId("confetti", HIDDEN)).toHaveLength(1);
+
+      await fireEvent.press(button("Keep growing"));
+      expect(screen.queryByTestId("confetti", HIDDEN)).toBeNull();
+    });
+
+    it("fires the corner cannons too for a harvest", async () => {
+      mockReduceMotion = false;
+      await show(false, harvested());
+
+      expect(screen.getByText("First harvest!")).toBeTruthy();
+      // The burst and a cannon in each bottom corner.
+      expect(screen.getAllByTestId("confetti", HIDDEN)).toHaveLength(3);
+    });
+
+    it("isn't shown under Reduce Motion", async () => {
+      await show(false, harvested());
+
+      expect(screen.getByText("First harvest!")).toBeTruthy();
+      expect(screen.queryByTestId("confetti", HIDDEN)).toBeNull();
+    });
+  });
+
   it("unmarks a stage after asking, naming the later stages that go with it", async () => {
     const answer = stages();
     answer.stages[3] = {

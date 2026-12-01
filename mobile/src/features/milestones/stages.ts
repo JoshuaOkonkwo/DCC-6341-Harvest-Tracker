@@ -53,6 +53,14 @@ export const STAGES: Record<GrowthStage, { label: string; description: string; m
     },
   };
 
+// Every congratulation comes with confetti; the harvest stages get the big celebration, with
+// cannons as well (docs/design/user-flows.md, Growth stages).
+export const BIG_CELEBRATIONS: ReadonlySet<GrowthStage> = new Set([
+  "first_harvest",
+  "continued_harvest",
+  "crop_completed",
+]);
+
 // "Apr 2, 2026", in the person's own time zone: when they saw the stage.
 export function formatReachedAt(reachedAt: string) {
   return new Date(reachedAt).toLocaleDateString("en-US", { dateStyle: "medium" });
