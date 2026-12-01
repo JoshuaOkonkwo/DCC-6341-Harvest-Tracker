@@ -304,6 +304,24 @@ Link opens, signed out
 3. **Joining public organizations.** Does Join add the user immediately, or send a request for a manager to approve? Today the data model only supports joining by invite.
 4. **Student side of classes.** Answered (2026-12-01): students hand in work on activities as described in section 7 (Feature 8 Stories 5 and 6).
 
+## Harvest reports
+
+Open **Harvest reports** at the bottom of Statistics. Reports use the garden selected in
+Statistics. When Statistics shows All gardens, choose a garden on the Reports screen. The
+new personal garden import is available even without selecting an existing garden.
+
+For export, choose inclusive planting start and end dates and select CSV or XLSX. The garden
+name appears on the first row. Each planting in the range has one row, with all fruiting harvests
+in date order and the earliest harvest for other crops. A separate Beds section includes empty
+beds and their grid dimensions. The app shows progress and offers share or download controls.
+
+To import, choose **New personal garden** or select a garden you can replace. Choose a CSV or
+XLSX report to preview the incoming records, any validation errors, and the removals that
+replacement would make. **Create Garden** uses the workbook name for a new private garden.
+**Replace Existing Garden** opens a warning with an explicit choice to proceed or cancel.
+Replacement applies to the entire garden. Beds, plantings, and harvests omitted from the workbook
+and their attached data will be removed. The existing garden name, identity, and sharing remain.
+
 ## Statistics: personal garden analytics
 
 1. Open Statistics: Harvests, all personal gardens/crops, newest matching planting, last 30 days.
@@ -317,4 +335,4 @@ Link opens, signed out
 No personal gardens offers Create a garden. No plantings offers Open garden/Gardens. No measurements or
 harvest weights suggests another range or recording a weight. Each harvest graph offers its planting's recording action when empty; exactly one selected growth planting also offers the respective recording
 flow. Organization/public gardens are not part of Statistics in this release. Check-ins, streaks,
-exports, lifetime totals, and inferred trend messages are outside this feature.
+lifetime totals and inferred trend messages are outside the charts.

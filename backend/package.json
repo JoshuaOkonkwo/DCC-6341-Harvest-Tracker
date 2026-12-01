@@ -30,7 +30,9 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",
     "cors": "^2.8.6",
+    "csv": "^6.6.4",
     "drizzle-orm": "^0.45.4",
+    "exceljs": "^4.4.0",
     "express": "^5.3.0",
     "helmet": "^8.3.0",
     "postgres": "^3.4.9",

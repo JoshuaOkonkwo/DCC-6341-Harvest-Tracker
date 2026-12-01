@@ -23,6 +23,8 @@ The client signs in with Supabase Auth and sends its access token to the API wit
 
 For files, the API authorizes the request and issues a short-lived signed Storage URL. The client transfers the file directly to or from Storage over HTTPS, and the API records its metadata and relationships.
 
+Harvest report uploads and downloads are transient requests to the authenticated API. The API parses incoming spreadsheets or produces the requested report without storing the file.
+
 See [api.md](api.md) for the request, response, and error contract.
 
 ## Architectural constraints

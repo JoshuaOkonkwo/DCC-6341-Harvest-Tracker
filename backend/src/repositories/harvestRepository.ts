@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray } from "drizzle-orm";
 import { gardenBed, harvest, photo, planting, storedFile } from "../db/schema/index.js";
 import type { Executor } from "./executor.js";
 import { afterCursor, createdAtText, toPage, type PageCursor } from "./keysetPage.js";
@@ -104,4 +104,15 @@ export async function listEarliestHarvests(executor: Executor, plantingId: strin
     .where(eq(harvest.plantingId, plantingId))
     .orderBy(asc(harvest.harvestedAt), asc(harvest.createdAt), asc(harvest.id))
     .limit(limit);
+}
+
+// Serialize harvest mutations per planting so their milestone updates reflect all saved harvests.
+export async function lockHarvestPlantings(executor: Executor, plantingIds: string[]) {
+  if (!plantingIds.length) return;
+  await executor
+    .select({ id: planting.id })
+    .from(planting)
+    .where(inArray(planting.id, plantingIds))
+    .orderBy(asc(planting.id))
+    .for("update");
 }
