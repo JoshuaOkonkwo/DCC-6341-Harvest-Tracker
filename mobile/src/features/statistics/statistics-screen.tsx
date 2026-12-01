@@ -118,6 +118,7 @@ export function StatisticsScreen() {
     [plantings, kind, defaults.data],
   );
   const selectedIds = selected.map((p) => p.id).join(",") || undefined;
+  const comparisonPlantingId = kind === "harvests" ? selected[0]?.id : undefined;
   const filters: StatisticsFilters = useMemo(
     () => ({
       from: period.from,
@@ -266,6 +267,13 @@ export function StatisticsScreen() {
           <Text style={styles.linkText}>Change</Text>
         </Pressable>
       </View>
+      {comparisonPlantingId ? (
+        <Button
+          label="Compare yield"
+          variant="secondary"
+          onPress={() => router.push(`/plantings/${comparisonPlantingId}/harvests/compare`)}
+        />
+      ) : null}
       {choosing ? (
         <ChoicesSheet
           title="What's charted"

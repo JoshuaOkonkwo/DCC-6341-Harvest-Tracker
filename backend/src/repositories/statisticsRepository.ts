@@ -27,14 +27,8 @@ import {
   planting,
 } from "../db/schema/index.js";
 import { httpError } from "../lib/httpError.js";
-import {
-  standardUnits,
-  unitSpec,
-  compatibleUnits,
-  unitKey,
-  type StatisticsSelection,
-  type StatisticsQuery,
-} from "../lib/statistics.js";
+import { type StatisticsSelection, type StatisticsQuery } from "../lib/statistics.js";
+import { convertedQuantity } from "./convertedQuantity.js";
 import type { Executor } from "./executor.js";
 import { visibleGardenIds } from "./gardenRepository.js";
 
@@ -267,25 +261,6 @@ export async function harvestUnits(executor: Executor, userId: string, query: St
     .innerJoin(harvest, eq(harvest.plantingId, owned.id))
     .groupBy(unit)
     .orderBy(asc(unit));
-}
-
-// PostgreSQL numeric arithmetic preserves decimal precision. CASE is only a scalar expression;
-// selection, joins, authorization and grouping are composed with Drizzle.
-function convertedQuantity(unitColumn: SQLWrapper, valueColumn: SQLWrapper, target: string) {
-  const targetUnit = unitKey(target);
-  const targetSpec = unitSpec(targetUnit);
-  if (!targetSpec) {
-    return sql<
-      string | null
-    >`case when btrim(${unitColumn})=${targetUnit} then ${valueColumn} else null end`;
-  }
-  const branches = Object.entries(standardUnits)
-    .filter(([sourceUnit]) => compatibleUnits(sourceUnit, targetUnit))
-    .map(
-      ([sourceUnit, spec]) => sql`when lower(btrim(${unitColumn}))=${sourceUnit}
-      then ${valueColumn}*${spec.factor}::numeric/${targetSpec.factor}::numeric`,
-    );
-  return sql<string | null>`case ${sql.join(branches, sql` `)} else null end`;
 }
 
 function dateBucket(date: SQLWrapper, weekly: boolean) {

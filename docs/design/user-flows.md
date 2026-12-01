@@ -335,4 +335,16 @@ and their attached data will be removed. The existing garden name, identity, and
 No personal gardens offers Create a garden. No plantings offers Open garden/Gardens. No measurements or
 harvest weights suggests another range or recording a weight. Each harvest graph offers its planting's recording action when empty; exactly one selected growth planting also offers the respective recording
 flow. Organization/public gardens are not part of Statistics in this release. Check-ins, streaks,
-lifetime totals and inferred trend messages are outside the charts.
+exports, lifetime totals, and inferred trend messages are outside this feature.
+
+On Statistics ? Harvests, **Compare yield** opens for the selected planting. It shows all recorded
+harvests for that planting in the chosen unit and reports the count of incompatible harvests.
+With no harvests, it asks the user to record one first.
+
+- Choose **Manual expectation** to enter a positive amount in a compatible unit. The expectation
+  is used for the comparison only.
+- Choose **Previous yield** to select an earlier planting of the same crop with at least one harvest,
+  regardless of planting status, in a garden the user can see in their garden lists.
+- **Compare** displays the baseline and current minus baseline, with up to two decimal places for
+  each amount and the difference. Invalid amounts and incompatible or unavailable baselines show
+  an error so the user can fix the selection and retry.
