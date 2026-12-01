@@ -7,7 +7,8 @@ export default function ClassroomRoute() {
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: true, title: "Class" }} />
+      {/* The page draws its own header over its banner. */}
+      <Stack.Screen options={{ headerShown: false }} />
       <ClassroomScreen classroomId={classroomId} />
     </>
   );

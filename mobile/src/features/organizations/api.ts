@@ -180,3 +180,19 @@ export function transferOwnership(organizationId: string, membershipId: string) 
 export function listRoles(organizationId: string) {
   return apiRequest<Page<Role>>(`/organizations/${organizationId}/roles`);
 }
+
+export type OrganizationMonth = {
+  from: string;
+  harvests: number;
+  observations: number;
+  plantings: number;
+};
+
+// What the organization's gardens recorded this calendar month, counting only gardens the person
+// can see.
+export function getOrganizationMonth(organizationId: string) {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  return apiRequest<OrganizationMonth>(`/organizations/${organizationId}/this-month`, {
+    query: { timeZone },
+  });
+}

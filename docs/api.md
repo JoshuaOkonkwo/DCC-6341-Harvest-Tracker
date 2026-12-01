@@ -406,6 +406,21 @@ Responses:
 - `401`: missing or invalid access token
 - `404`: the organization doesn't exist, or the caller isn't an active member of it
 
+### This month in an organization
+
+`GET /api/v1/organizations/:organizationId/this-month?timeZone=America/Chicago`
+
+What the organization's gardens recorded from the 1st of this month to today, in the caller's time zone (`timeZone` is an IANA zone, UTC when left out). Counts only: harvests come in many units, so amounts aren't added up. Only gardens the caller can see are counted, so a garden hidden from them doesn't show through. Harvest and planting dates are calendar days; an observation counts on its day in the caller's time zone.
+
+```json
+{ "from": "2026-06-01", "harvests": 12, "observations": 30, "plantings": 4 }
+```
+
+- `200`: the counts (`plantings` are plantings started this month)
+- `400`: an unknown time zone
+- `401`: missing or invalid access token
+- `404`: the organization doesn't exist, or the caller isn't an active member
+
 ### Organization pictures
 
 An organization can have a **banner** (a wide picture across the top of its page) and a **logo** (a square that stands for it in lists). Changing either takes `manage_organization`. Without them the app draws a pattern in the organization's `color`; without a logo it shows the middle of the banner. They upload the same way as planting photos (see [File interface](#file-interface)):

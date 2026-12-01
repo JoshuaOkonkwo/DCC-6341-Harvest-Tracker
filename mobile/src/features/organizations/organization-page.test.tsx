@@ -93,6 +93,9 @@ function garden(overrides: Partial<GardenListItem> = {}): GardenListItem {
 }
 
 beforeEach(() => {
+  jest
+    .mocked(api.getOrganizationMonth)
+    .mockResolvedValue({ from: "2026-06-01", harvests: 0, observations: 0, plantings: 0 });
   jest.clearAllMocks();
   mockCanGoBack = true;
   listGardens.mockResolvedValue({ items: [garden()], nextCursor: null });
@@ -113,6 +116,19 @@ describe("OrganizationScreen", () => {
     expect(screen.getByText("MC", { includeHiddenElements: true })).toBeTruthy();
     expect(screen.queryByText("MC")).toBeNull();
     expect(getOrganization).toHaveBeenCalledWith("o-1");
+  });
+
+  it("shows what its gardens recorded this month", async () => {
+    getOrganization.mockResolvedValue(view());
+    jest
+      .mocked(api.getOrganizationMonth)
+      .mockResolvedValue({ from: "2026-06-01", harvests: 4, observations: 9, plantings: 2 });
+    await render(<OrganizationScreen organizationId="o-1" />);
+
+    expect(
+      await screen.findByLabelText("This month: 4 harvests, 9 observations, 2 plantings started"),
+    ).toBeTruthy();
+    expect(api.getOrganizationMonth).toHaveBeenCalledWith("o-1");
   });
 
   it("paints the banner and the logo square in the colour a manager picked", async () => {

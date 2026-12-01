@@ -17,6 +17,7 @@ import { usePagedResource } from "@/hooks/use-paged-resource";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { useResource } from "@/hooks/use-resource";
 import { getClassroom } from "@/features/classrooms/api";
+import type { Classroom } from "@/features/classrooms/types";
 
 import { listActivities, type ActivityScope } from "./api";
 import { ActivityCard } from "./activity-card";
@@ -25,11 +26,8 @@ import { ActivityCard } from "./activity-card";
 // the archived ones, and can create one while the class is active. Students see the activities
 // that have been published.
 export function ActivitiesScreen({ classroomId }: { classroomId: string }) {
-  const router = useRouter();
   const loadClassroom = useCallback(() => getClassroom(classroomId), [classroomId]);
   const classroom = useResource(loadClassroom);
-  const [scope, setScope] = useState<ActivityScope>("current");
-  const flash = useFlash(activitiesFlashKey(classroomId));
 
   if (classroom.error && !classroom.data) {
     return (
@@ -46,12 +44,24 @@ export function ActivitiesScreen({ classroomId }: { classroomId: string }) {
     );
   }
 
-  const manages = classroom.data.actions.includes("manage_activities");
-  const canCreate = manages && classroom.data.status === "active";
-  const create = () => router.push(`/classrooms/${classroomId}/activities/new`);
-
   return (
     <Screen refresh={[classroom]}>
+      <ActivitiesSection classroom={classroom.data} />
+    </Screen>
+  );
+}
+
+// The activities part of a class, as its own page shows it and as this page does.
+export function ActivitiesSection({ classroom }: { classroom: Classroom }) {
+  const router = useRouter();
+  const [scope, setScope] = useState<ActivityScope>("current");
+  const flash = useFlash(activitiesFlashKey(classroom.id));
+  const manages = classroom.actions.includes("manage_activities");
+  const canCreate = manages && classroom.status === "active";
+  const create = () => router.push(`/classrooms/${classroom.id}/activities/new`);
+
+  return (
+    <>
       {flash.message ? <SuccessNote message={flash.message} /> : null}
       <SectionHeader
         title="Activities"
@@ -75,7 +85,7 @@ export function ActivitiesScreen({ classroomId }: { classroomId: string }) {
       {/* Keyed by scope, so switching starts a fresh list instead of briefly showing the other. */}
       <ActivityList
         key={scope}
-        classroomId={classroomId}
+        classroomId={classroom.id}
         scope={scope}
         empty={
           scope === "archived"
@@ -86,7 +96,7 @@ export function ActivitiesScreen({ classroomId }: { classroomId: string }) {
         }
         onCreate={canCreate && scope === "current" ? create : undefined}
       />
-    </Screen>
+    </>
   );
 }
 

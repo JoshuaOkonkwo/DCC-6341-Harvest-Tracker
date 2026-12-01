@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getAuthenticatedUserId } from "../lib/authUser.js";
 import { organizationColorField } from "../lib/fieldRules.js";
 import { config } from "../config.js";
-import { pageOf, parseBody, parseId, parsePage } from "../lib/requestInput.js";
+import { pageOf, parseBody, parseId, parsePage, timeZoneQuery } from "../lib/requestInput.js";
 import { requireSomeField, validationError } from "../lib/validation.js";
 import {
   createOrganization,
@@ -11,6 +11,7 @@ import {
   listOrganizations,
   updateOrganization,
 } from "../services/organizationService.js";
+import { getOrganizationMonth } from "../services/organizationMonthService.js";
 import {
   removePicture,
   setPicture,
@@ -80,6 +81,15 @@ router.get("/:organizationId", async (req, res) => {
   const userId = getAuthenticatedUserId(req);
   const organizationId = parseId(req.params.organizationId, "organization id");
   res.json(await getOrganization(userId, organizationId));
+});
+
+// Counts of what its gardens recorded this calendar month, for the strip on its page.
+router.get("/:organizationId/this-month", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const userId = getAuthenticatedUserId(req);
+  const organizationId = parseId(req.params.organizationId, "organization id");
+  const { timeZone } = parseBody(timeZoneQuery, req.query, "Invalid time zone");
+  res.json(await getOrganizationMonth(userId, organizationId, timeZone));
 });
 
 router.patch("/:organizationId", async (req, res) => {

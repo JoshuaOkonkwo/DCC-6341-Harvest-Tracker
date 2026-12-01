@@ -11,5 +11,9 @@ export function dashboardPeriod(timeZone: string, now = new Date()) {
   const today = `${part("year")}-${part("month")}-${part("day")}`;
   const sunday = new Date(`${today}T12:00:00Z`);
   sunday.setUTCDate(sunday.getUTCDate() - sunday.getUTCDay());
-  return { today, weekStart: sunday.toISOString().slice(0, 10) };
+  return {
+    today,
+    weekStart: sunday.toISOString().slice(0, 10),
+    monthStart: `${part("year")}-${part("month")}-01`,
+  };
 }
