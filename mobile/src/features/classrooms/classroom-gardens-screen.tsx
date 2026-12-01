@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 
 import { ConfirmPanel } from "@/components/ui/confirm-panel";
 import { ErrorNote } from "@/components/ui/error-note";
@@ -55,7 +56,9 @@ export function ClassroomGardensScreen({ classroomId }: { classroomId: string })
 
 // The gardens a class works in. Listing a garden on a class gives nobody access to it, so its
 // educators and Managers are told when some students can't record there; Managers can go straight
-// to the garden's access page to change that. Only Managers add or take off gardens.
+// to the garden's access page to change that. Only Managers add or take off gardens: taking one
+// off starts from Edit, which shows a × on each garden until Done, so the list isn't covered in
+// red buttons the rest of the time.
 export function ClassroomGardensSection({ classroom }: { classroom: Classroom }) {
   const router = useRouter();
   const classroomId = classroom.id;
@@ -66,6 +69,9 @@ export function ClassroomGardensSection({ classroom }: { classroom: Classroom })
   const flash = useFlash(gardensFlashKey(classroomId));
   const canManage = classroom.actions.includes("manage_gardens");
   const items = gardens.data?.items;
+  const [editingOn, setEditing] = useState(false);
+  const canEdit = canManage && !!items && items.length > 0;
+  const editing = editingOn && canEdit;
 
   return (
     <>
@@ -78,6 +84,15 @@ export function ClassroomGardensSection({ classroom }: { classroom: Classroom })
                 label: "Add",
                 accessibilityLabel: "Add gardens",
                 onPress: () => router.push(`/classrooms/${classroomId}/add-gardens`),
+              }
+            : undefined
+        }
+        link={
+          canEdit
+            ? {
+                label: editing ? "Done" : "Edit",
+                accessibilityLabel: editing ? "Done editing gardens" : "Edit gardens",
+                onPress: () => setEditing(!editing),
               }
             : undefined
         }
@@ -103,6 +118,7 @@ export function ClassroomGardensSection({ classroom }: { classroom: Classroom })
             organizationId={classroom.organizationId}
             garden={garden}
             canManage={canManage}
+            editing={editing}
             onChanged={gardens.reload}
           />
         ))
@@ -116,16 +132,19 @@ function GardenRow({
   organizationId,
   garden,
   canManage,
+  editing,
   onChanged,
 }: {
   classroomId: string;
   organizationId: string;
   garden: ClassroomGarden;
   canManage: boolean;
+  editing: boolean;
   onChanged: () => void;
 }) {
   const router = useRouter();
-  const [confirming, setConfirming] = useState(false);
+  const [confirmingOn, setConfirming] = useState(false);
+  const confirming = confirmingOn && editing;
   const removing = useAction();
   const cantRecord = garden.studentsWhoCantRecord ?? 0;
 
@@ -137,9 +156,12 @@ function GardenRow({
   return (
     <View style={styles.row}>
       <View style={styles.cardLine}>
-        <View style={styles.card}>
+        {/* The card narrows smoothly to make room for the ×. Its text wraps to the new width
+            straight away, and the card's edge follows. */}
+        <Animated.View layout={LinearTransition.duration(200)} style={styles.card}>
           <LinkCard
             label={`Open ${garden.name}`}
+            disabled={editing}
             onPress={() => router.push(`/gardens/${garden.id}`)}
           >
             <Text style={styles.name} numberOfLines={2}>
@@ -151,15 +173,17 @@ function GardenRow({
               </Text>
             ) : null}
           </LinkCard>
-        </View>
-        {canManage && !confirming ? (
-          <RemoveButton
-            label={`Take ${garden.name} off this class`}
-            onPress={() => {
-              removing.clearError();
-              setConfirming(true);
-            }}
-          />
+        </Animated.View>
+        {editing && !confirming ? (
+          <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)}>
+            <RemoveButton
+              label={`Take ${garden.name} off this class`}
+              onPress={() => {
+                removing.clearError();
+                setConfirming(true);
+              }}
+            />
+          </Animated.View>
         ) : null}
       </View>
       {cantRecord > 0 ? (

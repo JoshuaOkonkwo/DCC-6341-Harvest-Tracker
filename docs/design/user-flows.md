@@ -223,11 +223,11 @@ Organization → Classes
     ├── Gardens → open a garden
     │   ├── "N students can't record here" → Change who can access it (Managers) → garden access
     │   ├── Add gardens (Managers) → tick gardens → added
-    │   └── Take off this class (Managers) → confirm → taken off
+    │   └── Edit (Managers) → × on a garden → confirm → taken off  |  Done
     ├── People → Educators, then Students (students only for the class's educators and Managers)
     │   ├── Add students (educators, Managers) → tick members → added
     │   ├── Add educators (Managers) → tick Managers or Contributors → added
-    │   └── Remove → confirm → removed
+    │   └── Edit → × on a person → confirm → removed  |  Done
     ├── Invite students (educators, Managers) → expiry, uses allowed → code to share | Share | Revoke → confirm
     └── Class settings (educators, Managers)
         ├── Edit → saved

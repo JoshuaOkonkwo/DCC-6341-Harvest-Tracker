@@ -391,12 +391,13 @@ describe("ClassroomGardensScreen", () => {
 
     expect(await screen.findByText("A Manager can give them access.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add gardens" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit gardens" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Take Back plot off this class" })).toBeNull();
   });
 });
 
 describe("taking things off a class", () => {
-  it("removes a student with the × after a confirmation", async () => {
+  it("removes a student from Edit, with the × and a confirmation", async () => {
     getClassroom.mockResolvedValue(classroom());
     listClassroomMembers.mockImplementation(async (_id, { role }) => ({
       items:
@@ -417,15 +418,17 @@ describe("taking things off a class", () => {
     jest.mocked(api.removeClassroomMember).mockResolvedValue(undefined);
     await render(<PeopleScreen classroomId="c-1" />);
 
-    await fireEvent.press(
-      await screen.findByRole("button", { name: "Remove Stu Test from this class" }),
-    );
+    expect(await screen.findByText("Stu Test")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove Stu Test from this class" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit educators" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Edit students" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Stu Test from this class" }));
     await fireEvent.press(screen.getByRole("button", { name: "Yes, remove Stu Test" }));
 
     expect(api.removeClassroomMember).toHaveBeenCalledWith("m-1");
   });
 
-  it("takes a garden off with the × after a confirmation", async () => {
+  it("takes a garden off from Edit, with the × and a confirmation", async () => {
     getClassroom.mockResolvedValue(classroom({ actions: MANAGER_ACTIONS }));
     listClassroomGardens.mockResolvedValue({
       items: [{ id: "g-1", name: "Back plot", description: null, studentsWhoCantRecord: 0 }],
@@ -434,14 +437,33 @@ describe("taking things off a class", () => {
     jest.mocked(api.removeClassroomGarden).mockResolvedValue(undefined);
     await render(<ClassroomGardensScreen classroomId="c-1" />);
 
-    await fireEvent.press(
-      await screen.findByRole("button", { name: "Take Back plot off this class" }),
-    );
+    expect(await screen.findByText("Back plot")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Take Back plot off this class" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Edit gardens" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Take Back plot off this class" }));
     await fireEvent.press(
       screen.getByRole("button", { name: "Yes, take Back plot off this class" }),
     );
 
     expect(api.removeClassroomGarden).toHaveBeenCalledWith("c-1", "g-1");
+  });
+
+  it("hides the × again on Done, and doesn't open a garden while editing", async () => {
+    getClassroom.mockResolvedValue(classroom({ actions: MANAGER_ACTIONS }));
+    listClassroomGardens.mockResolvedValue({
+      items: [{ id: "g-1", name: "Back plot", description: null, studentsWhoCantRecord: 0 }],
+      nextCursor: null,
+    });
+    await render(<ClassroomGardensScreen classroomId="c-1" />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit gardens" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Open Back plot" }));
+    expect(mockPush).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Done editing gardens" }));
+    expect(screen.queryByRole("button", { name: "Take Back plot off this class" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Open Back plot" }));
+    expect(mockPush).toHaveBeenCalledWith("/gardens/g-1");
   });
 });
 
