@@ -125,6 +125,7 @@ it("defaults growth to a crop and planting and renders measurement controls", as
     expect(screen.getByRole("button", { name: "Measurement: Height" })).toBeTruthy(),
   );
   expect(screen.getByRole("button", { name: "Measurement: Height" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Compare yield" })).toBeNull();
   expect(jest.mocked(getStatistics).mock.calls.at(-1)![1]).toMatchObject({
     crop: "basil",
     plantingIds: "plant",
@@ -137,6 +138,7 @@ it("offers garden creation without requesting charts when there are no gardens",
   await fireEvent.press(screen.getByRole("button", { name: "Create a garden" }));
   expect(router.push).toHaveBeenCalledWith("/gardens/new");
   expect(getStatistics).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Compare yield" })).toBeNull();
 });
 it("validates custom dates before applying them", async () => {
   await render(<StatisticsScreen />);
@@ -181,6 +183,8 @@ it("shows an honest no-harvest state", async () => {
   await render(<StatisticsScreen />);
   await waitFor(() => expect(screen.getByText("No harvest weights in this range")).toBeTruthy());
   expect(screen.queryByTestId("line-harvests")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Compare yield" }));
+  expect(router.push).toHaveBeenCalledWith("/plantings/plant/harvests/compare");
 });
 
 it("shows one planting at a time and restores native weight defaults when switching", async () => {
@@ -206,24 +210,31 @@ it("shows one planting at a time and restores native weight defaults when switch
   await waitFor(() => expect(screen.getByRole("button", { name: "Unit: g" })).toBeTruthy());
   expect(screen.getAllByTestId("line-harvests")).toHaveLength(1);
   expect(jest.mocked(getStatistics).mock.calls.at(-1)![1].plantingIds).toBe("plant");
-  await fireEvent.press(screen.getByRole("button", { name: "Change what's charted" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Compare yield" }));
+  expect(router.push).toHaveBeenLastCalledWith("/plantings/plant/harvests/compare");
   await fireEvent.press(screen.getByRole("button", { name: "Unit: g" }));
   await fireEvent.press(screen.getByRole("radio", { name: "kg" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Unit: kg" })).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "Change what's charted" }));
   await fireEvent.press(screen.getByRole("button", { name: "Planting: Basil / Bed A" }));
   await waitFor(() => expect(screen.getByRole("radio", { name: "Tomato / Bed B" })).toBeTruthy());
   expect(screen.queryByRole("radio", { name: "All" })).toBeNull();
   expect(screen.queryByText(/Choose up to three/)).toBeNull();
   await fireEvent.press(screen.getByRole("radio", { name: "Tomato / Bed B" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Done" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Unit: lb" })).toBeTruthy());
   expect(screen.getAllByTestId("line-harvests")).toHaveLength(1);
   expect(jest.mocked(getStatistics).mock.calls.at(-1)![1]).toMatchObject({
     plantingIds: "other",
     unit: undefined,
   });
+  await fireEvent.press(screen.getByRole("button", { name: "Compare yield" }));
+  expect(router.push).toHaveBeenLastCalledWith("/plantings/other/harvests/compare");
+  await fireEvent.press(screen.getByRole("button", { name: "Change what's charted" }));
   await fireEvent.press(screen.getByRole("button", { name: "Planting: Tomato / Bed B" }));
   await waitFor(() => expect(screen.getByRole("radio", { name: "Basil / Bed A" })).toBeTruthy());
   await fireEvent.press(screen.getByRole("radio", { name: "Basil / Bed A" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Done" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Unit: g" })).toBeTruthy());
   expect(screen.getAllByTestId("line-harvests")).toHaveLength(1);
 });
@@ -369,5 +380,22 @@ it("leads with the total and the number of harvests, shortening a huge total to 
   expect(screen.getByText("harvests")).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Last 30 days" }).props.accessibilityState).toEqual({
     checked: true,
+  });
+});
+
+it("opens Harvest reports with the current garden when one is selected", async () => {
+  await render(<StatisticsScreen />);
+  const reports = await screen.findByRole("button", { name: "Harvest reports" });
+  await fireEvent.press(reports);
+  expect(router.push).toHaveBeenLastCalledWith({ pathname: "/harvest-reports", params: {} });
+
+  await fireEvent.press(screen.getByRole("button", { name: "Change what's charted" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Garden: All" }));
+  await fireEvent.press(await screen.findByRole("radio", { name: "Back yard" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Harvest reports" }));
+  expect(router.push).toHaveBeenLastCalledWith({
+    pathname: "/harvest-reports",
+    params: { gardenId: "garden", gardenName: "Back yard" },
   });
 });

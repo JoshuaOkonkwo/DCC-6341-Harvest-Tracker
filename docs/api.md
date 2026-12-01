@@ -873,6 +873,38 @@ Rules these endpoints enforce:
 
 Other responses: `400` for an invalid body, query, cursor, or id, with a message naming each invalid field (for example `yieldQuantity`), and `401` for a missing or invalid access token.
 
+#### Yield comparison
+
+- `GET /api/v1/plantings/:plantingId/yield` returns `{ unit, units, baselineUnits, current }`. It
+  shows the planting's recorded total for one unit. Pass `?unit=` to select from `units`, which lists
+  choices compatible with at least one recorded harvest. `baselineUnits` lists the units compatible
+  with the selected unit. With no harvests, `unit` and `current.quantity` are null and both lists
+  are empty.
+- `GET /api/v1/plantings/:plantingId/yield/history` takes the usual `limit` and `cursor`. It returns
+  `{ items, nextCursor }`, most recently planted first. Each item has `id`, `cropName`, `variety`,
+  `plantedAt`, `gardenName`, and `bedName`. Eligible plantings were planted on an earlier date,
+  have at least one recorded harvest regardless of status, and have the same trimmed
+  case-insensitive crop name.
+  The baseline garden must be one the caller can see in their garden lists. Public gardens reached
+  only by link or QR code do not appear as historical choices.
+- `POST /api/v1/plantings/:plantingId/yield/comparison` calculates a comparison without writing any
+  records. Send `{ unit, baseline }`. The baseline is either
+  `{ "kind": "manual", "quantity": "2.5", "unit": "kg" }` or
+  `{ "kind": "historical", "plantingId": "<uuid>" }`. The manual quantity follows harvest amount
+  validation. The response is `{ unit, current, baseline, difference }`, where the signed
+  `difference` is current minus baseline as a decimal string.
+
+Each amount is `{ quantity, excludedCount }`. Standard units are converted within the weight and
+length groups in [Units](data-model.md#units). Count and custom units match only an identical
+trimmed spelling. `excludedCount` counts recorded harvests omitted because their units are
+incompatible with the selected unit. Decimals are calculated in PostgreSQL; the stored amounts
+and units are unchanged.
+
+All routes require permission to view the current planting. Historical comparisons recheck
+eligibility and access for the baseline. An invalid input or comparison without compatible
+harvests on either side returns `400`. An unavailable current planting or historical selection
+returns `404`. Missing or invalid authentication returns `401`.
+
 ### Members, invites, and garden access
 
 These endpoints let the people who run an organization decide who belongs to it and which gardens they can reach. Each requires authentication and uses a capability, not a role name: `manage_members` for members and invites, `manage_permissions` for garden access. Every response to a caller who isn't an `active` member says `404`, as if the organization didn't exist. An `active` member without the capability gets `403`.
@@ -1284,9 +1316,76 @@ Initial allowed formats: JPEG and PNG for photos and evidence, PDF for classroom
 
 ## Import and export
 
-- **Formats:** CSV and XLSX for both import and export.
-- **Imports** are previewed with row- and field-level errors before anything is written. They're all-or-nothing: if any row is invalid, nothing is imported and the errors are reported. Rows that duplicate existing records are skipped and reported.
-- **Exports** apply normal access rules and include an explicit date range and units.
+Harvest reports export one garden at a time. Personal garden owners and organization garden
+viewers can export gardens from their garden lists. Public access by link alone does not grant
+report access. Any signed-in user can import a new personal garden. Replacing an existing listed
+garden requires `edit_garden`. Gardens outside report scope return `404`. Listed viewers without
+`edit_garden` get `403` for a replacement. Successful responses use `Cache-Control: no-store`.
+
+| Endpoint | Input and result |
+| --- | --- |
+| `GET /api/v1/reports/harvests/access` | `gardenId`. Returns `{ gardenName, canReplace }`. |
+| `GET /api/v1/reports/harvests/export` | `gardenId`, `format` (`csv` or `xlsx`), and inclusive `from` and `to` planting dates (`YYYY-MM-DD`). Returns a spreadsheet attachment named `harvests-{from}-{to}.{format}`. |
+| `POST /api/v1/reports/harvests/import/preview` | `mode=new` or `mode=replace`, `format`, and `gardenId` when replacing. Send the raw spreadsheet body. Returns validation and estimated removals without writing. |
+| `POST /api/v1/reports/harvests/import/commit` | Same workbook and query as preview, plus the preview's `confirmation` token when replacing. Revalidates permissions, workbook, and replacement snapshot before writing. |
+
+Reports go through the authenticated API as temporary file content, with `text/csv` or
+`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. A workbook can contain up
+to 1,000 plantings, 1,000 beds, and 4 MiB of data. Spreadsheet width, XLSX expansion and total
+record limits can also reject oversized reports. An oversized export fails with guidance to
+narrow the range.
+
+CSV is UTF-8. XLSX has one worksheet. The first row contains the garden name, the second contains
+the inclusive Date Planted Range, and the third contains the planting column titles. The planting
+section contains one row per planting within that range.
+
+| Column | Meaning |
+| --- | --- |
+| Planting ID | Stable planting UUID used to retain the matching planting on replacement. Blank creates a planting. |
+| Season/Year | Northern Hemisphere calendar season and year from Date Planted, such as Spring 2025. Winter is December–February, Spring March–May, Summer June–August, and Fall September–November. |
+| Date Planted | Planting date (`YYYY-MM-DD`). |
+| Crop Name, Variety | Labels for the planting. |
+| Crop Type | Fruiting, Root, or Leafy Greens. |
+| Started From | Seed or Transplant. |
+| Quantity, Quantity Unit | Initial positive planting quantity and its unit. |
+| Bed Name, Bed ID | Match the planting to a row in the Beds section. Use a unique Bed Name when Bed ID is blank. |
+| Bed Spot | Grid row letter and column number, such as A1. |
+| Status, Date Finished | Planned, Active, or Completed. Completed requires Date Finished (`YYYY-MM-DD`). |
+| Harvest, Harvest Unit, Harvest Date | Earliest harvest by date, then creation time and ID. Quantity is a positive decimal and the unit is stored as entered. All three cells are blank when there is no harvest. |
+| Harvest 2, Harvest 2 Unit, Harvest 2 Date… | Fruiting plantings include all later harvests, earliest first. Export adds groups through the highest harvest count among the rows. |
+
+After the plantings, a row containing only Beds starts the bed section. The next row contains
+Bed ID, Bed Name, Bed Description, Bed Rows, and Bed Columns. Every bed is included, even when
+empty. Rows and columns are positive integers within the supported garden grid size.
+
+Import validates the whole spreadsheet. Every populated harvest group requires quantity, unit,
+and date. Each unfinished bed spot belongs to a single planting. New gardens start private with
+the workbook's name and fresh bed and planting IDs. Replacement retains the target garden's ID,
+name, settings, ownership, and permissions. Bed and planting IDs match only within the
+target garden. Unmatched rows create records with fresh IDs. Matching harvests preserve their
+existing record and attachments. Retained plantings keep observations, planting photos, and
+compatible milestone history. Omitted beds, plantings, and harvests are removed, including
+attachments of removed records. The report date range only filters exports. Replacement covers
+the entire target garden and removes records absent from the workbook.
+
+Both import endpoints return:
+
+```text
+{
+  gardenName,
+  gardenId: string | null,
+  incoming: { beds, plantings, harvests },
+  removed: { beds, plantings, harvests, observations, photos },
+  errors: [{ row, field, message }],
+  confirmation: string | null
+}
+```
+
+A valid replacement preview supplies a confirmation token bound to the workbook bytes, caller,
+target garden and previewed record state. Missing or stale confirmation on commit returns `409`.
+Validation failures return row errors and make no changes. The garden ID is populated after a
+successful commit. Unreadable spreadsheets return `400`, oversized uploads `413`, and mismatched
+content types `415`.
 
 ## Statistics
 

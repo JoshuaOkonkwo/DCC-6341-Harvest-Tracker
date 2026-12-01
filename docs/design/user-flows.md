@@ -139,7 +139,7 @@ Fields marked `?` are optional. A planting can be harvested any number of times;
 - The stages are dots joined by a line. A reached stage's dot is filled green, and so is the line between two reached stages. A stage reached while the planting is open, by marking it or by coming back after recording a harvest, fills in: the line grows down to it, then its dot fills, one stage after another. Under Reduce Motion they fill at once.
 - Anyone with `add_milestone` taps a stage to come to mark it reached, with a date that starts at today. The stages before it that weren't marked yet are marked with it, on the same date, so a plant never skips a stage; only the stage marked pops up. The educator or student decides when a stage is reached by looking at the plant; the app never decides from dates or measurements.
 - Tapping a reached stage marked by hand offers Unmark, for mistakes. It also unmarks the later stages marked by hand, and the question names them all ("Unmark True leaves and Growing?"). Once the planting has been harvested, Unmark goes away until its harvests are deleted. Planted, First harvest, Continued harvest, and Crop completed follow the planting and its harvests, so they can't be marked or unmarked by hand, and say why. First harvest is reached by recording a harvest and Continued harvest by a second (not for root crops). They move or go away again when harvests are re-dated or deleted. The first harvest also marks the stages before it that weren't marked yet, on its date, and they stay if the harvest is deleted.
-- **Celebration:** when someone opens a planting that reached a stage since they last looked, a short message pops up once, for the latest stage, after the timeline has filled in. The person who marks a stage sees it straight away. Everyone who can view the planting gets it, including Viewers and students.
+- **Celebration:** when someone opens a planting that reached a stage since they last looked, a short message pops up once, for the latest stage, after the timeline has filled in. The person who marks a stage sees it straight away. Everyone who can view the planting gets it, including Viewers and students. Each comes with a burst of confetti from behind its check mark; First harvest, Continued harvest, and Crop completed also fire confetti cannons from the bottom corners of the screen. No confetti under Reduce Motion.
 
 | Stage             | Message                                                      |
 | ----------------- | ------------------------------------------------------------ |
@@ -316,6 +316,24 @@ Link opens, signed out
 3. **Joining public organizations.** Does Join add the user immediately, or send a request for a manager to approve? Today the data model only supports joining by invite.
 4. **Student side of classes.** Answered (2026-12-01): students hand in work on activities as described in section 7 (Feature 8 Stories 5 and 6).
 
+## Harvest reports
+
+Open **Harvest reports** at the bottom of Statistics. Reports use the garden selected in
+Statistics. When Statistics shows All gardens, choose a garden on the Reports screen. The
+new personal garden import is available even without selecting an existing garden.
+
+For export, choose inclusive planting start and end dates and select CSV or XLSX. The garden
+name appears on the first row. Each planting in the range has one row, with all fruiting harvests
+in date order and the earliest harvest for other crops. A separate Beds section includes empty
+beds and their grid dimensions. The app shows progress and offers share or download controls.
+
+To import, choose **New personal garden** or select a garden you can replace. Choose a CSV or
+XLSX report to preview the incoming records, any validation errors, and the removals that
+replacement would make. **Create Garden** uses the workbook name for a new private garden.
+**Replace Existing Garden** opens a warning with an explicit choice to proceed or cancel.
+Replacement applies to the entire garden. Beds, plantings, and harvests omitted from the workbook
+and their attached data will be removed. The existing garden name, identity, and sharing remain.
+
 ## Statistics: personal garden analytics
 
 1. Open Statistics: Harvests, all personal gardens/crops, newest matching planting, last 30 days.
@@ -330,3 +348,15 @@ No personal gardens offers Create a garden. No plantings offers Open garden/Gard
 harvest weights suggests another range or recording a weight. Each harvest graph offers its planting's recording action when empty; exactly one selected growth planting also offers the respective recording
 flow. Organization/public gardens are not part of Statistics in this release. Check-ins, streaks,
 exports, lifetime totals, and inferred trend messages are outside this feature.
+
+On Statistics ? Harvests, **Compare yield** opens for the selected planting. It shows all recorded
+harvests for that planting in the chosen unit and reports the count of incompatible harvests.
+With no harvests, it asks the user to record one first.
+
+- Choose **Manual expectation** to enter a positive amount in a compatible unit. The expectation
+  is used for the comparison only.
+- Choose **Previous yield** to select an earlier planting of the same crop with at least one harvest,
+  regardless of planting status, in a garden the user can see in their garden lists.
+- **Compare** displays the baseline and current minus baseline, with up to two decimal places for
+  each amount and the difference. Invalid amounts and incompatible or unavailable baselines show
+  an error so the user can fix the selection and retry.

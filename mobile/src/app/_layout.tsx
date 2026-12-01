@@ -80,6 +80,7 @@ function RootNavigator() {
           Stack.Protected open, so every signed-in screen must be listed here. */}
       <Stack.Protected guard={canAccessApp} redirectTo="/">
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="harvest-reports" />
         <Stack.Screen name="edit-profile" options={{ headerShown: true, title: "Edit profile" }} />
         <Stack.Screen name="privacy" options={{ headerShown: true, title: "Privacy" }} />
         <Stack.Screen name="gardens/new" />
@@ -94,6 +95,7 @@ function RootNavigator() {
         <Stack.Screen name="plantings/[plantingId]/photos" />
         <Stack.Screen name="plantings/[plantingId]/observations/new" />
         <Stack.Screen name="plantings/[plantingId]/harvests/new" />
+        <Stack.Screen name="plantings/[plantingId]/harvests/compare" />
         <Stack.Screen name="harvests/[harvestId]/edit" />
         <Stack.Screen name="observations/[observationId]/edit" />
         <Stack.Screen name="scan" />

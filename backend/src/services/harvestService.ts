@@ -6,6 +6,7 @@ import {
   insertHarvest,
   listFilesOfHarvest,
   listHarvestsOfPlanting,
+  lockHarvestPlantings,
   removeHarvest,
   updateHarvest,
   type HarvestChanges,
@@ -107,6 +108,18 @@ export async function createHarvest(userId: string, plantingId: string, input: H
   for (const file of files) await requireUploadedAsPromised(file);
 
   const { created, photoRows } = await inTransaction(async (tx) => {
+    await lockHarvestPlantings(tx, [plantingId]);
+    // A whole-garden replacement may have changed the planting or its date during file checks.
+    const { planting, capabilities } = await requirePlantingCapability(tx, {
+      plantingId,
+      userId,
+      capability: "add_harvest",
+      denied: "You do not have permission to record harvests for this planting.",
+    });
+    if (input.photos.length > 0 && !capabilities.includes("upload_photo")) {
+      throw httpError(403, "You do not have permission to add photos to this planting.");
+    }
+    requireNotBeforePlanting(harvestedAt, planting.plantedAt);
     const saved = await insertHarvest(tx, {
       plantingId,
       harvestedAt,
@@ -182,7 +195,10 @@ async function requireChangeableHarvest(
   if (!capabilities.includes("edit_planting") && !recordedIt) {
     throw httpError(403, request.denied);
   }
-  return found;
+  await lockHarvestPlantings(tx, [found.harvest.plantingId]);
+  const current = await findHarvestWithGarden(tx, request.harvestId);
+  if (!current) throw httpError(404, HARVEST_NOT_FOUND);
+  return current;
 }
 
 // Changes only the fields sent. A new date follows the same rule as when recording: not before the

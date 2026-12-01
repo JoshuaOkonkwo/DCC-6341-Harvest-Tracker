@@ -18,11 +18,13 @@ type SheetProps = {
   // Overrides for the white card, such as a success dialog's fixed size.
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
+  // Drawn over the whole screen, card included, such as confetti. It mustn't take taps.
+  overlay?: ReactNode;
 };
 
 // A white card over a dimmed page (ui-spec.md, section 6's scrim), for pickers and dialogs. Screen
 // readers stay inside it while it's open.
-export function Sheet({ visible, onClose, style, children }: SheetProps) {
+export function Sheet({ visible, onClose, style, children, overlay }: SheetProps) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       {/* Moves the card up when the keyboard opens, so a field in it stays in view. Android resizes the
@@ -34,6 +36,7 @@ export function Sheet({ visible, onClose, style, children }: SheetProps) {
         <View accessibilityViewIsModal style={[styles.card, style]}>
           {children}
         </View>
+        {overlay}
       </KeyboardAvoidingView>
     </Modal>
   );
