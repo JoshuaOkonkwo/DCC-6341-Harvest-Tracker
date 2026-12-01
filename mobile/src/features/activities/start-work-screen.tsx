@@ -89,7 +89,7 @@ export function StartWorkScreen({
         <Card>
           <PlantingPicker activity={a} value={chosen} onChange={setChosen} />
           {plantingId && !fixed && !chosen.gardenId ? (
-            <Text style={styles.muted}>Starting on the same planting as your last version.</Text>
+            <Text style={styles.muted}>Same planting as your last version.</Text>
           ) : null}
         </Card>
       )}

@@ -1,6 +1,6 @@
 import { Ionicons } from "@react-native-vector-icons/ionicons";
 import { useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
@@ -126,9 +126,8 @@ function banner(submission: Submission): {
 function Header({ submission, isOwner }: { submission: Submission; isOwner: boolean }) {
   const load = useCallback(() => getActivity(submission.activityId), [submission.activityId]);
   const activity = useResource(load);
-  const who = isOwner
-    ? "Your work"
-    : `${submission.student.firstName} ${submission.student.lastName}`.trim();
+  // A student knows it's their own work; an educator needs to know whose it is.
+  const student = `${submission.student.firstName} ${submission.student.lastName}`.trim();
   const state = banner(submission);
 
   return (
@@ -143,7 +142,7 @@ function Header({ submission, isOwner }: { submission: Submission; isOwner: bool
           <Text accessibilityRole="header" style={styles.title}>
             {activity.data?.title ?? "Activity"}
           </Text>
-          <Text style={styles.muted}>{`${who} · Version ${submission.version}`}</Text>
+          {isOwner ? null : <Text style={styles.muted}>{student}</Text>}
         </View>
       </View>
       <View style={[styles.banner, styles[state.tone]]}>
@@ -227,7 +226,7 @@ function PlantingSection({ submission }: { submission: Submission }) {
       <IconTile name="leaf-outline" size={36} />
       <View style={styles.heroText}>
         <Text style={styles.plantingName}>{plantingTitle(planting)}</Text>
-        <Text style={styles.muted}>{`${planting.bedName} · ${planting.gardenName}`}</Text>
+        <Text style={styles.muted}>{`${planting.bedName}, ${planting.gardenName}`}</Text>
       </View>
     </>
   );
@@ -265,18 +264,46 @@ function ChooseObservations({
   const observations = useResource(load);
   useRefreshOnFocus(observations.reload);
   const saving = useAction();
-  const included = new Set(submission.observations.map((observation) => observation.id));
+  const saved = submission.observations.map((observation) => observation.id);
+  const savedKey = saved.join(",");
+  // A tick shows at once, before the server has saved it: saving and reloading the work can take a
+  // couple of seconds on a phone. It's kept until the reloaded work catches up (`basis` is what was
+  // saved when it was ticked), and dropped if saving fails.
+  const [ticked, setTicked] = useState<{ ids: string[]; basis: string } | null>(null);
+  const included = new Set(
+    ticked && (saving.busy || ticked.basis === savedKey) ? ticked.ids : saved,
+  );
+  // The latest choice not yet sent, so quick taps are saved in order, each with the whole list.
+  const unsent = useRef<string[] | null>(null);
+  const sending = useRef(false);
   const mine = (observations.data?.items ?? []).filter(
     (observation) => observation.recordedByUserId === userId,
   );
 
-  async function toggle(observationId: string) {
+  async function send() {
+    if (sending.current) return;
+    sending.current = true;
+    let worked = true;
+    while (unsent.current && worked) {
+      const observationIds = unsent.current;
+      unsent.current = null;
+      worked = await saving.run(() => changeSubmission(submission.id, { observationIds }));
+    }
+    sending.current = false;
+    if (!worked) {
+      unsent.current = null;
+      setTicked(null);
+    }
+    onChanged();
+  }
+
+  function toggle(observationId: string) {
     const next = included.has(observationId)
       ? [...included].filter((id) => id !== observationId)
       : [...included, observationId];
-    if (await saving.run(() => changeSubmission(submission.id, { observationIds: next }))) {
-      onChanged();
-    }
+    setTicked({ ids: next, basis: savedKey });
+    unsent.current = next;
+    void send();
   }
 
   return (
@@ -286,7 +313,7 @@ function ChooseObservations({
         action={
           submission.planting?.canView
             ? {
-                label: "+ Record",
+                label: "Record",
                 accessibilityLabel: "Record an observation",
                 onPress: () => router.push(`/plantings/${plantingId}/observations/new`),
               }
@@ -315,9 +342,8 @@ function ChooseObservations({
               <Pressable
                 key={observation.id}
                 accessibilityRole="checkbox"
-                accessibilityState={{ checked, disabled: saving.busy }}
+                accessibilityState={{ checked }}
                 accessibilityLabel={`Include observation from ${formatObservedAt(observation.observedAt)}`}
-                disabled={saving.busy}
                 onPress={() => toggle(observation.id)}
                 style={({ pressed }) => [
                   styles.card,
@@ -507,7 +533,7 @@ function StudentActions({ submission, onChanged }: { submission: Submission; onC
 
   const closedNote =
     submission.status === "draft" && !can("submit")
-      ? "This activity is closed to new work, so this draft can't be handed in."
+      ? "This activity is closed, so this draft can't be handed in."
       : undefined;
 
   return (

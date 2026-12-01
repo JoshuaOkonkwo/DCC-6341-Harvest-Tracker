@@ -492,7 +492,7 @@ function YourWork({ activity }: { activity: Activity }) {
             </ChipRow>
           ) : null}
           {submission?.status === "withdrawn" ? (
-            <Text style={styles.muted}>{`You withdrew version ${submission.version}.`}</Text>
+            <Text style={styles.muted}>{"You withdrew your work."}</Text>
           ) : null}
           {submission?.status === "draft" ? (
             <Button label="Carry on with your draft" onPress={openWork} />

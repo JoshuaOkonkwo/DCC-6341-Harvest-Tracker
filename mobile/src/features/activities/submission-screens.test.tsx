@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import * as observationsApi from "@/features/observations/api";
 import type { GrowthObservation } from "@/features/observations/types";
@@ -317,6 +317,57 @@ describe("SubmissionScreen", () => {
     expect(screen.getByLabelText("height (cm): 0 of 2")).toBeTruthy();
   });
 
+  it("ticks an observation at once, before the save comes back", async () => {
+    getSubmission.mockResolvedValue(submission());
+    listObservations.mockResolvedValue({ items: [observation()], nextCursor: null });
+    let finish: (value: Submission) => void = () => {};
+    changeSubmission.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+
+    await render(<SubmissionScreen submissionId="s-1" />);
+    const box = await screen.findByRole("checkbox", { name: /Include observation from/ });
+    await fireEvent.press(box);
+
+    expect(box).toBeChecked();
+    await act(async () => finish(submission()));
+  });
+
+  it("unticks it again, with the reason, if the save fails", async () => {
+    getSubmission.mockResolvedValue(submission());
+    listObservations.mockResolvedValue({ items: [observation()], nextCursor: null });
+    changeSubmission.mockRejectedValue(new ApiError(409, "This activity is closed to new work."));
+
+    await render(<SubmissionScreen submissionId="s-1" />);
+    const box = await screen.findByRole("checkbox", { name: /Include observation from/ });
+    await fireEvent.press(box);
+
+    expect(await screen.findByText("This activity is closed to new work.")).toBeTruthy();
+    expect(box).not.toBeChecked();
+  });
+
+  it("saves quick taps in order, ending with the last choice", async () => {
+    getSubmission.mockResolvedValue(submission());
+    listObservations.mockResolvedValue({
+      items: [observation(), observation({ id: "o-2" })],
+      nextCursor: null,
+    });
+    let finish: (value: Submission) => void = () => {};
+    changeSubmission.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    changeSubmission.mockResolvedValue(submission());
+
+    await render(<SubmissionScreen submissionId="s-1" />);
+    const [first, second] = await screen.findAllByRole("checkbox", {
+      name: /Include observation from/,
+    });
+    await fireEvent.press(first!);
+    await fireEvent.press(second!);
+    expect(changeSubmission).toHaveBeenCalledTimes(1);
+
+    await act(async () => finish(submission()));
+
+    expect(changeSubmission).toHaveBeenCalledTimes(2);
+    expect(changeSubmission).toHaveBeenLastCalledWith("s-1", { observationIds: ["o-1", "o-2"] });
+  });
+
   it("shows why work can't be handed in yet", async () => {
     getSubmission.mockResolvedValue(submission());
     submitSubmission.mockRejectedValue(
@@ -370,7 +421,7 @@ describe("SubmissionScreen", () => {
 
     await render(<SubmissionScreen submissionId="s-1" />);
 
-    expect(await screen.findByText("Sam Baker · Version 2")).toBeTruthy();
+    expect(await screen.findByText("Sam Baker")).toBeTruthy();
     expect(screen.getByText("Handed in late")).toBeTruthy();
     expect(screen.getByText("Looking tall")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Hand in" })).toBeNull();
