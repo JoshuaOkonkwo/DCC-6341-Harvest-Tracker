@@ -1126,7 +1126,7 @@ CLASSROOM_ACTIVITY --- has === ACTIVITY_REQUIREMENT
 
 ### 24. Activity Submission
 
-One version of a student's work on an activity. A student starts a version as a draft, then hands it in (`submitted`) or discards it; a handed-in version can be withdrawn. Handing in again starts a new version from the last one; earlier versions are kept as history. See [api.md](api.md#activity-submissions).
+One version of a student's work on an activity. A student starts a version as a draft, then hands it in (`submitted`) or discards it; a handed-in version can be withdrawn. The newest version, once withdrawn, can be turned back into a draft (clearing `submitted_at`) and handed in again as the same version. Otherwise, handing in again starts a new version from the last one; earlier versions are kept as history. See [api.md](api.md#activity-submissions).
 
 ```text
 ACTIVITY_SUBMISSION

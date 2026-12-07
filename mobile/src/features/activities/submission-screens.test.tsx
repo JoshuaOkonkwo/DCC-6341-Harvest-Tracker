@@ -48,6 +48,8 @@ const getSubmission = jest.mocked(api.getSubmission);
 const startSubmission = jest.mocked(api.startSubmission);
 const changeSubmission = jest.mocked(api.changeSubmission);
 const submitSubmission = jest.mocked(api.submitSubmission);
+const withdrawSubmission = jest.mocked(api.withdrawSubmission);
+const reopenSubmission = jest.mocked(api.reopenSubmission);
 const listStudentSubmissions = jest.mocked(api.listStudentSubmissions);
 const listObservations = jest.mocked(observationsApi.listObservations);
 
@@ -398,6 +400,61 @@ describe("SubmissionScreen", () => {
 
     expect(submitSubmission).toHaveBeenCalledWith("s-1");
     expect(await screen.findByText("Handed in. Your teacher can see it now.")).toBeTruthy();
+  });
+
+  it("shows handed-in work at once, without waiting for the page to load again", async () => {
+    // The first load answers; the reload after handing in never does.
+    getSubmission.mockResolvedValueOnce(submission()).mockReturnValue(new Promise(() => {}));
+    submitSubmission.mockResolvedValue(
+      submission({
+        status: "submitted",
+        submittedAt: "2026-11-30T11:00:00.000Z",
+        late: false,
+        actions: ["withdraw", "start_new_version"],
+      }),
+    );
+
+    await render(<SubmissionScreen submissionId="s-1" />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Hand in" }));
+
+    expect(await screen.findByRole("button", { name: "Withdraw" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Hand in" })).toBeNull();
+  });
+
+  it("after withdrawing, carries on with the same work as a draft", async () => {
+    getSubmission
+      .mockResolvedValueOnce(
+        submission({
+          status: "submitted",
+          submittedAt: "2026-11-30T11:00:00.000Z",
+          late: false,
+          actions: ["withdraw", "start_new_version"],
+        }),
+      )
+      .mockReturnValue(new Promise(() => {}));
+    withdrawSubmission.mockResolvedValue(
+      submission({
+        status: "withdrawn",
+        submittedAt: "2026-11-30T11:00:00.000Z",
+        late: false,
+        actions: ["reopen", "start_new_version"],
+      }),
+    );
+    reopenSubmission.mockResolvedValue(submission());
+
+    await render(<SubmissionScreen submissionId="s-1" />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Withdraw" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, withdraw this work" }));
+
+    expect(await screen.findByRole("button", { name: "Continue last draft" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start a new version" })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Continue last draft" }));
+
+    expect(reopenSubmission).toHaveBeenCalledWith("s-1");
+    expect(await screen.findByRole("button", { name: "Hand in" })).toBeTruthy();
+    expect(screen.getByText("Back to a draft. Change it or hand it in again.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continue last draft" })).toBeNull();
   });
 
   it("shows an educator the student's records and their other versions", async () => {

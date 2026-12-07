@@ -131,6 +131,11 @@ export function withdrawSubmission(submissionId: string) {
   return apiRequest<Submission>(`/submissions/${submissionId}/withdraw`, { method: "POST" });
 }
 
+// Turns the student's newest withdrawn version back into a draft, to change and hand in again.
+export function reopenSubmission(submissionId: string) {
+  return apiRequest<Submission>(`/submissions/${submissionId}/reopen`, { method: "POST" });
+}
+
 // Uploads a photo and attaches it to a draft: the API records it, the file goes to Storage, then the
 // API checks it and attaches it.
 export async function addEvidencePhoto(submissionId: string, photo: PickedPhoto) {

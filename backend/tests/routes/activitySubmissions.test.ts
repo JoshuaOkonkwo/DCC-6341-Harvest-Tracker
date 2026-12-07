@@ -12,6 +12,7 @@ const services = vi.hoisted(() => ({
   discardSubmission: vi.fn(),
   submitSubmission: vi.fn(),
   withdrawSubmission: vi.fn(),
+  reopenSubmission: vi.fn(),
   startEvidenceUpload: vi.fn(),
   attachEvidence: vi.fn(),
   detachEvidence: vi.fn(),
@@ -174,6 +175,23 @@ describe("handing in", () => {
     expect(services.submitSubmission).toHaveBeenCalledWith("u1", SUBMISSION);
     expect(services.withdrawSubmission).toHaveBeenCalledWith("u1", SUBMISSION);
     expect(services.discardSubmission).toHaveBeenCalledWith("u1", SUBMISSION);
+  });
+
+  it("turns withdrawn work back into a draft", async () => {
+    services.reopenSubmission.mockResolvedValue({ id: SUBMISSION, status: "draft" });
+
+    const res = await request(makeApp()).post(`/api/v1/submissions/${SUBMISSION}/reopen`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: SUBMISSION, status: "draft" });
+    expect(services.reopenSubmission).toHaveBeenCalledWith("u1", SUBMISSION);
+  });
+
+  it("rejects an invalid submission id when reopening", async () => {
+    const res = await request(makeApp()).post("/api/v1/submissions/not-a-uuid/reopen");
+
+    expect(res.status).toBe(400);
+    expect(services.reopenSubmission).not.toHaveBeenCalled();
   });
 });
 

@@ -12,6 +12,7 @@ import {
   getMySubmission,
   getSubmission,
   listStudentSubmissions,
+  reopenSubmission,
   startEvidenceUpload,
   startSubmission,
   submitSubmission,
@@ -106,6 +107,13 @@ router.post("/submissions/:submissionId/withdraw", async (req, res) => {
   const userId = getAuthenticatedUserId(req);
   const submissionId = parseId(req.params.submissionId, "submission id");
   res.json(await withdrawSubmission(userId, submissionId));
+});
+
+// Turns the student's newest withdrawn version back into a draft, to change and hand in again.
+router.post("/submissions/:submissionId/reopen", async (req, res) => {
+  const userId = getAuthenticatedUserId(req);
+  const submissionId = parseId(req.params.submissionId, "submission id");
+  res.json(await reopenSubmission(userId, submissionId));
 });
 
 router.post("/submissions/:submissionId/evidence-uploads", async (req, res) => {

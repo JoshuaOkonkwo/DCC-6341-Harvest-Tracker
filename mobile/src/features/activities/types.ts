@@ -93,7 +93,8 @@ export type Participation = {
 export type SubmissionStatus = "draft" | "submitted" | "withdrawn";
 
 // What the student may do with a version of their work. Empty for educators.
-export type SubmissionAction = "edit" | "submit" | "discard" | "withdraw" | "start_new_version";
+export type SubmissionAction =
+  "edit" | "submit" | "discard" | "withdraw" | "reopen" | "start_new_version";
 
 // One version of a student's work on an activity (see "Activity submissions" in docs/api.md). The
 // included observations, measurements, and photos are shown to the class's educators through it,
