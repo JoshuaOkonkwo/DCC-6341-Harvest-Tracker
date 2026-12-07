@@ -83,7 +83,8 @@ const FILE_EXTENSIONS: Record<PhotoMediaType, string> = {
   "image/png": "png",
 };
 
-export type SubmissionAction = "edit" | "submit" | "discard" | "withdraw" | "start_new_version";
+export type SubmissionAction =
+  "edit" | "submit" | "discard" | "withdraw" | "reopen" | "start_new_version";
 
 type Found = {
   submission: Submission;
@@ -181,8 +182,9 @@ async function checkObservations(
   });
 }
 
-// What the student may do with a version. Only the newest version can be withdrawn or followed by
-// a new one, and only while the activity takes work. A draft can be thrown away at any time.
+// What the student may do with a version. Only the newest version can be reopened as a draft or
+// followed by a new one, and only while the activity takes work. A draft can be thrown away at any
+// time.
 function actionsFor(found: Found, newest: Submission | undefined): SubmissionAction[] {
   if (!found.isOwner) return [];
   const { submission, activity } = found;
@@ -191,6 +193,7 @@ function actionsFor(found: Found, newest: Submission | undefined): SubmissionAct
   if (submission.status === "draft") return open ? ["edit", "submit", "discard"] : ["discard"];
   const actions: SubmissionAction[] = [];
   if (open && submission.status === "submitted") actions.push("withdraw");
+  if (open && isNewest && submission.status === "withdrawn") actions.push("reopen");
   if (open && isNewest) actions.push("start_new_version");
   return actions;
 }
@@ -547,6 +550,36 @@ export async function withdrawSubmission(userId: string, submissionId: string) {
     }
     if (activity.status !== "published") throw httpError(409, CLOSED);
     await updateSubmission(tx, submissionId, { status: "withdrawn" });
+    return reread(tx, submissionId, userId);
+  });
+  return present(gathered);
+}
+
+// Turns the student's newest version back from withdrawn into a draft, with everything it held, so
+// they can change it and hand it in again without starting a new version. It's no longer a
+// handed-in version, so it leaves the educators' list of the student's versions until it's handed
+// in again.
+export async function reopenSubmission(userId: string, submissionId: string) {
+  const gathered = await inTransaction(async (tx) => {
+    const { submission, isOwner } = await requireSubmission(tx, submissionId, userId, "update");
+    if (!isOwner) throw httpError(403, ONLY_THE_STUDENT);
+    if (submission.status !== "withdrawn") {
+      throw httpError(409, "Only withdrawn work can be turned back into a draft.");
+    }
+    // Locking the activity, as starting a version does, so a new version can't be started at the
+    // same moment and leave the student with two drafts.
+    const { activity } = await requireActivity(
+      tx,
+      submission.classroomActivityId,
+      userId,
+      "update",
+    );
+    if (activity.status !== "published") throw httpError(409, CLOSED);
+    const newest = await findNewestVersion(tx, submission.classroomActivityId, userId);
+    if (newest?.id !== submission.id) {
+      throw httpError(409, "Only your newest version can be turned back into a draft.");
+    }
+    await updateSubmission(tx, submissionId, { status: "draft", submittedAt: null });
     return reread(tx, submissionId, userId);
   });
   return present(gathered);

@@ -13,6 +13,7 @@ import {
   getMySubmission,
   getSubmission,
   listStudentSubmissions,
+  reopenSubmission,
   startEvidenceUpload,
   startSubmission,
   submitSubmission,
@@ -407,6 +408,63 @@ describe("versions", () => {
     const participation = await getActivityParticipation(s.teacher.userId, activity.id);
     expect(participation.students[0]).toMatchObject({ submissionId: first.id, version: 1 });
     expect(await errorStatus(getSubmission(s.teacher.userId, second.id))).toBe(404);
+  });
+
+  it("turns the newest withdrawn version back into a draft, to hand in again", async () => {
+    const s = await school();
+    const activity = await measureActivity(s);
+    const first = await handIn(s, activity.id);
+    const withdrawn = await withdrawSubmission(s.student.userId, first.id);
+    expect(withdrawn.actions).toEqual(["reopen", "start_new_version"]);
+
+    const reopened = await reopenSubmission(s.student.userId, first.id);
+
+    expect(reopened).toMatchObject({
+      id: first.id,
+      version: 1,
+      status: "draft",
+      submittedAt: null,
+      late: null,
+      actions: ["edit", "submit", "discard"],
+    });
+    expect(reopened.observations).toHaveLength(2);
+    expect(reopened.evidence).toHaveLength(1);
+    // A draft again, so the educator no longer sees it.
+    expect(await errorStatus(getSubmission(s.teacher.userId, first.id))).toBe(404);
+    expect(await listStudentSubmissions(s.teacher.userId, activity.id, s.student.userId)).toEqual(
+      [],
+    );
+    const pending = await getActivityParticipation(s.teacher.userId, activity.id);
+    expect(pending.students[0]).toMatchObject({ status: "pending", submissionId: null });
+
+    const again = await submitSubmission(s.student.userId, first.id);
+    expect(again).toMatchObject({ id: first.id, version: 1, status: "submitted" });
+    const participation = await getActivityParticipation(s.teacher.userId, activity.id);
+    expect(participation.students[0]).toMatchObject({ submissionId: first.id, version: 1 });
+  });
+
+  it("only turns the student's own newest withdrawn version into a draft, while the activity is open", async () => {
+    const s = await school();
+    const activity = await measureActivity(s);
+    const first = await handIn(s, activity.id);
+    const second = await startSubmission(s.student.userId, activity.id, {
+      plantingId: s.tomato.id,
+    });
+    await submitSubmission(s.student.userId, second.id);
+
+    // Handed in, not withdrawn.
+    expect(await errorStatus(reopenSubmission(s.student.userId, second.id))).toBe(409);
+    // The educator can see it, but it isn't theirs.
+    expect(await errorStatus(reopenSubmission(s.teacher.userId, second.id))).toBe(403);
+    // An older version, behind the newest.
+    await withdrawSubmission(s.student.userId, first.id);
+    expect(await errorMessage(reopenSubmission(s.student.userId, first.id))).toBe(
+      "Only your newest version can be turned back into a draft.",
+    );
+
+    await withdrawSubmission(s.student.userId, second.id);
+    await changeActivity(s.teacher.userId, activity.id, { status: "closed" });
+    expect(await errorStatus(reopenSubmission(s.student.userId, second.id))).toBe(409);
   });
 
   it("keeps a shared evidence file until no version has it", async () => {

@@ -1214,11 +1214,11 @@ Other responses: `400` for an invalid body, query, cursor, or id (the message na
 
 ### Activity submissions
 
-A student's work on an activity is kept in **versions**. A student starts a version as a draft about one planting, includes their own observations of it and attaches photos, then hands it in. Handing in again later starts a new version; earlier ones are kept. Educators see each student's latest handed-in version. See [data-model.md](data-model.md#24-activity-submission).
+A student's work on an activity is kept in **versions**. A student starts a version as a draft about one planting, includes their own observations of it and attaches photos, then hands it in. Handing in again later starts a new version; earlier ones are kept. Withdrawn work can instead be turned back into a draft and handed in again as the same version. Educators see each student's latest handed-in version. See [data-model.md](data-model.md#24-activity-submission).
 
 Who can do what:
 
-- **The class's students** start, change, hand in, withdraw, and discard their own versions, on `published` activities. A `closed` activity takes no new work: nothing can be started, changed, handed in, or withdrawn, but a draft can still be discarded.
+- **The class's students** start, change, hand in, withdraw, reopen, and discard their own versions, on `published` activities. A `closed` activity takes no new work: nothing can be started, changed, handed in, withdrawn, or reopened, but a draft can still be discarded.
 - **The class's educators and Managers** (`manage_activities`) see versions that have been handed in (`submitted`), and each student's history. They never see drafts or withdrawn versions.
 - Anyone else, including other students of the class, gets `404` "Submission not found.", the same as for one that doesn't exist.
 
@@ -1232,6 +1232,7 @@ Who can do what:
 | `DELETE /api/v1/submissions/:submissionId` | Discards a draft (`204`). Anything else is `409` | Its student |
 | `POST /api/v1/submissions/:submissionId/submit` | Hands in a draft that meets every requirement | Its student |
 | `POST /api/v1/submissions/:submissionId/withdraw` | Takes back a handed-in version | Its student |
+| `POST /api/v1/submissions/:submissionId/reopen` | Turns the newest withdrawn version back into a draft | Its student |
 | `POST /api/v1/submissions/:submissionId/evidence-uploads` | Records a pending photo and returns where to upload it (`201`) | Its student, on a draft |
 | `POST /api/v1/submissions/:submissionId/evidence` | Checks the upload and attaches it (`201`) | Its student, on a draft |
 | `DELETE /api/v1/submissions/:submissionId/evidence/:storedFileId` | Takes a photo off a draft | Its student, on a draft |
@@ -1246,11 +1247,11 @@ Changing a draft, or its evidence, is `403` for an educator who can see it and `
 
 **Handing in.** Every requirement must be met, counted as in [data-model.md](data-model.md#22-activity-requirement): observations included; measurements of the metric (ignoring case, and in `expectedUnit` when set) across them; and photos across them and the evidence together. Otherwise `400` saying what's still needed ("This work doesn't meet the activity's requirements yet. Still needed: 2 more height measurements in cm, 1 more photo."). After the due date it's accepted and marked `late`.
 
-**New versions.** Once a version is handed in or withdrawn, `POST .../submissions` starts the next one from it: its evidence, and its observations if the planting is the same. A student has at most one draft at a time. Withdrawing a version (`status: "withdrawn"`) means the student stands on their previous handed-in one, if any. Discarding a draft deletes it, and any photo file no other version has.
+**New versions.** Once a version is handed in or withdrawn, `POST .../submissions` starts the next one from it: its evidence, and its observations if the planting is the same. A student has at most one draft at a time. Withdrawing a version (`status: "withdrawn"`) means the student stands on their previous handed-in one, if any. `POST .../reopen` turns the student's newest version, once withdrawn, back into a draft with the same version number and contents, and clears its `submittedAt`; educators stop seeing it until it's handed in again. It's `409` if the version isn't withdrawn ("Only withdrawn work can be turned back into a draft."), isn't the newest ("Only your newest version can be turned back into a draft."), or the activity is closed, and `403` for an educator. Discarding a draft deletes it, and any photo file no other version has.
 
 **Locks.** Once a student has started a version, the activity's requirements and link can't change (see [Classroom activities](#classroom-activities)).
 
-A version looks like this. `late` is `null` until it's handed in. `planting.canView` says whether the caller can open the planting; the observations, measurements, and photos included are shown to the class's educators and Managers through the submission even when they can't. `requirements` says how far the version goes toward each. `actions` lists what the student may do: `edit`, `submit`, `discard` on a draft; `withdraw` on a handed-in version; `start_new_version` on their newest version once it isn't a draft. It's empty for educators. View links last 15 minutes, and `url` is `null` if Storage can't find the file.
+A version looks like this. `late` is `null` until it's handed in. `planting.canView` says whether the caller can open the planting; the observations, measurements, and photos included are shown to the class's educators and Managers through the submission even when they can't. `requirements` says how far the version goes toward each. `actions` lists what the student may do: `edit`, `submit`, `discard` on a draft; `withdraw` on a handed-in version; `reopen` on their newest version once withdrawn; `start_new_version` on their newest version once it isn't a draft. It's empty for educators. View links last 15 minutes, and `url` is `null` if Storage can't find the file.
 
 ```json
 {

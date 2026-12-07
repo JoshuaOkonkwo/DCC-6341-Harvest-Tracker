@@ -14,6 +14,7 @@ describe("activity submission endpoints require authentication", () => {
     ["delete", `/api/v1/submissions/${ID}`],
     ["post", `/api/v1/submissions/${ID}/submit`],
     ["post", `/api/v1/submissions/${ID}/withdraw`],
+    ["post", `/api/v1/submissions/${ID}/reopen`],
     ["post", `/api/v1/submissions/${ID}/evidence-uploads`],
     ["post", `/api/v1/submissions/${ID}/evidence`],
     ["delete", `/api/v1/submissions/${ID}/evidence/${ID}`],
