@@ -316,7 +316,8 @@ describe("SubmissionScreen", () => {
 
     expect(changeSubmission).toHaveBeenCalledWith("s-1", { observationIds: ["o-1"] });
     expect(screen.queryByText("Sam's")).toBeNull();
-    expect(screen.getByLabelText("height (cm): 0 of 2")).toBeTruthy();
+    // The count follows the tick.
+    expect(screen.getByLabelText("height (cm): 1 of 2")).toBeTruthy();
   });
 
   it("ticks an observation at once, before the save comes back", async () => {
@@ -331,6 +332,36 @@ describe("SubmissionScreen", () => {
 
     expect(box).toBeChecked();
     await act(async () => finish(submission()));
+  });
+
+  it("counts a ticked observation toward the requirements at once, before the save comes back", async () => {
+    getSubmission.mockResolvedValue(submission());
+    listObservations.mockResolvedValue({ items: [observation()], nextCursor: null });
+    let finish: (value: Submission) => void = () => {};
+    changeSubmission.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+
+    await render(<SubmissionScreen submissionId="s-1" />);
+    expect(await screen.findByLabelText("height (cm): 0 of 2")).toBeTruthy();
+    await fireEvent.press(
+      await screen.findByRole("checkbox", { name: /Include observation from/ }),
+    );
+
+    expect(await screen.findByLabelText("height (cm): 1 of 2")).toBeTruthy();
+    await act(async () => finish(submission()));
+  });
+
+  it("puts the count back if saving the tick fails", async () => {
+    getSubmission.mockResolvedValue(submission());
+    listObservations.mockResolvedValue({ items: [observation()], nextCursor: null });
+    changeSubmission.mockRejectedValue(new ApiError(500, "Something went wrong."));
+
+    await render(<SubmissionScreen submissionId="s-1" />);
+    await fireEvent.press(
+      await screen.findByRole("checkbox", { name: /Include observation from/ }),
+    );
+
+    expect(await screen.findByText("Something went wrong.")).toBeTruthy();
+    expect(screen.getByLabelText("height (cm): 0 of 2")).toBeTruthy();
   });
 
   it("unticks it again, with the reason, if the save fails", async () => {

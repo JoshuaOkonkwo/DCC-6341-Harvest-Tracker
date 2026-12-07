@@ -1,6 +1,6 @@
 import { Ionicons } from "@react-native-vector-icons/ionicons";
 import { useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,8 @@ import {
   RequirementChip,
   requirementName,
 } from "./activity-visuals";
-import type { Submission } from "./types";
+import { recountRequirements } from "./requirement-progress";
+import type { GrowthObservationSummary, Submission } from "./types";
 
 // The most photos a version can have attached (MAX_EVIDENCE in the backend).
 const MAX_EVIDENCE = 10;
@@ -54,6 +55,8 @@ const MAX_EVIDENCE = 10;
 type Reload = () => void;
 // Shows the version the API sent back after handing in, withdrawing or reopening.
 type Answered = (answer: Submission) => void;
+// The observations ticked but not saved yet, or null when the ticks match what's saved.
+type Ticked = GrowthObservationSummary[] | null;
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
 // One version of a student's work on an activity. The student builds a draft here: what's still
@@ -76,6 +79,8 @@ export function SubmissionScreen({ submissionId }: { submissionId: string }) {
     },
     [submission],
   );
+  // Ticked observations not saved yet, so the requirement counts move with the ticks.
+  const [ticked, setTicked] = useState<Ticked>(null);
 
   if (submission.error && !submission.data) {
     return (
@@ -95,6 +100,14 @@ export function SubmissionScreen({ submissionId }: { submissionId: string }) {
   const s = answer && answer.over === submission.data ? answer.data : submission.data;
   const isOwner = s.student.userId === session?.user.id;
   const editable = s.actions.includes("edit");
+  const requirements =
+    editable && ticked
+      ? recountRequirements(
+          s.requirements,
+          ticked,
+          s.evidence.filter((item) => item.evidenceKind === "photo").length,
+        )
+      : s.requirements;
 
   return (
     <Screen refresh={[submission]}>
@@ -102,13 +115,14 @@ export function SubmissionScreen({ submissionId }: { submissionId: string }) {
         <LoadFailed message={submission.error.message} onRetry={submission.reload} />
       ) : null}
       <Header submission={s} isOwner={isOwner} />
-      <RequirementsSection submission={s} />
+      <RequirementsSection requirements={requirements} />
       <PlantingSection submission={s} />
       {editable && s.planting ? (
         <ChooseObservations
           submission={s}
           userId={session?.user.id}
           onChanged={submission.reload}
+          onTicked={setTicked}
         />
       ) : (
         <IncludedObservations submission={s} />
@@ -184,8 +198,7 @@ const BANNER_COLORS = {
 } as const;
 
 // How far the work goes toward each requirement, as a bar and a chip each: "Height (cm) 1/2".
-function RequirementsSection({ submission }: { submission: Submission }) {
-  const requirements = submission.requirements;
+function RequirementsSection({ requirements }: { requirements: Submission["requirements"] }) {
   if (requirements.length === 0) return null;
   const met = requirements.filter((requirement) => requirement.met).length;
   return (
@@ -267,10 +280,12 @@ function ChooseObservations({
   submission,
   userId,
   onChanged,
+  onTicked,
 }: {
   submission: Submission;
   userId: string | undefined;
   onChanged: Reload;
+  onTicked: (ticked: Ticked) => void;
 }) {
   const router = useRouter();
   const plantingId = submission.planting?.plantingId ?? "";
@@ -284,9 +299,29 @@ function ChooseObservations({
   // couple of seconds on a phone. It's kept until the reloaded work catches up (`basis` is what was
   // saved when it was ticked), and dropped if saving fails.
   const [ticked, setTicked] = useState<{ ids: string[]; basis: string } | null>(null);
-  const included = new Set(
-    ticked && (saving.busy || ticked.basis === savedKey) ? ticked.ids : saved,
-  );
+  const showTicks = ticked !== null && (saving.busy || ticked.basis === savedKey);
+  const included = new Set(showTicks ? ticked.ids : saved);
+  // Tells the page which observations the ticks include, so its requirement counts can follow them.
+  const tickedKey = showTicks ? ticked.ids.join(",") : null;
+  const listed = observations.data?.items;
+  useEffect(() => {
+    if (tickedKey === null) {
+      onTicked(null);
+      return;
+    }
+    const known = new Map(
+      [...submission.observations, ...(listed ?? [])].map((observation) => [
+        observation.id,
+        observation,
+      ]),
+    );
+    onTicked(
+      tickedKey
+        .split(",")
+        .filter(Boolean)
+        .flatMap((id) => known.get(id) ?? []),
+    );
+  }, [tickedKey, listed, submission.observations, onTicked]);
   // The latest choice not yet sent, so quick taps are saved in order, each with the whole list.
   const unsent = useRef<string[] | null>(null);
   const sending = useRef(false);
