@@ -33,6 +33,7 @@ import {
   getSubmission,
   listStudentSubmissions,
   removeEvidencePhoto,
+  reopenSubmission,
   submitSubmission,
   withdrawSubmission,
 } from "./api";
@@ -51,6 +52,8 @@ import type { Submission } from "./types";
 const MAX_EVIDENCE = 10;
 
 type Reload = () => void;
+// Shows the version the API sent back after handing in, withdrawing or reopening.
+type Answered = (answer: Submission) => void;
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
 // One version of a student's work on an activity. The student builds a draft here: what's still
@@ -62,6 +65,17 @@ export function SubmissionScreen({ submissionId }: { submissionId: string }) {
   const load = useCallback(() => getSubmission(submissionId), [submissionId]);
   const submission = useResource(load);
   useRefreshOnFocus(submission.reload);
+  // The API's answer to the student's last hand-in, withdraw or reopen, shown at once instead of
+  // waiting for the page to load again. It stands until the next load lands.
+  const [answer, setAnswer] = useState<{ data: Submission; over: Submission | undefined }>();
+  const answered = useCallback(
+    (data: Submission) => {
+      setAnswer({ data, over: submission.data });
+      // Loading again also drops any load started before the change, which would show old work.
+      submission.reload();
+    },
+    [submission],
+  );
 
   if (submission.error && !submission.data) {
     return (
@@ -78,7 +92,7 @@ export function SubmissionScreen({ submissionId }: { submissionId: string }) {
     );
   }
 
-  const s = submission.data;
+  const s = answer && answer.over === submission.data ? answer.data : submission.data;
   const isOwner = s.student.userId === session?.user.id;
   const editable = s.actions.includes("edit");
 
@@ -100,7 +114,7 @@ export function SubmissionScreen({ submissionId }: { submissionId: string }) {
         <IncludedObservations submission={s} />
       )}
       <EvidenceSection submission={s} editable={editable} onChanged={submission.reload} />
-      {isOwner ? <StudentActions submission={s} onChanged={submission.reload} /> : null}
+      {isOwner ? <StudentActions submission={s} onAnswered={answered} /> : null}
       {!isOwner ? <Versions submission={s} /> : null}
     </Screen>
   );
@@ -504,21 +518,29 @@ function EvidenceSection({
   );
 }
 
-// Handing in, throwing away a draft, withdrawing, and starting again. Throwing away and withdrawing
-// ask first.
-function StudentActions({ submission, onChanged }: { submission: Submission; onChanged: Reload }) {
+// Handing in, throwing away a draft, withdrawing, and carrying on after withdrawing: either turning
+// the withdrawn work back into a draft or starting a new version. Throwing away and withdrawing ask
+// first.
+function StudentActions({
+  submission,
+  onAnswered,
+}: {
+  submission: Submission;
+  onAnswered: Answered;
+}) {
   const router = useRouter();
   const acting = useAction();
   const [confirming, setConfirming] = useState<"discard" | "withdraw">();
   const [done, setDone] = useState<string>();
   const can = (action: Submission["actions"][number]) => submission.actions.includes(action);
 
-  async function act(action: () => Promise<unknown>, message: string) {
+  async function act(action: () => Promise<Submission>, message: string) {
     setDone(undefined);
-    if (await acting.run(action)) {
+    let answer: Submission | undefined;
+    if (await acting.run(async () => (answer = await action()))) {
       setDone(message);
       setConfirming(undefined);
-      onChanged();
+      if (answer) onAnswered(answer);
     }
   }
 
@@ -551,10 +573,23 @@ function StudentActions({ submission, onChanged }: { submission: Submission; onC
           }
         />
       ) : null}
+      {can("reopen") ? (
+        <Button
+          label="Continue last draft"
+          loading={acting.busy && !confirming}
+          disabled={acting.busy}
+          onPress={() =>
+            act(
+              () => reopenSubmission(submission.id),
+              "Back to a draft. Change it or hand it in again.",
+            )
+          }
+        />
+      ) : null}
       {can("start_new_version") ? (
         <Button
           label="Start a new version"
-          variant={submission.status === "withdrawn" ? "primary" : "secondary"}
+          variant={submission.status === "withdrawn" && !can("reopen") ? "primary" : "secondary"}
           disabled={acting.busy}
           onPress={() =>
             router.push({
@@ -570,7 +605,7 @@ function StudentActions({ submission, onChanged }: { submission: Submission; onC
       {can("withdraw") ? (
         confirming === "withdraw" ? (
           <ConfirmPanel
-            question="Withdraw this work? Your teacher stops seeing it. You can hand in a new version."
+            question="Withdraw this work? Your teacher stops seeing it. You can carry on with it as a draft or start a new version."
             confirmLabel="Yes, withdraw"
             confirmAccessibilityLabel="Yes, withdraw this work"
             cancelAccessibilityLabel="Cancel withdrawing"
