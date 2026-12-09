@@ -92,6 +92,13 @@ describe("validatePlanting", () => {
     expect(errorsFor({ initialQuantity })).toEqual({});
   });
 
+  it("refuses a quantity over 1,000,000", () => {
+    expect(errorsFor({ initialQuantity: "1000001" }).initialQuantity).toBe(
+      "Enter a quantity of 1,000,000 or less.",
+    );
+    expect(errorsFor({ initialQuantity: "1000000" })).toEqual({});
+  });
+
   it.each([
     ["crop", { cropName: "x".repeat(101) }, "cropName"],
     ["variety", { variety: "x".repeat(101) }, "variety"],

@@ -89,6 +89,7 @@ describe("validateHarvest", () => {
     ["-1", "Enter a number greater than 0, for example 3 or 2.5."],
     ["lots", "Enter a number greater than 0, for example 3 or 2.5."],
     ["1".repeat(21), "Use 20 characters or fewer for the amount."],
+    ["1000000.5", "Enter an amount of 1,000,000 or less."],
   ])("refuses the amount %j", (yieldQuantity, message) => {
     expect(errorsOf(fields({ yieldQuantity })).yieldQuantity).toBe(message);
   });
@@ -111,7 +112,7 @@ describe("validateHarvest", () => {
     expect(
       errorsOf(
         fields({
-          yieldQuantity: "1".repeat(20),
+          yieldQuantity: `1.${"1".repeat(18)}`,
           yieldUnit: "u".repeat(50),
           destination: "d".repeat(100),
           notes: "n".repeat(2000),
