@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_GRID_SIZE } from "./gardenGrid.js";
+import { LIMIT_MESSAGES, LIMITS } from "./limits.js";
 
 // How names and descriptions of gardens and garden beds are written; a planting's crop name follows
 // the same name rule. Organizations allow the same description but a shorter name (see
@@ -43,7 +44,8 @@ export const positiveAmountField = z
   .trim()
   .max(20)
   .regex(/^\d+(\.\d+)?$/, "Must be a number such as 6 or 2.5")
-  .refine((value) => Number(value) > 0, "Must be greater than 0");
+  .refine((value) => Number(value) > 0, "Must be greater than 0")
+  .refine((value) => Number(value) <= LIMITS.amount, LIMIT_MESSAGES.amount);
 
 // A unit for an amount. Any unit is allowed (see "Units" in docs/data-model.md).
 export const unitField = z.string().trim().min(1).max(50);

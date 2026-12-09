@@ -1,6 +1,7 @@
 import { db } from "../db/index.js";
 import { httpError } from "../lib/httpError.js";
 import { normalizeInviteToken } from "../lib/inviteToken.js";
+import { LIMIT_MESSAGES, LIMITS } from "../lib/limits.js";
 import { createPhotoViewUrl } from "../lib/photoStorage.js";
 import {
   describeClassrooms,
@@ -25,7 +26,9 @@ import {
   lockOrganization,
 } from "../repositories/organizationMemberRepository.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
+import { countActiveMemberships } from "../repositories/limitRepository.js";
 import { getRoleCapabilityKeys } from "../repositories/resourceRoleRepository.js";
+import { requireRoomToJoinOrganization } from "./limits.js";
 import { requireAssignableRole } from "./membershipRoles.js";
 import { requireCapability, requireCapabilityAndLock } from "./organizationAccess.js";
 import { limitFailedAttempts, type FailedAttemptLimit } from "./rateLimit.js";
@@ -153,6 +156,9 @@ export async function lookUpOrganizationInvite(userId: string, typedToken: strin
     if (!alreadyMember && membership?.status !== "invited") {
       const settings = await findOrganizationSettings(db, invite.organizationId);
       await requireSeat(db, invite.organizationId, settings?.memberLimit);
+      if ((await countActiveMemberships(db, userId)) >= LIMITS.organizationsPerPerson) {
+        throw httpError(409, LIMIT_MESSAGES.organizations);
+      }
     }
     return {
       kind: "organization" as const,
@@ -210,6 +216,7 @@ export async function redeemOrganizationInvite(userId: string, typedToken: strin
       if (existing?.status !== "invited") {
         await requireSeat(tx, organizationId, organization?.memberLimit);
       }
+      await requireRoomToJoinOrganization(tx, userId);
 
       const membership = await activateMembership(tx, organizationId, userId, invite.roleId);
       await countInviteUse(tx, invite.id);

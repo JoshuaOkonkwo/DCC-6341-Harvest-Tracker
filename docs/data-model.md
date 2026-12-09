@@ -1349,6 +1349,26 @@ position                     unique within the post
 
 ---
 
+## Limits
+
+The API caps how much can be created (`backend/src/lib/limits.ts`). The caps are conservative upper bounds, set to stop runaway growth and abuse rather than normal use, and should be tuned once real usage is known. Creating past one is refused (see [Limits](api.md#limits) in api.md).
+
+| Limit | Cap | What counts |
+| --- | --- | --- |
+| Organizations a person owns | 20 | Organizations whose `owner_user_id` is them |
+| Organizations a person is in | 100 | Their `active` memberships, owned organizations included. `invited` and `removed` don't count |
+| Gardens per organization, and a person's personal gardens | 100 each | Every garden of that organization, or with that `owner_user_id` |
+| Beds per garden | 100 | Every bed in the garden |
+| Plantings per bed | 2,000 | Every planting the bed has had, `completed` ones included |
+| Observations per planting, and harvests per planting | 5,000 each | Every observation, or every harvest, of the planting |
+| Classes per organization | 200 | Every classroom, `archived` ones included |
+| Activities per class | 500 | Every activity, in any status |
+| An amount | 1,000,000 | A planting's initial quantity or expected yield, or a harvest's yield |
+
+Photos (50 per planting) and members (the organization's `member_limit`) have their own caps, described with those tables.
+
+---
+
 ## Lifecycle and Deletion
 
 - Deleting a garden or bed requires confirmation and removes everything under it: beds, plantings, observations, measurements, milestones, harvests, photos, and a deleted garden's place on any class (`ON DELETE CASCADE`). The photos' files are removed from Storage by the application.

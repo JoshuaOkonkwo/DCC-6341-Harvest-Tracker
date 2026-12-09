@@ -173,7 +173,7 @@ describe("POST /garden-beds/:gardenBedId/plantings", () => {
         cropCategory: "root",
         plantingMethod: "seed",
         plantedAt: VALID.plantedAt,
-        initialQuantity: "1".repeat(20),
+        initialQuantity: `1.${"1".repeat(18)}`,
         initialQuantityUnit: "c".repeat(50),
         notes: "d".repeat(2000),
         gridRow: 13,

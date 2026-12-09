@@ -19,6 +19,7 @@ import {
 import { capabilitiesOnGarden, requireGardenCapability } from "./gardenAccess.js";
 import { GARDEN_CAPABILITIES, onlyGardenCapabilities } from "./gardenCapabilities.js";
 import { requireCapability } from "./organizationAccess.js";
+import { requireRoomForGarden } from "./limits.js";
 
 // organizationId narrows the list to one organization's gardens.
 export type GardenPage = { limit: number; after?: PageCursor; organizationId?: string };
@@ -44,6 +45,10 @@ export async function createGarden(
         denied: "Your role can't create gardens for this organization.",
       });
     }
+    await requireRoomForGarden(
+      tx,
+      input.organizationId ? { organizationId: input.organizationId } : { userId },
+    );
     const created = await insertGarden(tx, {
       name: input.name,
       description: input.description,

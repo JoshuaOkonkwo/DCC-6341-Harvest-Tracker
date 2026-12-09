@@ -240,7 +240,7 @@ describe("creating a planting", () => {
       cropCategory: "leafy_green",
       plantingMethod: "transplant",
       plantedAt: PLANTED_AT,
-      initialQuantity: "1".repeat(20),
+      initialQuantity: `1.${"1".repeat(18)}`,
       initialQuantityUnit: "u".repeat(50),
       notes: "n".repeat(2000),
     });
