@@ -24,7 +24,7 @@ import { attachPhoto, listPhotos, startPhotoUpload } from "../../src/services/ph
 import { addBed, nextCell } from "./support/beds.js";
 import { createFixtures } from "./support/fixtures.js";
 
-// D6HT-54 and D6HT-56: recording harvests on a planting (iter.md, Feature 5, User Story 1), with the
+// D6HT-54 and D6HT-56: recording harvests on a planting, with the
 // permissions from docs/data-model.md and the fields and status codes from docs/api.md. These go
 // through the real app with real sign-ins.
 

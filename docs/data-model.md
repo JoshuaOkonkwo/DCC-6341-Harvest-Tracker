@@ -313,7 +313,7 @@ These are seed data, not schema, so they can change without a migration. Roles a
 - `manage_classrooms` creates and deletes classes, chooses their educators, and gives them gardens. `teach_classes` lets someone be a class's educator, and see every class.
 - `create_activity`, `manage_classroom_files`, `review_submissions`, and `submit_activity` aren't held by any role. The classroom stories that use them decide who gets them. The owner holds them, like every capability.
 - `post_discussion` writes posts and replies on the organization's discussion board, and edits your own; `moderate_discussion` deletes anyone's. Every active member reads the board.
-- Activities (Feature 8 Story 4) don't use `create_activity`: like the class itself, they're run by the class's educators (while their role has `teach_classes`) and by Managers (`manage_classrooms`).
+- Activities don't use `create_activity`: like the class itself, they're run by the class's educators (while their role has `teach_classes`) and by Managers (`manage_classrooms`).
 - You can only change, remove, or set garden access for people and roles below your rank, and only give roles up to it. The owner is above every rank.
 
 > **Overruled (2026-11-10):** the Member role is gone (its members became Contributors in standard organizations and Viewers in educational ones), and Viewer and Contributor became roles a member can hold. Custom roles, which an organization would define itself, are no longer planned. The `organization_id` column stays in case that changes.

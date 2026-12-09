@@ -16,8 +16,7 @@ import { createSchool, inDays, recordSubmission } from "./support/school.js";
 
 // D6HT-99: who has submitted a classroom activity, worked out from the class's current students,
 // the activity's due date, and each student's latest submitted version (docs/api.md, Classroom
-// activities). Submitting itself comes with Feature 8 Story 5, so these tests record versions
-// directly.
+// activities). These tests record versions directly instead of submitting them.
 
 const fixtures = createFixtures();
 afterEach(() => fixtures.cleanup());

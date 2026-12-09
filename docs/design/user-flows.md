@@ -314,7 +314,7 @@ Link opens, signed out
 1. **Bed layout.** A bed is shown as a grid of spaces, up to 13 by 13, and each unfinished planting takes one. (Overruled 2026-11-10: this was a garden's grid of beds.) Still open: a "bed full" state.
 2. **Classroom discussions.** Answered (2026-11-12): discussions will be a forum for a whole organization, not per class, and come later.
 3. **Joining public organizations.** Does Join add the user immediately, or send a request for a manager to approve? Today the data model only supports joining by invite.
-4. **Student side of classes.** Answered (2026-12-01): students hand in work on activities as described in section 7 (Feature 8 Stories 5 and 6).
+4. **Student side of classes.** Answered (2026-12-01): students hand in work on activities as described in section 7.
 
 ## Harvest reports
 
