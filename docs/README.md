@@ -10,5 +10,6 @@ Authoritative design documents for Harvest Tracker. Code should follow these; if
 | [security.md](security.md) | Authentication, authorization, privacy, and data handling |
 | [design/ui-spec.md](design/ui-spec.md) | Design system, prototype references, interactions |
 | [design/user-flows.md](design/user-flows.md) | Key user flows |
+| [Detailed_Design_Document_V2.pdf](Detailed_Design_Document_V2.pdf) | The detailed design document delivered to the client (PDF) |
 
 Diagrams live in [`diagrams/`](diagrams/) as `.drawio.svg` files, editable in draw.io.
