@@ -6,6 +6,8 @@ import type { CropCategory, Planting, PlantingMethod } from "./types";
 export const MAX_CROP_LENGTH = 100;
 export const MAX_VARIETY_LENGTH = 100;
 export const MAX_QUANTITY_LENGTH = 20;
+// The largest amount the API takes.
+export const MAX_AMOUNT = 1_000_000;
 export const MAX_UNIT_LENGTH = 50;
 export const MAX_NOTES_LENGTH = 2000;
 
@@ -95,6 +97,8 @@ export function validatePlanting(input: PlantingFields, now = new Date()): Valid
     errors.initialQuantity = "Enter a number greater than 0, for example 6 or 2.5.";
   } else if (initialQuantity.length > MAX_QUANTITY_LENGTH) {
     errors.initialQuantity = `Use ${MAX_QUANTITY_LENGTH} characters or fewer for the quantity.`;
+  } else if (Number(initialQuantity) > MAX_AMOUNT) {
+    errors.initialQuantity = `Enter a quantity of ${MAX_AMOUNT.toLocaleString("en-US")} or less.`;
   }
 
   if (initialQuantityUnit === "")

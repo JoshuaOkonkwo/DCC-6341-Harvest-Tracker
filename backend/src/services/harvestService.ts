@@ -23,6 +23,7 @@ import {
 } from "./photoService.js";
 import { requirePlantingCapability } from "./plantingService.js";
 import { followHarvests } from "./plantingStages.js";
+import { requireRoomForHarvest } from "./limits.js";
 
 export type HarvestPage = { limit: number; after?: PageCursor };
 
@@ -120,6 +121,7 @@ export async function createHarvest(userId: string, plantingId: string, input: H
       throw httpError(403, "You do not have permission to add photos to this planting.");
     }
     requireNotBeforePlanting(harvestedAt, planting.plantedAt);
+    await requireRoomForHarvest(tx, plantingId);
     const saved = await insertHarvest(tx, {
       plantingId,
       harvestedAt,

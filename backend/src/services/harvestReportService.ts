@@ -1,4 +1,4 @@
-import type { HarvestImportResult } from "../../../shared/harvest-reports.js";
+import type { HarvestImportIssue, HarvestImportResult } from "../../../shared/harvest-reports.js";
 import { readHarvestReport, writeHarvestReport } from "../lib/harvestReportFile.js";
 import {
   calendarDate,
@@ -6,10 +6,12 @@ import {
   MAX_EXPORT_HARVESTS,
   MAX_HARVEST_GROUPS,
   MAX_REPORT_ROWS,
+  type GardenSpreadsheet,
   type HarvestExportQuery,
   type HarvestImportQuery,
 } from "../lib/harvestReportRows.js";
 import { httpError } from "../lib/httpError.js";
+import { LIMIT_MESSAGES, LIMITS } from "../lib/limits.js";
 import { inTransaction, type Executor } from "../repositories/executor.js";
 import { insertGarden } from "../repositories/gardenRepository.js";
 import {
@@ -20,6 +22,7 @@ import {
   reportGardenIsVisible,
 } from "../repositories/harvestReportRepository.js";
 import { requireGardenCapability } from "./gardenAccess.js";
+import { requireRoomForGarden } from "./limits.js";
 import {
   emptyReportSnapshot,
   gardenReportSnapshot,
@@ -144,6 +147,7 @@ export async function importHarvestReport(
   }
   const incoming = await readHarvestReport(file, query.format);
   return inTransaction(async (tx) => {
+    if (query.mode !== "replace") await requireRoomForGarden(tx, { userId });
     let gardenName = incoming.name;
     let snapshot = emptyReportSnapshot();
     let confirmation = null;
@@ -167,7 +171,9 @@ export async function importHarvestReport(
       }
     }
     const plan = planGardenReplacement(incoming, snapshot);
-    const errors = [...incoming.errors, ...plan.errors].sort((a, b) => a.row - b.row);
+    const errors = [...incoming.errors, ...plan.errors, ...limitIssues(incoming)].sort(
+      (a, b) => a.row - b.row,
+    );
     const result: HarvestImportResult = {
       gardenId: null,
       gardenName,
@@ -195,4 +201,24 @@ export async function importHarvestReport(
     await writeGardenReplacement(tx, gardenId, userId, plan);
     return { ...result, gardenId };
   });
+}
+
+// A spreadsheet can't hold more than the app allows (see lib/limits.ts). Each is reported on the
+// first row past the limit, so the whole file is refused rather than imported in part.
+function limitIssues(incoming: GardenSpreadsheet): HarvestImportIssue[] {
+  const issues: HarvestImportIssue[] = [];
+  const extraBed = incoming.beds[LIMITS.bedsPerGarden];
+  if (extraBed) issues.push({ row: extraBed.row, field: "Row", message: LIMIT_MESSAGES.beds });
+  const perBed = new Map<string, number>();
+  for (const planting of incoming.plantings) {
+    const count = (perBed.get(planting.bedKey) ?? 0) + 1;
+    perBed.set(planting.bedKey, count);
+    if (count === LIMITS.plantingsPerBed + 1) {
+      issues.push({ row: planting.row, field: "Row", message: LIMIT_MESSAGES.plantings });
+    }
+    if (planting.harvests.length > LIMITS.recordsPerPlanting) {
+      issues.push({ row: planting.row, field: "Row", message: LIMIT_MESSAGES.harvests });
+    }
+  }
+  return issues;
 }

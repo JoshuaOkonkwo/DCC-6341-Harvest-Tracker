@@ -221,7 +221,7 @@ describe("POST /plantings/:plantingId/harvests", () => {
 
     const res = await post({
       harvestedAt: HARVESTED_AT,
-      yieldQuantity: "1".repeat(20),
+      yieldQuantity: `1.${"1".repeat(18)}`,
       yieldUnit: "u".repeat(50),
       destination: "d".repeat(100),
       notes: "n".repeat(2000),

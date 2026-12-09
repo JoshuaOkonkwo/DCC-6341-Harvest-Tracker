@@ -30,6 +30,7 @@ import {
   reachPlanted,
   requireStagesAllow,
 } from "./plantingStages.js";
+import { requireRoomForPlanting } from "./limits.js";
 
 export type PlantingPage = { limit: number; after?: PageCursor };
 
@@ -147,6 +148,7 @@ export async function createPlanting(userId: string, bedId: string, input: Plant
       capability: "create_planting",
       denied: "You do not have permission to add plantings to this garden bed.",
     });
+    await requireRoomForPlanting(tx, bedId);
     await requireFreeCell(tx, bedId, { row: input.gridRow, column: input.gridColumn });
     const created = await orCellTaken(
       insertPlanting(tx, {

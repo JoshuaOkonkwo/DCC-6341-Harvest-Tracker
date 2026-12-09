@@ -30,6 +30,7 @@ import type { PageCursor } from "../repositories/keysetPage.js";
 import { findPlantingWithGarden } from "../repositories/plantingRepository.js";
 import { requireClassroom } from "./classroomService.js";
 import { capabilitiesOnGarden } from "./gardenAccess.js";
+import { requireRoomForActivity } from "./limits.js";
 
 // Activities an educator sets a class, each going to every student in it. They can be about one of
 // the class's gardens, or a bed or planting in one, and say what evidence a student must submit.
@@ -319,6 +320,7 @@ export async function createActivity(userId: string, classroomId: string, input:
   return inTransaction(async (tx) => {
     const context = await requireClassroom(tx, classroomId, userId);
     requireManager(context, "Only this class's educators and Managers can create activities.");
+    await requireRoomForActivity(tx, classroomId);
     const dueAt = new Date(input.dueAt);
     checkDueAt(dueAt);
     if (input.link) await checkLink(tx, classroomId, userId, input.link);

@@ -14,6 +14,7 @@ import { findPlantingOutsideGrid, listPlantedCells } from "../repositories/plant
 import type { PageCursor } from "../repositories/keysetPage.js";
 import { listStoredFilesInBed, removeStoredFiles } from "../repositories/storedFileRepository.js";
 import { requireGardenCapability } from "./gardenAccess.js";
+import { requireRoomForBed } from "./limits.js";
 
 export type GardenBedPage = { limit: number; after?: PageCursor };
 
@@ -50,6 +51,7 @@ export async function createGardenBed(
       capability: "create_bed",
       denied: "You do not have permission to add a bed to this garden.",
     });
+    await requireRoomForBed(tx, gardenId);
     const bed = await insertGardenBed(tx, { gardenId, ...input, createdByUserId: userId });
     return { ...bed, capabilities };
   });

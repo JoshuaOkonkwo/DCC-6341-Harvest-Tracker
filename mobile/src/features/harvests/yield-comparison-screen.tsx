@@ -23,7 +23,7 @@ import type {
   YieldBaseline,
   YieldComparison,
 } from "../../../../shared/yield-comparison";
-import { MAX_QUANTITY_LENGTH } from "./harvest-form";
+import { MAX_AMOUNT, MAX_QUANTITY_LENGTH } from "./harvest-form";
 import { compareYield, getCurrentYield, listPreviousYields } from "./yield-comparison-api";
 
 type ComparisonResponse =
@@ -164,6 +164,10 @@ export function YieldComparisonScreen({ plantingId }: { plantingId: string }) {
         baseline.quantity.length > MAX_QUANTITY_LENGTH)
     ) {
       setFieldError(`Enter a number greater than 0 with up to ${MAX_QUANTITY_LENGTH} characters.`);
+      return;
+    }
+    if (baseline.kind === "manual" && Number(baseline.quantity) > MAX_AMOUNT) {
+      setFieldError(`Enter an amount of ${MAX_AMOUNT.toLocaleString("en-US")} or less.`);
       return;
     }
     setFieldError(undefined);

@@ -25,6 +25,7 @@ import {
   withViewUrls,
 } from "./photoService.js";
 import { requirePlantingCapability } from "./plantingService.js";
+import { requireRoomForObservation } from "./limits.js";
 
 export type ObservationPage = { limit: number; after?: PageCursor };
 
@@ -115,6 +116,7 @@ export async function createObservation(
   for (const file of files) await requireUploadedAsPromised(file);
 
   const { created, details } = await inTransaction(async (tx) => {
+    await requireRoomForObservation(tx, plantingId);
     const observation = await insertObservation(tx, {
       plantingId,
       observedAt,

@@ -1,4 +1,5 @@
 import { httpError } from "../lib/httpError.js";
+import { LIMIT_MESSAGES } from "../lib/limits.js";
 import { inTransaction, type Executor } from "../repositories/executor.js";
 import { deleteClassroomMembershipsForMember } from "../repositories/classroomRepository.js";
 import { deleteGardenPermissionsForMembership } from "../repositories/gardenPermissionRepository.js";
@@ -18,6 +19,7 @@ import {
 } from "../repositories/organizationMemberRepository.js";
 import { findBuiltInRole } from "../repositories/resourceRoleRepository.js";
 import type { PageCursor } from "../repositories/keysetPage.js";
+import { requireRoomToJoinOrganization, requireRoomToOwnOrganization } from "./limits.js";
 import { outranks, requireAssignableRole, TOP_ROLE_NAME } from "./membershipRoles.js";
 import {
   organizationAccessOf,
@@ -150,6 +152,7 @@ export async function reinstateMember(userId: string, membershipId: string) {
         throw httpError(409, "The organization has reached its member limit.");
       }
     }
+    await requireRoomToJoinOrganization(tx, target.userId, LIMIT_MESSAGES.memberFull);
 
     await updateMembershipStatus(tx, organization.id, target.id, "active");
     return readMembership(tx, organization.id, target.id);
@@ -199,6 +202,7 @@ export async function transferOwnership(
     const target = await findMembershipById(tx, organizationId, membershipId);
     if (!target || target.status !== "active") throw httpError(404, "Member not found.");
     if (target.userId === userId) throw httpError(400, "You're already the owner.");
+    await requireRoomToOwnOrganization(tx, target.userId, LIMIT_MESSAGES.newOwnerFull);
 
     const topRole = await findBuiltInRole(tx, TOP_ROLE_NAME);
     if (!topRole) throw new Error("The top built-in role is missing");

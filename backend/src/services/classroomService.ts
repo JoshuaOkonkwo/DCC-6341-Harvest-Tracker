@@ -37,6 +37,7 @@ import {
 } from "../repositories/storedFileRepository.js";
 import { capabilitiesOnGarden } from "./gardenAccess.js";
 import { organizationAccessOf, requireCapability, type Caller } from "./organizationAccess.js";
+import { requireRoomForClassroom } from "./limits.js";
 
 // Classes in an educational organization. A class groups people (its educators and students) and
 // the gardens it uses; it never changes anyone's access to a garden. See docs/api.md, Classrooms.
@@ -163,6 +164,7 @@ export async function createClassroom(
     if (settings?.organizationType !== "educational") {
       throw httpError(409, "Only educational organizations have classes.");
     }
+    await requireRoomForClassroom(tx, organizationId);
     const created = await insertClassroom(tx, {
       ...input,
       organizationId,

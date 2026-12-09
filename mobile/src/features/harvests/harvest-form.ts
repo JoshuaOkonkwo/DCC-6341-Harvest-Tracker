@@ -7,6 +7,8 @@ import type { Harvest } from "./types";
 
 // The API's limits (see "Harvests" in docs/api.md).
 export const MAX_QUANTITY_LENGTH = 20;
+// The largest amount the API takes.
+export const MAX_AMOUNT = 1_000_000;
 export const MAX_UNIT_LENGTH = 50;
 export const MAX_DESTINATION_LENGTH = 100;
 export const MAX_NOTES_LENGTH = 2000;
@@ -95,6 +97,8 @@ export function validateHarvest(
     errors.yieldQuantity = "Enter a number greater than 0, for example 3 or 2.5.";
   } else if (yieldQuantity.length > MAX_QUANTITY_LENGTH) {
     errors.yieldQuantity = `Use ${MAX_QUANTITY_LENGTH} characters or fewer for the amount.`;
+  } else if (Number(yieldQuantity) > MAX_AMOUNT) {
+    errors.yieldQuantity = `Enter an amount of ${MAX_AMOUNT.toLocaleString("en-US")} or less.`;
   }
 
   if (yieldUnit === "") errors.yieldUnit = "Choose a unit, such as lb or bunches.";

@@ -42,6 +42,23 @@ Returning `404` for resources the caller can't see avoids revealing that private
 
 Requests are validated with `zod`. Mutations reject unknown fields.
 
+### Limits
+
+Creating past one of the limits in [data-model.md](data-model.md#limits) is refused with `409` and a message naming the limit, such as "This garden already has 100 beds, the most it can have." Nothing is saved. The routes and their limits:
+
+- `POST /organizations`: organizations the caller owns, and organizations they're an active member of.
+- Joining with an organization code or link, and reinstating a removed member: organizations that person is an active member of.
+- Transferring ownership: organizations the new owner already owns.
+- `POST /gardens`: the organization's gardens, or the caller's personal gardens.
+- `POST /gardens/:gardenId/garden-beds`: the garden's beds.
+- `POST /garden-beds/:gardenBedId/plantings`: the bed's plantings, finished ones included.
+- `POST /plantings/:plantingId/observations` and `POST /plantings/:plantingId/harvests`: the planting's observations, or its harvests.
+- `POST /organizations/:organizationId/classrooms`: the organization's classes, archived ones included.
+- `POST /classrooms/:classroomId/activities`: the class's activities.
+- Importing a spreadsheet as a new garden: the caller's personal gardens (`409`). A spreadsheet with more beds or plantings than the limits allow is reported as row errors, and nothing is imported.
+
+Amounts (`initialQuantity`, `yieldQuantity`, expected yields, and spreadsheet quantities) must be at most 1,000,000, otherwise `400`.
+
 ## Route organization
 
 Routes are RESTful and resource-oriented: plural nouns and standard HTTP methods — `GET` reads, `POST` creates or starts an operation, `PATCH` updates selected fields, and `DELETE` removes or archives a resource. Nest paths only for a real parent-child relationship (e.g. a bed's plantings), not to mirror the whole data model.
@@ -638,7 +655,7 @@ Add a planting with a body like this (unknown fields are rejected):
 | `cropCategory` | yes | `leafy_green`, `fruiting`, or `root`. Decides which growth stages apply; see [Milestones](#milestones) |
 | `plantingMethod` | yes | `seed` or `transplant`. A transplant can't be marked `sprouted` |
 | `plantedAt` | yes | An ISO 8601 date-time with a time zone offset, such as `Z`. Its day can't be after today in the earliest time zone (UTC+14), so nobody's today is refused. The app refuses days after the person's own today |
-| `initialQuantity` | yes | A string holding a number greater than 0, such as `"6"` or `"2.5"`, up to 20 characters. It's a string so the amount is stored exactly |
+| `initialQuantity` | yes | A string holding a number greater than 0 and at most 1,000,000, such as `"6"` or `"2.5"`, up to 20 characters. It's a string so the amount is stored exactly |
 | `initialQuantityUnit` | yes | 1 to 50 characters, whitespace trimmed. Any unit is allowed; see [Units](data-model.md#units) |
 | `notes` | no | Up to 2000 characters. Empty is stored as none |
 | `gridRow`, `gridColumn` | yes | The planting's cell in the bed's grid, counted from 1 |
@@ -847,7 +864,7 @@ Record one with a body like this (unknown fields are rejected):
 | Field | Required | Notes |
 | --- | --- | --- |
 | `harvestedAt` | yes | An ISO 8601 date-time with a time zone offset. Its day is the harvest's date: the app sends noon UTC, as for `plantedAt`. Not after today in the earliest time zone (UTC+14), and not before the planting's day |
-| `yieldQuantity` | yes | A string holding a number greater than 0, such as `"3"` or `"2.5"`, up to 20 characters, stored exactly |
+| `yieldQuantity` | yes | A string holding a number greater than 0 and at most 1,000,000, such as `"3"` or `"2.5"`, up to 20 characters, stored exactly |
 | `yieldUnit` | yes | 1 to 50 characters, whitespace trimmed. Standard and custom units are both allowed; see [Units](data-model.md#units) |
 | `destination` | no | Where the harvest went, such as `"Cafeteria"` or `"Donated"`. Free text, up to 100 characters. Empty is stored as none. The app offers common ones as suggestions |
 | `notes` | no | Up to 2000 characters. Empty is stored as none |

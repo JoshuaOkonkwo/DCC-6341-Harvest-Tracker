@@ -30,40 +30,48 @@ export type OrganizationChanges = {
 
 // Creates the organization atomically with the creator as its owner, holding the top role, Manager.
 export async function createOrganizationWithManager(userId: string, input: NewOrganization) {
-  return db.transaction(async (tx) => {
-    const topRole = "Manager";
-    const [managerRole] = await tx
-      .select({ id: resourceRole.id })
-      .from(resourceRole)
-      .where(
-        and(
-          isNull(resourceRole.organizationId),
-          eq(resourceRole.name, topRole),
-          eq(resourceRole.isMembershipRole, true),
-        ),
-      );
-    if (!managerRole) {
-      throw new Error(`Built-in ${topRole} role is missing`);
-    }
+  return db.transaction((tx) => insertOrganizationWithManager(tx, userId, input));
+}
 
-    const [org] = await tx
-      .insert(organization)
-      .values({ ...input, createdByUserId: userId, ownerUserId: userId })
-      .returning();
-    if (!org) {
-      throw new Error("Failed to create organization");
-    }
+// Creates the organization and makes the creator its owner and a Manager, inside the caller's
+// transaction.
+export async function insertOrganizationWithManager(
+  tx: Executor,
+  userId: string,
+  input: NewOrganization,
+) {
+  const topRole = "Manager";
+  const [managerRole] = await tx
+    .select({ id: resourceRole.id })
+    .from(resourceRole)
+    .where(
+      and(
+        isNull(resourceRole.organizationId),
+        eq(resourceRole.name, topRole),
+        eq(resourceRole.isMembershipRole, true),
+      ),
+    );
+  if (!managerRole) {
+    throw new Error(`Built-in ${topRole} role is missing`);
+  }
 
-    await tx.insert(organizationMembership).values({
-      organizationId: org.id,
-      userId,
-      resourceRoleId: managerRole.id,
-      status: "active",
-      joinedAt: new Date(),
-    });
+  const [org] = await tx
+    .insert(organization)
+    .values({ ...input, createdByUserId: userId, ownerUserId: userId })
+    .returning();
+  if (!org) {
+    throw new Error("Failed to create organization");
+  }
 
-    return org;
+  await tx.insert(organizationMembership).values({
+    organizationId: org.id,
+    userId,
+    resourceRoleId: managerRole.id,
+    status: "active",
+    joinedAt: new Date(),
   });
+
+  return org;
 }
 
 // Applies the changes and returns the updated row, or undefined if the organization is gone. The

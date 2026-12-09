@@ -5,7 +5,7 @@ import type { PageCursor } from "../repositories/keysetPage.js";
 import { countMembershipsTowardLimit } from "../repositories/organizationMemberRepository.js";
 import {
   countMembershipsTowardLimitByOrganization,
-  createOrganizationWithManager,
+  insertOrganizationWithManager,
   findOrganizationOf,
   listOrganizationsOf,
   patchOrganization,
@@ -16,6 +16,7 @@ import {
   getCapabilityKeysByRole,
   listCapabilityKeys,
 } from "../repositories/resourceRoleRepository.js";
+import { requireRoomToJoinOrganization, requireRoomToOwnOrganization } from "./limits.js";
 import { requireCapabilityAndLock } from "./organizationAccess.js";
 
 export type { NewOrganization, OrganizationChanges };
@@ -64,7 +65,11 @@ function organizationView(
 }
 
 export async function createOrganization(userId: string, input: NewOrganization) {
-  return createOrganizationWithManager(userId, input);
+  return inTransaction(async (tx) => {
+    await requireRoomToOwnOrganization(tx, userId);
+    await requireRoomToJoinOrganization(tx, userId);
+    return insertOrganizationWithManager(tx, userId, input);
+  });
 }
 
 // The organizations the user is an active member of, newest first.
