@@ -102,8 +102,7 @@ export async function createSchool(fixtures: Fixtures) {
   };
 }
 
-// Records a version of a student's work directly, standing in for submitting, which comes with
-// student submissions (Feature 8 Story 5).
+// Records a version of a student's work directly, standing in for submitting.
 export async function recordSubmission(values: {
   activityId: string;
   studentUserId: string;

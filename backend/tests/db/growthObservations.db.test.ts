@@ -26,7 +26,7 @@ import { addBed, nextCell } from "./support/beds.js";
 import { errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 
-// D6HT-39: recording growth observations on a planting (iter.md, Feature 4, User Story 1), with the
+// D6HT-39: recording growth observations on a planting, with the
 // permissions from docs/data-model.md and the fields and status codes from docs/api.md. These go
 // through the real app with real sign-ins.
 

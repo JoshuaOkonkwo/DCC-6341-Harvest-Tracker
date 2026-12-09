@@ -32,7 +32,7 @@ import { errorMessage, errorStatus } from "./support/errors.js";
 import { createFixtures } from "./support/fixtures.js";
 import { createSchool, inDays } from "./support/school.js";
 
-// Feature 8 Stories 5 and 6 (D6HT-96, D6HT-97, D6HT-98): students hand in work on a classroom
+// D6HT-96, D6HT-97 and D6HT-98: students hand in work on a classroom
 // activity, and the class's educators see who has and open what they handed in. See docs/api.md,
 // Activity submissions.
 

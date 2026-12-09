@@ -13,8 +13,8 @@ import { createGarden } from "../../src/services/gardenService.js";
 import { addBed, nextCell } from "./support/beds.js";
 import { createFixtures } from "./support/fixtures.js";
 
-// D6HT-36: the Harvest Tracker iteration plan's rules for creating, editing, seeing and deleting a
-// planting (iter.md, Feature 3, User Story 2), with the permissions from docs/data-model.md and the
+// D6HT-36: the rules for creating, editing, seeing and deleting a
+// planting, with the permissions from docs/data-model.md and the
 // fields and status codes from docs/api.md. These go through the real app with real sign-ins, so
 // they depend only on the routes and fields, not on how the endpoints are written.
 
